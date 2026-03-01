@@ -18,20 +18,22 @@ if (!targetKey) {
 
 const TARGETS = {
   "linux-x64": {
-    assetPattern: /^ffmpeg-master-latest-linux64-gpl\.tar\.xz$/,
+    // Master builds were named "master-latest" until FFmpeg-Builds switched to
+    // "N-<rev>-g<hash>" names in December 2026; accept both.
+    assetPattern: /^ffmpeg-(?:master-latest|N-\d+-g[0-9a-f]+)-linux64-gpl\.tar\.xz$/,
     archiveType: "tar.xz",
     ffmpegBinaryName: "ffmpeg",
     ffprobeBinaryName: "ffprobe",
   },
   "win32-x64": {
-    assetPattern: /^ffmpeg-master-latest-win64-gpl\.zip$/,
+    assetPattern: /^ffmpeg-(?:master-latest|N-\d+-g[0-9a-f]+)-win64-gpl\.zip$/,
     archiveType: "zip",
     ffmpegBinaryName: "ffmpeg.exe",
     ffprobeBinaryName: "ffprobe.exe",
   },
 };
 
-const RELEASE_API_URL = "https://api.github.com/repos/BtbN/FFmpeg-Builds/releases/latest";
+const RELEASE_API_URL = "https://api.github.com/repos/FFmpeg-Builds/FFmpeg-Builds/releases/latest";
 const FETCH_ATTEMPTS = 6;
 const FETCH_RETRY_DELAY_MS = 10_000;
 

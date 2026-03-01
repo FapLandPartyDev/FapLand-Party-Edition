@@ -1,6 +1,6 @@
 # What's New
 
-## v0.6.34
+## v0.6.35
 
 ### Changed
 
