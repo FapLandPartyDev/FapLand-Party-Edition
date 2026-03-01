@@ -120,3 +120,18 @@ export function createLatestFrameScheduler<T>(
     },
   };
 }
+
+/**
+ * CSS transform for the camera layer, which covers the viewport and is scaled about
+ * its center. It maps the tree exactly like `skillTreeScreenToWorld` expects, but runs
+ * on the compositor instead of re-rendering the SVG.
+ */
+export function getSkillTreeCameraCssTransform(
+  camera: SkillTreeCamera,
+  viewport: SkillTreeViewport
+): string {
+  const pixelsPerWorldUnit = (1 / viewport.worldUnitsPerPixel) * camera.scale;
+  const x = -camera.x * pixelsPerWorldUnit;
+  const y = -camera.y * pixelsPerWorldUnit;
+  return `translate3d(${x}px, ${y}px, 0) scale(${camera.scale})`;
+}

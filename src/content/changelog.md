@@ -1,5 +1,13 @@
 # What's New
 
+## v0.6.32-beta.9
+
+### Changed
+
+- **Smoother skill tree** — zooming, panning and hovering on the skill tree screen now keep a steady framerate, even on 165 Hz displays and with a fully ranked tree. The tree, its glows and its animations look the same; only the glows are slightly softer.
+
+---
+
 ## v0.6.32-beta.8
 
 ### Changed

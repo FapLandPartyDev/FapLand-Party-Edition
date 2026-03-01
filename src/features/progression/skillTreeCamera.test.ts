@@ -5,6 +5,7 @@ import {
   clampSkillTreeScale,
   createLatestFrameScheduler,
   getReadableSkillTreeScale,
+  getSkillTreeCameraCssTransform,
   measureSkillTreeViewport,
   skillTreeScreenDeltaToWorld,
   skillTreeScreenToWorld,
@@ -63,5 +64,26 @@ describe("skill tree camera", () => {
     frame?.(0);
     expect(apply).toHaveBeenCalledOnce();
     expect(apply).toHaveBeenCalledWith({ x: 2 });
+  });
+
+  it("places world points on screen exactly where screenToWorld reads them back", () => {
+    const viewport = measureSkillTreeViewport({ left: 10, top: 20, width: 1000, height: 500 })!;
+    const camera = { x: 120, y: -80, scale: 1.7 };
+    const match = /translate3d\((-?[\d.e-]+)px, (-?[\d.e-]+)px, 0\) scale\(([\d.]+)\)/.exec(
+      getSkillTreeCameraCssTransform(camera, viewport)
+    )!;
+    const [tx, ty, scale] = [Number(match[1]), Number(match[2]), Number(match[3])];
+    const world = { x: 300, y: 150 };
+    // Untransformed layer: the square viewBox (centered on 0,0) letterboxed in the viewport.
+    const centerX = viewport.left + viewport.width / 2;
+    const centerY = viewport.top + viewport.height / 2;
+    const unscaledX = centerX + world.x / viewport.worldUnitsPerPixel;
+    const unscaledY = centerY + world.y / viewport.worldUnitsPerPixel;
+    // CSS transform about the layer center.
+    const screenX = centerX + tx + scale * (unscaledX - centerX);
+    const screenY = centerY + ty + scale * (unscaledY - centerY);
+    const roundTrip = skillTreeScreenToWorld(screenX, screenY, viewport, camera);
+    expect(roundTrip.x).toBeCloseTo(world.x, 6);
+    expect(roundTrip.y).toBeCloseTo(world.y, 6);
   });
 });

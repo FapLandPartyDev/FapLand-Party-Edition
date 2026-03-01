@@ -1,10 +1,12 @@
 import {
+  memo,
   useCallback,
   useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
   useState,
+  type CSSProperties,
   type PointerEvent,
   type Ref,
 } from "react";
@@ -28,6 +30,7 @@ import {
   clampSkillTreeScale,
   createLatestFrameScheduler,
   getReadableSkillTreeScale,
+  getSkillTreeCameraCssTransform,
   measureSkillTreeViewport,
   skillTreeScreenDeltaToWorld,
   skillTreeScreenToWorld,
@@ -63,6 +66,8 @@ export type SkillTreeCanvasProps = {
   onRecenter: () => void;
 };
 
+type NodeInfo = { rank: number; state: SkillNodeState; unlocked: boolean; canBuy: boolean };
+
 const NODE_STATE_OPACITY: Record<SkillNodeState, number> = {
   locked: 0.4,
   available: 1,
@@ -73,6 +78,8 @@ const NODE_STATE_OPACITY: Record<SkillNodeState, number> = {
 
 const HEX_OUTER = hexagonPoints(NODE_RADIUS);
 const HEX_INNER = hexagonPoints(NODE_RADIUS - 7);
+const VIEWBOX = `${TREE_VIEWBOX.minX} ${TREE_VIEWBOX.minY} ${TREE_VIEWBOX.size} ${TREE_VIEWBOX.size}`;
+const RANK_ARC_CIRCUMFERENCE = 2 * Math.PI * (NODE_RADIUS + 5);
 
 function prefersReducedMotion(): boolean {
   return (
@@ -81,6 +88,26 @@ function prefersReducedMotion(): boolean {
   );
 }
 
+function getRimColor(state: SkillNodeState, accent: string): string {
+  if (state === "muted") return "#fb7185";
+  if (state === "maxed") return "#fde68a";
+  if (state === "locked") return "rgba(148,163,184,0.55)";
+  return accent;
+}
+
+/**
+ * The tree is drawn in stacked layers inside one GPU-composited camera layer:
+ * SVG for shapes, HTML for every text, and HTML elements that only animate
+ * `transform`/`opacity` for the looping effects.
+ *
+ * - Pan and zoom only change the camera layer's CSS transform, so the compositor
+ *   moves the tree without React, layout or repaint work.
+ * - SVG text is re-laid out whenever an ancestor's scale changes, so text lives in
+ *   HTML, whose layout is independent of transforms.
+ * - The effects never invalidate paint, so idle animations cost no rasterization.
+ * - No SVG filters are used: a filter on dozens of nodes made every repaint
+ *   expensive enough to drop frames.
+ */
 export function SkillTreeCanvas({
   layout,
   skillRanks,
@@ -101,8 +128,8 @@ export function SkillTreeCanvas({
 }: SkillTreeCanvasProps) {
   const { t } = useLingui();
   const canvasRef = useRef<HTMLDivElement | null>(null);
-  const svgRef = useRef<SVGSVGElement | null>(null);
-  const cameraGroupRef = useRef<SVGGElement | null>(null);
+  const viewportElementRef = useRef<HTMLDivElement | null>(null);
+  const cameraLayerRef = useRef<HTMLDivElement | null>(null);
   const cameraRef = useRef<SkillTreeCamera>({ x: 0, y: 0, scale: 1 });
   const queuedCameraRef = useRef<SkillTreeCamera | null>(null);
   const viewportRef = useRef<SkillTreeViewport | null>(null);
@@ -130,10 +157,7 @@ export function SkillTreeCanvas({
   );
 
   const nodeStates = useMemo(() => {
-    const states = new Map<
-      string,
-      { rank: number; state: SkillNodeState; unlocked: boolean; canBuy: boolean }
-    >();
+    const states = new Map<string, NodeInfo>();
     for (const node of layout.nodes) {
       const rank = Math.max(0, Math.floor(skillRanks[node.id] ?? 0));
       const { unlocked } = getRequirementProgress(node.skill, progressContext);
@@ -154,14 +178,22 @@ export function SkillTreeCanvas({
 
   /* ─── Camera ─────────────────────────────────────────────── */
 
+  const applyCameraTransform = useCallback((): void => {
+    const layer = cameraLayerRef.current;
+    const viewport = viewportRef.current;
+    if (!layer || !viewport) return;
+    layer.style.setProperty("--skill-tree-unit", String(1 / viewport.worldUnitsPerPixel));
+    layer.style.transform = getSkillTreeCameraCssTransform(cameraRef.current, viewport);
+  }, []);
+
   /**
    * A whole-tree fit is unreadable on short screens, so the first framing zooms
    * to a fixed on-screen node size instead. `scale: 0` asks for that framing.
    */
   const updateViewportMeasurement = useCallback((): SkillTreeViewport | null => {
-    const svg = svgRef.current;
-    if (!svg) return null;
-    const viewport = measureSkillTreeViewport(svg.getBoundingClientRect());
+    const element = viewportElementRef.current;
+    if (!element) return null;
+    const viewport = measureSkillTreeViewport(element.getBoundingClientRect());
     viewportRef.current = viewport;
     return viewport;
   }, []);
@@ -178,16 +210,16 @@ export function SkillTreeCanvas({
     []
   );
 
-  // Camera movement stays outside React state so the filter-heavy tree is never
-  // reconciled at pointer frequency.
-  const commitCamera = useCallback((next: SkillTreeCamera): void => {
-    queuedCameraRef.current = null;
-    cameraRef.current = next;
-    cameraGroupRef.current?.setAttribute(
-      "transform",
-      `scale(${next.scale}) translate(${-next.x} ${-next.y})`
-    );
-  }, []);
+  // Camera movement stays outside React state and only touches a composited CSS
+  // transform, so neither React nor the paint pipeline runs at pointer frequency.
+  const commitCamera = useCallback(
+    (next: SkillTreeCamera): void => {
+      queuedCameraRef.current = null;
+      cameraRef.current = next;
+      applyCameraTransform();
+    },
+    [applyCameraTransform]
+  );
 
   useLayoutEffect(() => {
     const scheduler = createLatestFrameScheduler<SkillTreeCamera>(
@@ -213,12 +245,16 @@ export function SkillTreeCanvas({
 
   useLayoutEffect(() => {
     updateViewportMeasurement();
-    const svg = svgRef.current;
-    if (!svg || typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(updateViewportMeasurement);
-    observer.observe(svg);
+    applyCameraTransform();
+    const element = viewportElementRef.current;
+    if (!element || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => {
+      updateViewportMeasurement();
+      applyCameraTransform();
+    });
+    observer.observe(element);
     return () => observer.disconnect();
-  }, [updateViewportMeasurement]);
+  }, [applyCameraTransform, updateViewportMeasurement]);
 
   useLayoutEffect(() => {
     flushScheduledCamera();
@@ -244,12 +280,17 @@ export function SkillTreeCanvas({
       return;
     }
     setCameraMoving("animation", true);
-    const step = (): void => {
+    // Time-based easing keeps the glide duration identical on 60 Hz and 165 Hz displays.
+    let previousTime: number | null = null;
+    const step = (time: number): void => {
+      const elapsed = previousTime === null ? 1000 / 60 : Math.min(64, time - previousTime);
+      previousTime = time;
+      const blend = 1 - Math.pow(1 - 0.18, elapsed / (1000 / 60));
       const current = queuedCameraRef.current ?? cameraRef.current;
       const next = {
-        x: current.x + (target.x - current.x) * 0.18,
-        y: current.y + (target.y - current.y) * 0.18,
-        scale: current.scale + (target.scale - current.scale) * 0.18,
+        x: current.x + (target.x - current.x) * blend,
+        y: current.y + (target.y - current.y) * blend,
+        scale: current.scale + (target.scale - current.scale) * blend,
       };
       const settled =
         Math.abs(target.x - next.x) < 0.5 &&
@@ -314,8 +355,8 @@ export function SkillTreeCanvas({
   );
 
   useEffect(() => {
-    const svg = svgRef.current;
-    if (!svg) return;
+    const element = viewportElementRef.current;
+    if (!element) return;
     const handleWheel = (event: WheelEvent): void => {
       event.preventDefault();
       const current = queuedCameraRef.current ?? cameraRef.current;
@@ -336,11 +377,11 @@ export function SkillTreeCanvas({
       }
       scheduleCamera(zoomSkillTreeAt(current, anchor, nextScale));
     };
-    svg.addEventListener("wheel", handleWheel, { passive: false });
-    return () => svg.removeEventListener("wheel", handleWheel);
+    element.addEventListener("wheel", handleWheel, { passive: false });
+    return () => element.removeEventListener("wheel", handleWheel);
   }, [scheduleCamera, screenToWorld, setCameraMoving]);
 
-  const handlePointerDown = (event: PointerEvent<SVGSVGElement>): void => {
+  const handlePointerDown = (event: PointerEvent<HTMLDivElement>): void => {
     if (event.button !== 0) return;
     flushScheduledCamera();
     updateViewportMeasurement();
@@ -354,7 +395,7 @@ export function SkillTreeCanvas({
     setCameraMoving("drag", true);
   };
 
-  const handlePointerMove = (event: PointerEvent<SVGSVGElement>): void => {
+  const handlePointerMove = (event: PointerEvent<HTMLDivElement>): void => {
     const drag = dragRef.current;
     if (drag.pointerId !== event.pointerId) return;
     const deltaX = event.clientX - drag.clientX;
@@ -372,7 +413,7 @@ export function SkillTreeCanvas({
     });
   };
 
-  const endPointer = (event: PointerEvent<SVGSVGElement>): void => {
+  const endPointer = (event: PointerEvent<HTMLDivElement>): void => {
     if (dragRef.current.pointerId !== event.pointerId) return;
     dragRef.current.pointerId = -1;
     flushScheduledCamera();
@@ -390,199 +431,52 @@ export function SkillTreeCanvas({
     cursorRef.current = { x, y, flip };
     const tooltip = tooltipRef.current;
     if (!tooltip) return;
-    tooltip.style.left = `${x}px`;
-    tooltip.style.top = `${y}px`;
-    tooltip.style.transform = `translate(${flip ? "calc(-100% - 22px)" : "22px"}, -50%)`;
+    tooltip.style.transform = getTooltipTransform(x, y, flip);
   };
 
   const setTooltipElement = useCallback((tooltip: HTMLDivElement | null): void => {
     tooltipRef.current = tooltip;
     if (!tooltip) return;
     const { x, y, flip } = cursorRef.current;
-    tooltip.style.left = `${x}px`;
-    tooltip.style.top = `${y}px`;
-    tooltip.style.transform = `translate(${flip ? "calc(-100% - 22px)" : "22px"}, -50%)`;
+    tooltip.style.transform = getTooltipTransform(x, y, flip);
   }, []);
+
+  // Stable node callbacks keep memoized nodes from re-rendering on unrelated updates.
+  const handlersRef = useRef({ onSelectSkill, onPurchaseSkill });
+  useLayoutEffect(() => {
+    handlersRef.current = { onSelectSkill, onPurchaseSkill };
+  }, [onSelectSkill, onPurchaseSkill]);
+  const nodeHandlers = useMemo<NodeHandlers>(
+    () => ({
+      select: (skillId) => {
+        if (dragRef.current.moved) return;
+        handlersRef.current.onSelectSkill(skillId);
+      },
+      selectAndBuy: (skillId, canBuy) => {
+        handlersRef.current.onSelectSkill(skillId);
+        if (canBuy) handlersRef.current.onPurchaseSkill(skillId);
+      },
+      buy: (skillId) => handlersRef.current.onPurchaseSkill(skillId),
+      hover: (skillId) => setHoveredSkillId(skillId),
+      unhover: (skillId) => setHoveredSkillId((current) => (current === skillId ? null : current)),
+    }),
+    []
+  );
 
   /* ─── Rendering ──────────────────────────────────────────── */
 
-  const renderNode = (node: SkillNodeLayout) => {
-    const info = nodeStates.get(node.id)!;
-    const visual = BRANCH_VISUALS[node.branch];
-    const isSelected = selectedSkillId === node.id;
-    const isHovered = hoveredSkillId === node.id;
-    const isDimmed = hoveredBranch !== null && hoveredBranch !== node.branch;
-    const fillRatio = info.rank / node.skill.maxRank;
-    const rimColor =
-      info.state === "muted"
-        ? "#fb7185"
-        : info.state === "maxed"
-          ? "#fde68a"
-          : info.state === "locked"
-            ? "rgba(148,163,184,0.55)"
-            : visual.accent;
-    const labelLines = wrapSkillName(node.skill.name);
-    const ariaLabel =
-      info.state === "locked"
-        ? t`${node.skill.name}. Locked. Requires more ranks.`
-        : t`${node.skill.name}. Rank ${info.rank} of ${node.skill.maxRank}.`;
-
-    return (
-      <g
-        key={node.id}
-        transform={`translate(${node.x} ${node.y})`}
-        opacity={(isDimmed ? 0.25 : 1) * NODE_STATE_OPACITY[info.state]}
-        className="skill-node"
-        role="button"
-        tabIndex={0}
-        aria-label={ariaLabel}
-        aria-pressed={isSelected}
-        onClick={() => {
-          if (dragRef.current.moved) return;
-          onSelectSkill(node.id);
-        }}
-        onDoubleClick={() => info.canBuy && onPurchaseSkill(node.id)}
-        onContextMenu={(event) => {
-          event.preventDefault();
-          onSelectSkill(node.id);
-          if (info.canBuy) onPurchaseSkill(node.id);
-        }}
-        onKeyDown={(event) => {
-          if (event.key !== "Enter" && event.key !== " ") return;
-          event.preventDefault();
-          onSelectSkill(node.id);
-          if (info.canBuy) onPurchaseSkill(node.id);
-        }}
-        onPointerEnter={() => setHoveredSkillId(node.id)}
-        onPointerLeave={() =>
-          setHoveredSkillId((current) => (current === node.id ? null : current))
-        }
-      >
-        {info.canBuy && (
-          <circle
-            r={NODE_RADIUS + 10}
-            fill="none"
-            stroke={visual.accent}
-            strokeWidth={2}
-            className="skill-node-ready"
-          />
-        )}
-        {burstSkillId === node.id && (
-          <circle
-            r={NODE_RADIUS}
-            fill="none"
-            stroke={visual.accent}
-            strokeWidth={3}
-            className="skill-node-burst"
-          />
-        )}
-        <polygon
-          points={HEX_OUTER}
-          fill="rgba(8,7,18,0.92)"
-          stroke={rimColor}
-          strokeWidth={isSelected ? 3.5 : info.rank > 0 ? 2.6 : 1.6}
-          style={{
-            filter: info.rank > 0 || isHovered ? `drop-shadow(0 0 10px ${rimColor})` : undefined,
-            transformBox: "fill-box",
-            transformOrigin: "center",
-            transform: isHovered || isSelected ? "scale(1.08)" : undefined,
-            transition: "transform 140ms ease-out",
-          }}
-        />
-        <polygon
-          points={HEX_INNER}
-          fill={info.rank > 0 ? `${visual.accent}22` : "transparent"}
-          stroke="rgba(255,255,255,0.06)"
-        />
-        {/* Rank fill arc */}
-        {info.rank > 0 && (
-          <circle
-            r={NODE_RADIUS + 5}
-            fill="none"
-            stroke={info.state === "maxed" ? "#fde68a" : visual.accent}
-            strokeWidth={3}
-            strokeLinecap="round"
-            strokeDasharray={`${fillRatio * 2 * Math.PI * (NODE_RADIUS + 5)} ${2 * Math.PI * (NODE_RADIUS + 5)}`}
-            transform="rotate(-90)"
-            opacity={0.9}
-          />
-        )}
-        {isSelected && (
-          <circle
-            r={NODE_RADIUS + 14}
-            fill="none"
-            stroke="rgba(255,255,255,0.75)"
-            strokeWidth={1.5}
-            strokeDasharray="6 8"
-            className="skill-node-selection"
-          />
-        )}
-        <text
-          textAnchor="middle"
-          y={9}
-          fontSize={26}
-          style={{ pointerEvents: "none" }}
-          opacity={info.state === "locked" ? 0.5 : 1}
-        >
-          {node.icon}
-        </text>
-        {info.state === "locked" && (
-          <text textAnchor="middle" x={NODE_RADIUS - 6} y={-NODE_RADIUS + 12} fontSize={15}>
-            🔒
-          </text>
-        )}
-        {info.state === "muted" && (
-          <text textAnchor="middle" x={NODE_RADIUS - 6} y={-NODE_RADIUS + 12} fontSize={15}>
-            🚫
-          </text>
-        )}
-        {node.skill.maxRank > 1 && info.rank > 0 && (
-          <g transform={`translate(0 ${NODE_RADIUS + 3})`}>
-            <rect
-              x={-21}
-              y={-12}
-              width={42}
-              height={21}
-              rx={10.5}
-              fill="rgba(6,5,14,0.95)"
-              stroke={rimColor}
-              strokeWidth={1.2}
-            />
-            <text textAnchor="middle" y={4} fontSize={13.5} fill="#f4f4f5" fontWeight={700}>
-              {info.rank}/{node.skill.maxRank}
-            </text>
-          </g>
-        )}
-        <g transform={`translate(0 ${NODE_RADIUS + 32})`} style={{ pointerEvents: "none" }}>
-          {labelLines.map((line, index) => (
-            <text
-              key={line}
-              textAnchor="middle"
-              y={index * 16}
-              fontSize={14}
-              fill={info.state === "locked" ? "#94a3b8" : "#e4e4e7"}
-              fontWeight={600}
-              style={{ paintOrder: "stroke", stroke: "rgba(3,2,10,0.9)", strokeWidth: 3 }}
-            >
-              {line}
-            </text>
-          ))}
-        </g>
-      </g>
-    );
-  };
-
   const hoveredNode = hoveredSkillId ? layout.nodeById.get(hoveredSkillId) : null;
+  const selectedNode = selectedSkillId ? layout.nodeById.get(selectedSkillId) : null;
+  const burstNode = burstSkillId ? layout.nodeById.get(burstSkillId) : null;
 
   return (
     <div
       ref={canvasRef}
       className="skill-tree-canvas relative h-full w-full overflow-hidden rounded-3xl border border-white/10 bg-[radial-gradient(circle_at_center,rgba(76,29,149,0.28),rgba(3,2,12,0.94)_70%)]"
     >
-      <svg
-        ref={svgRef}
-        viewBox={`${TREE_VIEWBOX.minX} ${TREE_VIEWBOX.minY} ${TREE_VIEWBOX.size} ${TREE_VIEWBOX.size}`}
-        className={`h-full w-full touch-none select-none ${isPanning ? "cursor-grabbing" : "cursor-grab"}`}
+      <div
+        ref={viewportElementRef}
+        className={`absolute inset-0 touch-none select-none ${isPanning ? "cursor-grabbing" : "cursor-grab"}`}
         onPointerDown={handlePointerDown}
         onPointerMove={(event) => {
           handlePointerMove(event);
@@ -593,184 +487,105 @@ export function SkillTreeCanvas({
         onPointerUp={endPointer}
         onPointerCancel={endPointer}
         onPointerLeave={endPointer}
-        role="application"
-        aria-label={t`Skill tree canvas`}
       >
-        <defs>
-          <radialGradient id="skill-core-glow">
-            <stop offset="0%" stopColor="rgba(167,139,250,0.55)" />
-            <stop offset="100%" stopColor="rgba(167,139,250,0)" />
-          </radialGradient>
-        </defs>
-
-        <g ref={cameraGroupRef} transform="scale(1) translate(0 0)">
-          {/* Orbit rings give the tree a readable tier structure */}
-          {TIER_RADII.map((radius) => (
-            <circle
-              key={radius}
-              r={radius}
-              fill="none"
-              stroke="rgba(255,255,255,0.05)"
-              strokeDasharray="3 12"
+        <div ref={cameraLayerRef} className="skill-tree-camera absolute inset-0">
+          <div className="skill-tree-world" style={WORLD_STYLE} aria-hidden="true">
+            <div className="skill-fx-core-glow" style={centeredAt(0, 0, CORE_GLOW_SIZE)} />
+          </div>
+          <svg
+            viewBox={VIEWBOX}
+            className="pointer-events-none absolute inset-0 h-full w-full"
+            aria-hidden="true"
+          >
+            <SkillTreeBackLayer
+              layout={layout}
+              nodeStates={nodeStates}
+              branchRanks={branchRanks}
+              spentSkillPoints={spentSkillPoints}
+              hoveredBranch={hoveredBranch}
             />
-          ))}
-
-          {layout.edges.map((edge) => {
-            const targetInfo = nodeStates.get(edge.toId)!;
-            const sourceRanked =
-              edge.fromId === null || (nodeStates.get(edge.fromId)?.rank ?? 0) > 0;
-            const energized = sourceRanked && targetInfo.rank > 0;
-            const visual = BRANCH_VISUALS[edge.branch];
-            const dimmed = hoveredBranch !== null && hoveredBranch !== edge.branch;
-            return (
-              <line
-                key={edge.id}
-                x1={edge.x1}
-                y1={edge.y1}
-                x2={edge.x2}
-                y2={edge.y2}
-                stroke={energized ? visual.accent : "rgba(148,163,184,0.35)"}
-                strokeWidth={energized ? 3 : 1.4}
-                strokeLinecap="round"
-                opacity={dimmed ? 0.12 : energized ? 0.85 : targetInfo.unlocked ? 0.5 : 0.22}
-                className={energized ? "skill-edge-live" : undefined}
-                style={energized ? { filter: `drop-shadow(0 0 6px ${visual.accent})` } : undefined}
+          </svg>
+          <div className="skill-tree-world" style={WORLD_STYLE} aria-hidden="true">
+            <SkillTreeAmbientEffects
+              layout={layout}
+              nodeStates={nodeStates}
+              hoveredBranch={hoveredBranch}
+            />
+          </div>
+          <svg
+            viewBox={VIEWBOX}
+            className="absolute inset-0 h-full w-full"
+            role="application"
+            aria-label={t`Skill tree canvas`}
+          >
+            {layout.nodes.map((node) => (
+              <SkillNode
+                key={node.id}
+                node={node}
+                info={nodeStates.get(node.id)!}
+                isSelected={selectedSkillId === node.id}
+                isHovered={hoveredSkillId === node.id}
+                isDimmed={hoveredBranch !== null && hoveredBranch !== node.branch}
+                handlers={nodeHandlers}
               />
-            );
-          })}
-
-          {layout.gates.map((gate) => {
-            const current =
-              gate.requirement.kind === "total" ? spentSkillPoints : branchRanks[gate.branch];
-            // Satisfied gates disappear so only the walls you still have to break show up.
-            if (current >= gate.requirement.ranks) return null;
-            const dimmed = hoveredBranch !== null && hoveredBranch !== gate.branch;
-            return (
-              <g
-                key={gate.id}
-                transform={`translate(${gate.x} ${gate.y})`}
-                opacity={dimmed ? 0.15 : 0.95}
-                style={{ pointerEvents: "none" }}
-              >
-                <rect
-                  x={-30}
-                  y={-13}
-                  width={60}
-                  height={26}
-                  rx={13}
-                  fill="rgba(4,3,12,0.92)"
-                  stroke="rgba(251,191,36,0.6)"
-                />
-                <text textAnchor="middle" y={5} fontSize={13} fontWeight={700} fill="#fde68a">
-                  🔒 {current}/{gate.requirement.ranks}
-                </text>
-              </g>
-            );
-          })}
-
-          {layout.nodes.map(renderNode)}
-
-          {layout.branches.map((branch) => {
-            const visual = BRANCH_VISUALS[branch.id];
-            const dimmed = hoveredBranch !== null && hoveredBranch !== branch.id;
-            return (
-              <g
-                key={branch.id}
-                transform={`translate(${branch.labelX} ${branch.labelY})`}
-                opacity={dimmed ? 0.2 : 1}
-                style={{ pointerEvents: "none" }}
-              >
-                <text
-                  textAnchor="middle"
-                  fontSize={22}
-                  fontWeight={900}
-                  fill={visual.accent}
-                  style={{ paintOrder: "stroke", stroke: "rgba(3,2,10,0.95)", strokeWidth: 5 }}
-                >
-                  {visual.icon} {branchNames[branch.id].toUpperCase()}
-                </text>
-                <text
-                  textAnchor="middle"
-                  y={20}
-                  fontSize={13}
-                  fill="rgba(226,232,240,0.7)"
-                  style={{ paintOrder: "stroke", stroke: "rgba(3,2,10,0.95)", strokeWidth: 4 }}
-                >
-                  {branchRanks[branch.id]} {t`ranks`}
-                </text>
-              </g>
-            );
-          })}
-
-          {/* Core */}
-          <g style={{ pointerEvents: "none" }}>
-            <circle
-              r={CORE_RADIUS * 2.2}
-              fill="url(#skill-core-glow)"
-              className="skill-core-glow"
+            ))}
+            <SkillTreeCore levelRatio={levelRatio} />
+          </svg>
+          <div className="skill-tree-world" style={WORLD_STYLE} aria-hidden="true">
+            <SkillTreeLabels
+              layout={layout}
+              nodeStates={nodeStates}
+              branchRanks={branchRanks}
+              spentSkillPoints={spentSkillPoints}
+              branchNames={branchNames}
+              hoveredBranch={hoveredBranch}
+              level={level}
+              levelLabel={t`LEVEL`}
+              ranksLabel={t`ranks`}
             />
-            <circle
-              r={CORE_RADIUS}
-              fill="rgba(8,6,20,0.95)"
-              stroke="rgba(167,139,250,0.6)"
-              strokeWidth={2}
-            />
-            <circle
-              r={CORE_RADIUS - 10}
-              fill="none"
-              stroke="rgba(255,255,255,0.08)"
-              strokeWidth={8}
-            />
-            <circle
-              r={CORE_RADIUS - 10}
-              fill="none"
-              stroke="#a78bfa"
-              strokeWidth={8}
-              strokeLinecap="round"
-              transform="rotate(-90)"
-              strokeDasharray={`${Math.max(0, Math.min(1, levelRatio)) * 2 * Math.PI * (CORE_RADIUS - 10)} ${2 * Math.PI * (CORE_RADIUS - 10)}`}
-            />
-            <text
-              textAnchor="middle"
-              y={-8}
-              fontSize={16}
-              fill="rgba(196,181,253,0.9)"
-              fontWeight={700}
-            >
-              {t`LEVEL`}
-            </text>
-            <text textAnchor="middle" y={30} fontSize={46} fill="#f5f3ff" fontWeight={900}>
-              {level}
-            </text>
             {unspentSkillPoints > 0 && (
-              <g transform={`translate(0 ${CORE_RADIUS + 26})`}>
-                <g className="skill-core-points">
-                  <rect
-                    x={-72}
-                    y={-16}
-                    width={144}
-                    height={32}
-                    rx={16}
-                    fill="rgba(16,10,4,0.95)"
-                    stroke="#fbbf24"
-                    strokeWidth={2}
-                  />
-                  <text textAnchor="middle" y={6} fontSize={16} fontWeight={800} fill="#fde68a">
-                    {unspentSkillPoints} {t`points`}
-                  </text>
-                </g>
-              </g>
+              <div
+                className="skill-fx-core-points"
+                style={centeredAt(0, CORE_RADIUS + 26, 144, 32)}
+              >
+                {unspentSkillPoints} {t`points`}
+              </div>
             )}
-          </g>
-        </g>
-      </svg>
+            {selectedNode && (
+              <svg
+                className="skill-fx-selection"
+                style={centeredAt(selectedNode.x, selectedNode.y, SELECTION_SIZE)}
+                viewBox={`${-SELECTION_SIZE / 2} ${-SELECTION_SIZE / 2} ${SELECTION_SIZE} ${SELECTION_SIZE}`}
+              >
+                <circle
+                  r={NODE_RADIUS + 14}
+                  fill="none"
+                  stroke="rgba(255,255,255,0.75)"
+                  strokeWidth={1.5}
+                  strokeDasharray="6 8"
+                />
+              </svg>
+            )}
+            {burstNode && (
+              <div
+                key={`${burstNode.id}-burst`}
+                className="skill-fx-burst"
+                style={{
+                  ...centeredAt(burstNode.x, burstNode.y, NODE_RADIUS * 2),
+                  borderColor: BRANCH_VISUALS[burstNode.branch].accent,
+                }}
+              />
+            )}
+          </div>
+        </div>
+      </div>
 
       {hoveredNode && !isPanning && (
         <SkillTooltip node={hoveredNode} nodeStates={nodeStates} tooltipRef={setTooltipElement} />
       )}
 
       <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-end justify-between gap-3 p-3">
-        <p className="rounded-xl border border-white/10 bg-black/60 px-3 py-1.5 text-[11px] text-zinc-400 backdrop-blur">
+        <p className="rounded-xl border border-white/10 bg-black/75 px-3 py-1.5 text-[11px] text-zinc-400">
           {t`Drag to pan · Scroll to zoom · Click a node to inspect · Double-click to spend a point`}
         </p>
         <div className="pointer-events-auto flex gap-2">
@@ -782,6 +597,482 @@ export function SkillTreeCanvas({
     </div>
   );
 }
+
+/** A layer whose CSS pixels are world units, scaled to the measured viewport. */
+const WORLD_STYLE: CSSProperties = {
+  width: TREE_VIEWBOX.size,
+  height: TREE_VIEWBOX.size,
+  marginLeft: -TREE_VIEWBOX.size / 2,
+  marginTop: -TREE_VIEWBOX.size / 2,
+};
+
+const CORE_GLOW_SIZE = CORE_RADIUS * 4.4;
+const READY_RING_SIZE = (NODE_RADIUS + 10) * 2;
+const SELECTION_SIZE = (NODE_RADIUS + 14) * 2 + 4;
+
+/**
+ * Absolute position for an element of a `.skill-tree-world` layer, whose pixels are
+ * world units. Centering uses margins so `transform` stays free for animations.
+ */
+function centeredAt(x: number, y: number, width: number, height = width): CSSProperties {
+  return centeredLocal(x - TREE_VIEWBOX.minX, y - TREE_VIEWBOX.minY, width, height);
+}
+
+/** Like `centeredAt`, for children of an element that is already placed in the world. */
+function centeredLocal(x: number, y: number, width: number, height = width): CSSProperties {
+  return {
+    left: x,
+    top: y,
+    width,
+    height,
+    marginLeft: -width / 2,
+    marginTop: -height / 2,
+  };
+}
+
+function getTooltipTransform(x: number, y: number, flip: boolean): string {
+  return `translate(${x}px, ${y}px) translate(${flip ? "calc(-100% - 22px)" : "22px"}, -50%)`;
+}
+
+function isEnergized(
+  edge: SkillTreeLayout["edges"][number],
+  nodeStates: Map<string, NodeInfo>
+): boolean {
+  const sourceRanked = edge.fromId === null || (nodeStates.get(edge.fromId)?.rank ?? 0) > 0;
+  return sourceRanked && (nodeStates.get(edge.toId)?.rank ?? 0) > 0;
+}
+
+type NodeHandlers = {
+  select: (skillId: string) => void;
+  selectAndBuy: (skillId: string, canBuy: boolean) => void;
+  buy: (skillId: string) => void;
+  hover: (skillId: string) => void;
+  unhover: (skillId: string) => void;
+};
+
+/** Orbit rings, edges and gate plates: everything painted below the nodes. */
+const SkillTreeBackLayer = memo(function SkillTreeBackLayer({
+  layout,
+  nodeStates,
+  branchRanks,
+  spentSkillPoints,
+  hoveredBranch,
+}: {
+  layout: SkillTreeLayout;
+  nodeStates: Map<string, NodeInfo>;
+  branchRanks: Record<SkillBranchId, number>;
+  spentSkillPoints: number;
+  hoveredBranch: SkillBranchId | null;
+}) {
+  return (
+    <>
+      {/* Orbit rings give the tree a readable tier structure */}
+      {TIER_RADII.map((radius) => (
+        <circle
+          key={radius}
+          r={radius}
+          fill="none"
+          stroke="rgba(255,255,255,0.05)"
+          strokeDasharray="3 12"
+        />
+      ))}
+
+      {layout.edges.map((edge) => {
+        const visual = BRANCH_VISUALS[edge.branch];
+        const dimmed = hoveredBranch !== null && hoveredBranch !== edge.branch;
+        if (isEnergized(edge, nodeStates)) {
+          // A filter-free glow; the flowing dashes are composited on top of it.
+          return (
+            <line
+              key={edge.id}
+              x1={edge.x1}
+              y1={edge.y1}
+              x2={edge.x2}
+              y2={edge.y2}
+              stroke={visual.accent}
+              strokeWidth={10}
+              strokeLinecap="round"
+              opacity={dimmed ? 0.04 : 0.22}
+            />
+          );
+        }
+        return (
+          <line
+            key={edge.id}
+            x1={edge.x1}
+            y1={edge.y1}
+            x2={edge.x2}
+            y2={edge.y2}
+            stroke="rgba(148,163,184,0.35)"
+            strokeWidth={1.4}
+            strokeLinecap="round"
+            opacity={dimmed ? 0.12 : nodeStates.get(edge.toId)!.unlocked ? 0.5 : 0.22}
+          />
+        );
+      })}
+
+      {layout.gates.map((gate) => {
+        const current =
+          gate.requirement.kind === "total" ? spentSkillPoints : branchRanks[gate.branch];
+        // Satisfied gates disappear so only the walls you still have to break show up.
+        if (current >= gate.requirement.ranks) return null;
+        const dimmed = hoveredBranch !== null && hoveredBranch !== gate.branch;
+        return (
+          <rect
+            key={gate.id}
+            x={gate.x - 30}
+            y={gate.y - 13}
+            width={60}
+            height={26}
+            rx={13}
+            fill="rgba(4,3,12,0.92)"
+            stroke="rgba(251,191,36,0.6)"
+            opacity={dimmed ? 0.15 : 0.95}
+          />
+        );
+      })}
+    </>
+  );
+});
+
+/**
+ * Looping effects between the edges and the nodes. They only animate `transform` and
+ * `opacity` of HTML elements, so the compositor runs them without repainting.
+ */
+const SkillTreeAmbientEffects = memo(function SkillTreeAmbientEffects({
+  layout,
+  nodeStates,
+  hoveredBranch,
+}: {
+  layout: SkillTreeLayout;
+  nodeStates: Map<string, NodeInfo>;
+  hoveredBranch: SkillBranchId | null;
+}) {
+  return (
+    <>
+      {layout.edges.map((edge) => {
+        if (!isEnergized(edge, nodeStates)) return null;
+        const length = Math.hypot(edge.x2 - edge.x1, edge.y2 - edge.y1);
+        const angle = Math.atan2(edge.y2 - edge.y1, edge.x2 - edge.x1);
+        const dimmed = hoveredBranch !== null && hoveredBranch !== edge.branch;
+        return (
+          <div
+            key={edge.id}
+            className="skill-fx-edge"
+            style={{
+              left: edge.x1 - TREE_VIEWBOX.minX,
+              top: edge.y1 - TREE_VIEWBOX.minY,
+              width: length,
+              transform: `rotate(${angle}rad)`,
+              opacity: dimmed ? 0.12 : 0.85,
+              color: BRANCH_VISUALS[edge.branch].accent,
+            }}
+          >
+            <div className="skill-fx-edge-flow" />
+          </div>
+        );
+      })}
+      {layout.nodes.map((node) => {
+        if (!nodeStates.get(node.id)!.canBuy) return null;
+        const dimmed = hoveredBranch !== null && hoveredBranch !== node.branch;
+        return (
+          <div
+            key={node.id}
+            className="absolute"
+            style={{ ...centeredAt(node.x, node.y, READY_RING_SIZE), opacity: dimmed ? 0.25 : 1 }}
+          >
+            <div
+              className="skill-fx-ready"
+              style={{ borderColor: BRANCH_VISUALS[node.branch].accent }}
+            />
+          </div>
+        );
+      })}
+    </>
+  );
+});
+
+const SkillTreeCore = memo(function SkillTreeCore({ levelRatio }: { levelRatio: number }) {
+  const circumference = 2 * Math.PI * (CORE_RADIUS - 10);
+  return (
+    <g style={{ pointerEvents: "none" }}>
+      <circle
+        r={CORE_RADIUS}
+        fill="rgba(8,6,20,0.95)"
+        stroke="rgba(167,139,250,0.6)"
+        strokeWidth={2}
+      />
+      <circle r={CORE_RADIUS - 10} fill="none" stroke="rgba(255,255,255,0.08)" strokeWidth={8} />
+      <circle
+        r={CORE_RADIUS - 10}
+        fill="none"
+        stroke="#a78bfa"
+        strokeWidth={8}
+        strokeLinecap="round"
+        transform="rotate(-90)"
+        strokeDasharray={`${Math.max(0, Math.min(1, levelRatio)) * circumference} ${circumference}`}
+      />
+    </g>
+  );
+});
+
+/**
+ * Every text of the tree. HTML text keeps its layout when the camera scale changes,
+ * while SVG text is re-laid out and re-shaped for every new scale.
+ */
+const SkillTreeLabels = memo(function SkillTreeLabels({
+  layout,
+  nodeStates,
+  branchRanks,
+  spentSkillPoints,
+  branchNames,
+  hoveredBranch,
+  level,
+  levelLabel,
+  ranksLabel,
+}: {
+  layout: SkillTreeLayout;
+  nodeStates: Map<string, NodeInfo>;
+  branchRanks: Record<SkillBranchId, number>;
+  spentSkillPoints: number;
+  branchNames: Record<SkillBranchId, string>;
+  hoveredBranch: SkillBranchId | null;
+  level: number;
+  levelLabel: string;
+  ranksLabel: string;
+}) {
+  return (
+    <>
+      {layout.gates.map((gate) => {
+        const current =
+          gate.requirement.kind === "total" ? spentSkillPoints : branchRanks[gate.branch];
+        if (current >= gate.requirement.ranks) return null;
+        const dimmed = hoveredBranch !== null && hoveredBranch !== gate.branch;
+        return (
+          <span
+            key={gate.id}
+            className="skill-label text-[13px] font-bold text-amber-200"
+            style={{ ...centeredAt(gate.x, gate.y, 60, 26), opacity: dimmed ? 0.15 : 0.95 }}
+          >
+            🔒 {current}/{gate.requirement.ranks}
+          </span>
+        );
+      })}
+
+      {layout.nodes.map((node) => {
+        const info = nodeStates.get(node.id)!;
+        const dimmed = hoveredBranch !== null && hoveredBranch !== node.branch;
+        return (
+          <div
+            key={node.id}
+            className="absolute"
+            style={{
+              left: node.x - TREE_VIEWBOX.minX,
+              top: node.y - TREE_VIEWBOX.minY,
+              opacity: (dimmed ? 0.25 : 1) * NODE_STATE_OPACITY[info.state],
+            }}
+          >
+            <span
+              className="skill-label text-[26px]"
+              style={{ ...centeredLocal(0, 0, 60, 34), opacity: info.state === "locked" ? 0.5 : 1 }}
+            >
+              {node.icon}
+            </span>
+            {(info.state === "locked" || info.state === "muted") && (
+              <span
+                className="skill-label text-[15px]"
+                style={centeredLocal(NODE_RADIUS - 6, -NODE_RADIUS + 7, 24, 20)}
+              >
+                {info.state === "locked" ? "🔒" : "🚫"}
+              </span>
+            )}
+            {node.skill.maxRank > 1 && info.rank > 0 && (
+              <span
+                className="skill-label text-[13.5px] font-bold text-zinc-100"
+                style={centeredLocal(0, NODE_RADIUS + 1.5, 42, 21)}
+              >
+                {info.rank}/{node.skill.maxRank}
+              </span>
+            )}
+            <span
+              className={`skill-label skill-label-outlined flex-col text-[14px] font-semibold leading-4 ${
+                info.state === "locked" ? "text-slate-400" : "text-zinc-200"
+              }`}
+              style={{
+                left: 0,
+                top: NODE_RADIUS + 18,
+                width: 160,
+                marginLeft: -80,
+                justifyContent: "flex-start",
+              }}
+            >
+              {wrapSkillName(node.skill.name).map((line) => (
+                <span key={line}>{line}</span>
+              ))}
+            </span>
+          </div>
+        );
+      })}
+
+      {layout.branches.map((branch) => {
+        const visual = BRANCH_VISUALS[branch.id];
+        const dimmed = hoveredBranch !== null && hoveredBranch !== branch.id;
+        return (
+          <div
+            key={branch.id}
+            className="absolute"
+            style={{
+              left: branch.labelX - TREE_VIEWBOX.minX,
+              top: branch.labelY - TREE_VIEWBOX.minY,
+              opacity: dimmed ? 0.2 : 1,
+            }}
+          >
+            <span
+              className="skill-label skill-label-outlined-heavy text-[22px] font-black"
+              style={{ ...centeredLocal(0, -8, 480, 28), color: visual.accent }}
+            >
+              {visual.icon} {branchNames[branch.id].toUpperCase()}
+            </span>
+            <span
+              className="skill-label skill-label-outlined-heavy text-[13px] text-slate-200/70"
+              style={centeredLocal(0, 15.5, 240, 18)}
+            >
+              {branchRanks[branch.id]} {ranksLabel}
+            </span>
+          </div>
+        );
+      })}
+
+      <span
+        className="skill-label text-[16px] font-bold text-violet-300/90"
+        style={centeredAt(0, -14, 160, 22)}
+      >
+        {levelLabel}
+      </span>
+      <span
+        className="skill-label text-[46px] font-black text-violet-50"
+        style={centeredAt(0, 14, 200, 52)}
+      >
+        {level}
+      </span>
+    </>
+  );
+});
+
+const SkillNode = memo(function SkillNode({
+  node,
+  info,
+  isSelected,
+  isHovered,
+  isDimmed,
+  handlers,
+}: {
+  node: SkillNodeLayout;
+  info: NodeInfo;
+  isSelected: boolean;
+  isHovered: boolean;
+  isDimmed: boolean;
+  handlers: NodeHandlers;
+}) {
+  const { t } = useLingui();
+  const visual = BRANCH_VISUALS[node.branch];
+  const fillRatio = info.rank / node.skill.maxRank;
+  const rimColor = getRimColor(info.state, visual.accent);
+  const showGlow = info.rank > 0 || isHovered;
+  const ariaLabel =
+    info.state === "locked"
+      ? t`${node.skill.name}. Locked. Requires more ranks.`
+      : t`${node.skill.name}. Rank ${info.rank} of ${node.skill.maxRank}.`;
+
+  return (
+    <g
+      transform={`translate(${node.x} ${node.y})`}
+      opacity={(isDimmed ? 0.25 : 1) * NODE_STATE_OPACITY[info.state]}
+      className="skill-node"
+      role="button"
+      tabIndex={0}
+      aria-label={ariaLabel}
+      aria-pressed={isSelected}
+      onClick={() => handlers.select(node.id)}
+      onDoubleClick={() => info.canBuy && handlers.buy(node.id)}
+      onContextMenu={(event) => {
+        event.preventDefault();
+        handlers.selectAndBuy(node.id, info.canBuy);
+      }}
+      onKeyDown={(event) => {
+        if (event.key !== "Enter" && event.key !== " ") return;
+        event.preventDefault();
+        handlers.selectAndBuy(node.id, info.canBuy);
+      }}
+      onPointerEnter={() => handlers.hover(node.id)}
+      onPointerLeave={() => handlers.unhover(node.id)}
+    >
+      <g
+        className="skill-node-hex"
+        style={{ transform: isHovered || isSelected ? "scale(1.08)" : undefined }}
+      >
+        {showGlow && (
+          // A filter-free glow: two translucent strokes approximate a drop-shadow.
+          <>
+            <polygon
+              points={HEX_OUTER}
+              fill="none"
+              stroke={rimColor}
+              strokeWidth={14}
+              strokeLinejoin="round"
+              opacity={0.12}
+            />
+            <polygon
+              points={HEX_OUTER}
+              fill="none"
+              stroke={rimColor}
+              strokeWidth={7}
+              strokeLinejoin="round"
+              opacity={0.22}
+            />
+          </>
+        )}
+        <polygon
+          points={HEX_OUTER}
+          fill="rgba(8,7,18,0.92)"
+          stroke={rimColor}
+          strokeWidth={isSelected ? 3.5 : info.rank > 0 ? 2.6 : 1.6}
+          className="skill-node-rim"
+        />
+      </g>
+      <polygon
+        points={HEX_INNER}
+        fill={info.rank > 0 ? `${visual.accent}22` : "transparent"}
+        stroke="rgba(255,255,255,0.06)"
+      />
+      {/* Rank fill arc */}
+      {info.rank > 0 && (
+        <circle
+          r={NODE_RADIUS + 5}
+          fill="none"
+          stroke={info.state === "maxed" ? "#fde68a" : visual.accent}
+          strokeWidth={3}
+          strokeLinecap="round"
+          strokeDasharray={`${fillRatio * RANK_ARC_CIRCUMFERENCE} ${RANK_ARC_CIRCUMFERENCE}`}
+          transform="rotate(-90)"
+          opacity={0.9}
+        />
+      )}
+      {node.skill.maxRank > 1 && info.rank > 0 && (
+        <rect
+          x={-21}
+          y={NODE_RADIUS - 9}
+          width={42}
+          height={21}
+          rx={10.5}
+          fill="rgba(6,5,14,0.95)"
+          stroke={rimColor}
+          strokeWidth={1.2}
+        />
+      )}
+    </g>
+  );
+});
 
 function CanvasButton({
   label,
@@ -798,7 +1089,7 @@ function CanvasButton({
       title={title}
       aria-label={title}
       onClick={onClick}
-      className="h-9 w-9 rounded-xl border border-white/15 bg-black/60 text-lg font-bold text-zinc-200 backdrop-blur transition hover:border-violet-300/50 hover:bg-violet-500/20"
+      className="h-9 w-9 rounded-xl border border-white/15 bg-black/75 text-lg font-bold text-zinc-200 transition hover:border-violet-300/50 hover:bg-violet-500/20"
     >
       {label}
     </button>
@@ -811,7 +1102,7 @@ function SkillTooltip({
   tooltipRef,
 }: {
   node: SkillNodeLayout;
-  nodeStates: Map<string, { rank: number; state: SkillNodeState; unlocked: boolean }>;
+  nodeStates: Map<string, NodeInfo>;
   tooltipRef: Ref<HTMLDivElement>;
 }) {
   const { t } = useLingui();
@@ -821,7 +1112,7 @@ function SkillTooltip({
   return (
     <div
       ref={tooltipRef}
-      className="pointer-events-none absolute z-10 w-64 rounded-2xl border border-white/15 bg-black/90 p-3 backdrop-blur-md"
+      className="pointer-events-none absolute left-0 top-0 z-10 w-64 rounded-2xl border border-white/15 bg-black/90 p-3 will-change-transform"
     >
       <p className="flex items-center gap-2 text-sm font-black" style={{ color: visual.accent }}>
         <span>{node.icon}</span>

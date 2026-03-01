@@ -734,7 +734,7 @@ msgid "Allows locked solo playlists to start for testing. Runs started through t
 msgstr "Permite que se inicien listas de reproducción en solitario bloqueadas para realizar pruebas. Las carreras iniciadas a través de este bypass no otorgan XP."
 
 #. placeholder {0}: node.skill.name
-#: src/features/progression/SkillTreeCanvas.tsx:427
+#: src/features/progression/SkillTreeCanvas.tsx:984
 msgid "{0}. Locked. Requires more ranks."
 msgstr "{0}. Bloqueado. Requiere más rangos."
 
@@ -1122,7 +1122,7 @@ msgstr "{0} puntos seguros"
 msgid "Device active"
 msgstr "Dispositivo activo"
 
-#: src/features/progression/SkillTreeCanvas.tsx:832
+#: src/features/progression/SkillTreeCanvas.tsx:1123
 msgid "Rank"
 msgstr "Rango"
 
@@ -1522,7 +1522,7 @@ msgstr "¿Eliminar Entrada de Puntuación Máxima?"
 msgid "{0} rounds / {1} playlists / {2} updated / {3} failed{progressText}"
 msgstr "{0} rondas / {1} listas / {2} actualizadas / {3} fallidas{progressText}"
 
-#: src/features/progression/SkillTreeCanvas.tsx:779
+#: src/features/progression/SkillTreeCanvas.tsx:594
 msgid "Recenter the tree"
 msgstr "Volver a centrar el árbol"
 
@@ -2818,7 +2818,7 @@ msgid "Open Map Editor"
 msgstr "Abrir Editor de Mapas"
 
 #: src/components/game/GameScene.tsx:5410
-#: src/features/progression/SkillTreeCanvas.tsx:778
+#: src/features/progression/SkillTreeCanvas.tsx:593
 #: src/routes/settings.tsx:8399
 #: src/routes/settings.tsx:8400
 msgid "Zoom in"
@@ -4339,7 +4339,7 @@ msgstr "MultiFunPlayer: {nativeDevices}"
 msgid "Minimum length"
 msgstr "Duración mínima"
 
-#: src/features/progression/SkillTreeCanvas.tsx:699
+#: src/features/progression/SkillTreeCanvas.tsx:544
 msgid "ranks"
 msgstr "rangos"
 
@@ -5701,7 +5701,7 @@ msgid "N/A"
 msgstr "N/D"
 
 #: src/components/game/GameScene.tsx:5384
-#: src/features/progression/SkillTreeCanvas.tsx:777
+#: src/features/progression/SkillTreeCanvas.tsx:592
 #: src/routes/settings.tsx:8377
 #: src/routes/settings.tsx:8378
 msgid "Zoom out"
@@ -7069,7 +7069,7 @@ msgstr "Puntuación:"
 msgid "Open {0}"
 msgstr "Abrir {0}"
 
-#: src/features/progression/SkillTreeCanvas.tsx:774
+#: src/features/progression/SkillTreeCanvas.tsx:589
 msgid "Drag to pan · Scroll to zoom · Click a node to inspect · Double-click to spend a point"
 msgstr "Arrastrar para desplazar · Desplazar para zoom · Clic en un nodo para inspeccionar · Doble clic para gastar un punto"
 
@@ -8323,7 +8323,7 @@ msgstr "No se pudo eliminar la partida individual."
 msgid "No track selected"
 msgstr "Sin pista seleccionada"
 
-#: src/features/progression/SkillTreeCanvas.tsx:597
+#: src/features/progression/SkillTreeCanvas.tsx:519
 msgid "Skill tree canvas"
 msgstr "Lienzo del árbol de habilidades"
 
@@ -9092,7 +9092,7 @@ msgstr "Mezclar rondas dentro de bandas de dificultad en cada reconstrucción"
 msgid "Apply stored perks to your run or clear out items you do not want to keep."
 msgstr "Aplica ventajas guardadas a tu partida o elimina objetos que no quieres conservar."
 
-#: src/features/progression/SkillTreeCanvas.tsx:759
+#: src/features/progression/SkillTreeCanvas.tsx:551
 #: src/routes/progression.tsx:269
 msgid "points"
 msgstr "puntos"
@@ -9264,7 +9264,7 @@ msgstr "{displayName} vista previa"
 #. placeholder {0}: node.skill.name
 #. placeholder {1}: info.rank
 #. placeholder {2}: node.skill.maxRank
-#: src/features/progression/SkillTreeCanvas.tsx:428
+#: src/features/progression/SkillTreeCanvas.tsx:985
 msgid "{0}. Rank {1} of {2}."
 msgstr "{0}. Rango {1} de {2}."
 
@@ -14436,7 +14436,7 @@ msgstr "Alcance de Exportación"
 #. placeholder {0}: node.tier
 #. placeholder {0}: skill.tier
 #: src/features/progression/SkillDetailPanel.tsx:92
-#: src/features/progression/SkillTreeCanvas.tsx:832
+#: src/features/progression/SkillTreeCanvas.tsx:1123
 msgid "Tier {0}"
 msgstr "Nivel {0}"
 
@@ -14971,7 +14971,7 @@ msgstr "Seleccionar rondas coincidentes"
 msgid "No playlists available"
 msgstr "No hay listas de reproducción disponibles"
 
-#: src/features/progression/SkillTreeCanvas.tsx:740
+#: src/features/progression/SkillTreeCanvas.tsx:543
 msgid "LEVEL"
 msgstr "NIVEL"
 

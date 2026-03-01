@@ -2622,44 +2622,129 @@ a[href]:focus-visible,
   outline: none;
 }
 
-.skill-node:focus-visible polygon {
+.skill-node:focus-visible .skill-node-rim {
   stroke: #ffffff;
   stroke-width: 4;
 }
 
-.skill-node-ready {
-  animation: skill-node-ready 1.8s ease-in-out infinite;
+.skill-node-hex {
   transform-box: fill-box;
   transform-origin: center;
+  transition: transform 140ms ease-out;
 }
 
-.skill-node-burst {
-  animation: skill-node-burst 700ms ease-out forwards;
-  transform-box: fill-box;
-  transform-origin: center;
+/* The camera layer is panned and zoomed by the compositor through its CSS transform. */
+.skill-tree-camera {
+  transform-origin: 50% 50%;
+  will-change: transform;
 }
 
-.skill-node-selection {
-  animation: skill-node-spin 12s linear infinite;
-  transform-box: fill-box;
-  transform-origin: center;
+/* A layer whose CSS pixels are world units; --skill-tree-unit maps them to the viewport. */
+.skill-tree-world {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: scale(var(--skill-tree-unit, 0.5));
+  pointer-events: none;
 }
 
-.skill-edge-live {
-  stroke-dasharray: 14 10;
+.skill-label {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.skill-label-outlined {
+  paint-order: stroke fill;
+  -webkit-text-stroke: 3px rgba(3, 2, 10, 0.9);
+}
+
+.skill-label-outlined-heavy {
+  paint-order: stroke fill;
+  -webkit-text-stroke: 5px rgba(3, 2, 10, 0.95);
+}
+
+/* Looping effects only animate transform and opacity so they run on the compositor. */
+.skill-fx-core-glow {
+  position: absolute;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle closest-side,
+    rgba(167, 139, 250, 0.55),
+    rgba(167, 139, 250, 0)
+  );
+  animation: skill-core-breathe 5s ease-in-out infinite;
+}
+
+/* Edges run from center to center, so the flow strip overshooting by one dash period
+   at either end stays hidden under the opaque node and core discs. That saves a
+   clip, which on a rotated element costs a render pass per edge on every frame. */
+.skill-fx-edge {
+  position: absolute;
+  height: 3px;
+  margin-top: -1.5px;
+  transform-origin: 0 50%;
+}
+
+.skill-fx-edge-flow {
+  position: absolute;
+  inset: 0 0 0 -24px;
+  background: repeating-linear-gradient(90deg, currentColor 0 14px, transparent 14px 24px);
   animation: skill-edge-flow 1.4s linear infinite;
 }
 
-.skill-core-glow {
-  animation: skill-core-breathe 5s ease-in-out infinite;
-  transform-box: fill-box;
-  transform-origin: center;
+.skill-fx-ready {
+  position: absolute;
+  inset: 0;
+  border: 2px solid;
+  border-radius: 50%;
+  animation: skill-node-ready 1.8s ease-in-out infinite;
 }
 
-.skill-core-points {
+.skill-fx-selection {
+  position: absolute;
+  overflow: visible;
+  animation: skill-node-spin 12s linear infinite;
+}
+
+.skill-fx-burst {
+  position: absolute;
+  border: 3px solid;
+  border-radius: 50%;
+  animation: skill-node-burst 700ms ease-out forwards;
+}
+
+.skill-fx-core-points {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid #fbbf24;
+  border-radius: 9999px;
+  background: rgba(16, 10, 4, 0.95);
+  color: #fde68a;
+  font-size: 16px;
+  font-weight: 800;
+  line-height: 1;
   animation: skill-core-points 2.2s ease-in-out infinite;
-  transform-box: fill-box;
-  transform-origin: center;
+}
+
+.skill-tree-camera-moving .skill-node-hex {
+  transition: none !important;
+}
+
+/* Every composited effect layer is re-rasterized when the camera scale changes.
+   Dropping the animations while the camera moves folds them back into the camera
+   layer, so a zoom frame rasterizes one layer instead of dozens. */
+.skill-tree-camera-moving .skill-fx-edge-flow,
+.skill-tree-camera-moving .skill-fx-ready,
+.skill-tree-camera-moving .skill-fx-selection,
+.skill-tree-camera-moving .skill-fx-core-glow,
+.skill-tree-camera-moving .skill-fx-core-points {
+  animation: none;
 }
 
 .skill-points-ready {
@@ -2668,24 +2753,6 @@ a[href]:focus-visible,
 
 .skill-xp-fill {
   transition: width 400ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-/* Filters and animated SVG paint are expensive while their parent transform changes.
-   Keep the tree crisp and interactive during camera movement, then restore its idle
-   effects as soon as the gesture or programmed move settles. */
-.skill-tree-camera-moving .skill-node polygon,
-.skill-tree-camera-moving .skill-edge-live {
-  filter: none !important;
-  transition: none !important;
-}
-
-.skill-tree-camera-moving .skill-node-ready,
-.skill-tree-camera-moving .skill-node-burst,
-.skill-tree-camera-moving .skill-node-selection,
-.skill-tree-camera-moving .skill-edge-live,
-.skill-tree-camera-moving .skill-core-glow,
-.skill-tree-camera-moving .skill-core-points {
-  animation-play-state: paused !important;
 }
 
 .skill-buy-button:not(:disabled):hover {
@@ -2710,13 +2777,11 @@ a[href]:focus-visible,
   0% {
     opacity: 0.95;
     transform: scale(1);
-    stroke-width: 4;
   }
 
   100% {
     opacity: 0;
     transform: scale(2.6);
-    stroke-width: 1;
   }
 }
 
@@ -2732,11 +2797,11 @@ a[href]:focus-visible,
 
 @keyframes skill-edge-flow {
   from {
-    stroke-dashoffset: 24;
+    transform: translateX(0);
   }
 
   to {
-    stroke-dashoffset: 0;
+    transform: translateX(24px);
   }
 }
 

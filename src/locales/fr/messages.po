@@ -734,7 +734,7 @@ msgid "Allows locked solo playlists to start for testing. Runs started through t
 msgstr "Permet aux listes de lecture solo verrouillées de démarrer à des fins de test. Les exécutions démarrées via ce contournement n'attribuent pas d'XP."
 
 #. placeholder {0}: node.skill.name
-#: src/features/progression/SkillTreeCanvas.tsx:427
+#: src/features/progression/SkillTreeCanvas.tsx:984
 msgid "{0}. Locked. Requires more ranks."
 msgstr "{0}. Verrouillé. Nécessite plus de rangs."
 
@@ -1122,7 +1122,7 @@ msgstr "Points de sécurité {0}"
 msgid "Device active"
 msgstr "Appareil actif"
 
-#: src/features/progression/SkillTreeCanvas.tsx:832
+#: src/features/progression/SkillTreeCanvas.tsx:1123
 msgid "Rank"
 msgstr "Rang"
 
@@ -1522,7 +1522,7 @@ msgstr "Supprimer l'entrée des meilleurs scores ?"
 msgid "{0} rounds / {1} playlists / {2} updated / {3} failed{progressText}"
 msgstr "Tours {0} / Listes de lecture {1} / Mise à jour {2} / Échec de {3}{progressText}"
 
-#: src/features/progression/SkillTreeCanvas.tsx:779
+#: src/features/progression/SkillTreeCanvas.tsx:594
 msgid "Recenter the tree"
 msgstr "Recentrer l'arbre"
 
@@ -2818,7 +2818,7 @@ msgid "Open Map Editor"
 msgstr "Ouvrir l'éditeur de carte"
 
 #: src/components/game/GameScene.tsx:5410
-#: src/features/progression/SkillTreeCanvas.tsx:778
+#: src/features/progression/SkillTreeCanvas.tsx:593
 #: src/routes/settings.tsx:8399
 #: src/routes/settings.tsx:8400
 msgid "Zoom in"
@@ -4339,7 +4339,7 @@ msgstr "MultiFunPlayer : {nativeDevices}"
 msgid "Minimum length"
 msgstr "Durée minimale"
 
-#: src/features/progression/SkillTreeCanvas.tsx:699
+#: src/features/progression/SkillTreeCanvas.tsx:544
 msgid "ranks"
 msgstr "rangs"
 
@@ -5701,7 +5701,7 @@ msgid "N/A"
 msgstr "N/D"
 
 #: src/components/game/GameScene.tsx:5384
-#: src/features/progression/SkillTreeCanvas.tsx:777
+#: src/features/progression/SkillTreeCanvas.tsx:592
 #: src/routes/settings.tsx:8377
 #: src/routes/settings.tsx:8378
 msgid "Zoom out"
@@ -7069,7 +7069,7 @@ msgstr "Note :"
 msgid "Open {0}"
 msgstr "Ouvrir {0}"
 
-#: src/features/progression/SkillTreeCanvas.tsx:774
+#: src/features/progression/SkillTreeCanvas.tsx:589
 msgid "Drag to pan · Scroll to zoom · Click a node to inspect · Double-click to spend a point"
 msgstr "Faire glisser pour déplacer · Défiler pour zoomer · Cliquer sur un nœud pour inspecter · Double-cliquer pour dépenser un point"
 
@@ -8323,7 +8323,7 @@ msgstr "Impossible de supprimer la partie solo."
 msgid "No track selected"
 msgstr "Aucune piste sélectionnée"
 
-#: src/features/progression/SkillTreeCanvas.tsx:597
+#: src/features/progression/SkillTreeCanvas.tsx:519
 msgid "Skill tree canvas"
 msgstr "Zone de l'arbre de compétences"
 
@@ -9092,7 +9092,7 @@ msgstr "Mélanger les manches dans les bandes de difficulté à chaque reconstru
 msgid "Apply stored perks to your run or clear out items you do not want to keep."
 msgstr "Appliquez les avantages stockés à votre course ou supprimez les éléments que vous ne souhaitez pas conserver."
 
-#: src/features/progression/SkillTreeCanvas.tsx:759
+#: src/features/progression/SkillTreeCanvas.tsx:551
 #: src/routes/progression.tsx:269
 msgid "points"
 msgstr "points"
@@ -9264,7 +9264,7 @@ msgstr "Aperçu {displayName}"
 #. placeholder {0}: node.skill.name
 #. placeholder {1}: info.rank
 #. placeholder {2}: node.skill.maxRank
-#: src/features/progression/SkillTreeCanvas.tsx:428
+#: src/features/progression/SkillTreeCanvas.tsx:985
 msgid "{0}. Rank {1} of {2}."
 msgstr "{0}. Rang {1} sur {2}."
 
@@ -14436,7 +14436,7 @@ msgstr "Portée de l'exportation"
 #. placeholder {0}: node.tier
 #. placeholder {0}: skill.tier
 #: src/features/progression/SkillDetailPanel.tsx:92
-#: src/features/progression/SkillTreeCanvas.tsx:832
+#: src/features/progression/SkillTreeCanvas.tsx:1123
 msgid "Tier {0}"
 msgstr "Niveau {0}"
 
@@ -14971,7 +14971,7 @@ msgstr "Sélectionner les rounds correspondants"
 msgid "No playlists available"
 msgstr "Aucune playlist disponible"
 
-#: src/features/progression/SkillTreeCanvas.tsx:740
+#: src/features/progression/SkillTreeCanvas.tsx:543
 msgid "LEVEL"
 msgstr "NIVEAU"
 

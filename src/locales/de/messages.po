@@ -734,7 +734,7 @@ msgid "Allows locked solo playlists to start for testing. Runs started through t
 msgstr "Ermöglicht den Start gesperrter Solo-Playlists zum Testen. Durch diesen Bypass gestartete Läufe bringen keine XP."
 
 #. placeholder {0}: node.skill.name
-#: src/features/progression/SkillTreeCanvas.tsx:427
+#: src/features/progression/SkillTreeCanvas.tsx:984
 msgid "{0}. Locked. Requires more ranks."
 msgstr "{0}. Gesperrt. Erfordert mehr Ränge."
 
@@ -1122,7 +1122,7 @@ msgstr "{0} sichere Punkte"
 msgid "Device active"
 msgstr "Gerät aktiv"
 
-#: src/features/progression/SkillTreeCanvas.tsx:832
+#: src/features/progression/SkillTreeCanvas.tsx:1123
 msgid "Rank"
 msgstr "Rang"
 
@@ -1522,7 +1522,7 @@ msgstr "Highscore-Eintrag löschen?"
 msgid "{0} rounds / {1} playlists / {2} updated / {3} failed{progressText}"
 msgstr "{0} Runden / {1} Playlists / {2} aktualisiert / {3} fehlgeschlagen{progressText}"
 
-#: src/features/progression/SkillTreeCanvas.tsx:779
+#: src/features/progression/SkillTreeCanvas.tsx:594
 msgid "Recenter the tree"
 msgstr "Baum neuzentrieren"
 
@@ -2818,7 +2818,7 @@ msgid "Open Map Editor"
 msgstr "Öffnen Sie den Karteneditor"
 
 #: src/components/game/GameScene.tsx:5410
-#: src/features/progression/SkillTreeCanvas.tsx:778
+#: src/features/progression/SkillTreeCanvas.tsx:593
 #: src/routes/settings.tsx:8399
 #: src/routes/settings.tsx:8400
 msgid "Zoom in"
@@ -4339,7 +4339,7 @@ msgstr "MultiFunPlayer: {nativeDevices}"
 msgid "Minimum length"
 msgstr "Mindestlänge"
 
-#: src/features/progression/SkillTreeCanvas.tsx:699
+#: src/features/progression/SkillTreeCanvas.tsx:544
 msgid "ranks"
 msgstr "Ränge"
 
@@ -5701,7 +5701,7 @@ msgid "N/A"
 msgstr "N / A"
 
 #: src/components/game/GameScene.tsx:5384
-#: src/features/progression/SkillTreeCanvas.tsx:777
+#: src/features/progression/SkillTreeCanvas.tsx:592
 #: src/routes/settings.tsx:8377
 #: src/routes/settings.tsx:8378
 msgid "Zoom out"
@@ -7069,7 +7069,7 @@ msgstr "Punktzahl:"
 msgid "Open {0}"
 msgstr "Öffnen Sie {0}"
 
-#: src/features/progression/SkillTreeCanvas.tsx:774
+#: src/features/progression/SkillTreeCanvas.tsx:589
 msgid "Drag to pan · Scroll to zoom · Click a node to inspect · Double-click to spend a point"
 msgstr "Ziehen zum Verschieben · Scrollen zum Zoomen · Knoten anklicken zum Prüfen · Doppelklicken zum Punkte Ausgeben"
 
@@ -8323,7 +8323,7 @@ msgstr "Der Einzelspielerlauf konnte nicht gelöscht werden."
 msgid "No track selected"
 msgstr "Kein Track ausgewählt"
 
-#: src/features/progression/SkillTreeCanvas.tsx:597
+#: src/features/progression/SkillTreeCanvas.tsx:519
 msgid "Skill tree canvas"
 msgstr "Fertigkeitsbaum-Canvas"
 
@@ -9092,7 +9092,7 @@ msgstr "Runden bei jedem Neuaufbau innerhalb der Schwierigkeitsstufen mischen"
 msgid "Apply stored perks to your run or clear out items you do not want to keep."
 msgstr "Wende gespeicherte Perks auf deinen Lauf an oder entferne Gegenstände, die du nicht behalten möchtest."
 
-#: src/features/progression/SkillTreeCanvas.tsx:759
+#: src/features/progression/SkillTreeCanvas.tsx:551
 #: src/routes/progression.tsx:269
 msgid "points"
 msgstr "Punkte"
@@ -9264,7 +9264,7 @@ msgstr "{displayName}-Vorschau"
 #. placeholder {0}: node.skill.name
 #. placeholder {1}: info.rank
 #. placeholder {2}: node.skill.maxRank
-#: src/features/progression/SkillTreeCanvas.tsx:428
+#: src/features/progression/SkillTreeCanvas.tsx:985
 msgid "{0}. Rank {1} of {2}."
 msgstr "{0}. Rang {1} von {2}."
 
@@ -14436,7 +14436,7 @@ msgstr "Exportbereich"
 #. placeholder {0}: node.tier
 #. placeholder {0}: skill.tier
 #: src/features/progression/SkillDetailPanel.tsx:92
-#: src/features/progression/SkillTreeCanvas.tsx:832
+#: src/features/progression/SkillTreeCanvas.tsx:1123
 msgid "Tier {0}"
 msgstr "Stufe {0}"
 
@@ -14971,7 +14971,7 @@ msgstr "Übereinstimmende Runden auswählen"
 msgid "No playlists available"
 msgstr "Keine Playlists verfügbar"
 
-#: src/features/progression/SkillTreeCanvas.tsx:740
+#: src/features/progression/SkillTreeCanvas.tsx:543
 msgid "LEVEL"
 msgstr "LEVEL"
 

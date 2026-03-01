@@ -734,7 +734,7 @@ msgid "Allows locked solo playlists to start for testing. Runs started through t
 msgstr "允许锁定的独奏播放列表开始进行测试。通过此旁路启动的运行不会奖励 XP。"
 
 #. placeholder {0}: node.skill.name
-#: src/features/progression/SkillTreeCanvas.tsx:427
+#: src/features/progression/SkillTreeCanvas.tsx:984
 msgid "{0}. Locked. Requires more ranks."
 msgstr "{0}。已锁定。需要更多的等级。"
 
@@ -1122,7 +1122,7 @@ msgstr "{0} 个安全点"
 msgid "Device active"
 msgstr "设备已激活"
 
-#: src/features/progression/SkillTreeCanvas.tsx:832
+#: src/features/progression/SkillTreeCanvas.tsx:1123
 msgid "Rank"
 msgstr "等级"
 
@@ -1522,7 +1522,7 @@ msgstr "删除高分记录？"
 msgid "{0} rounds / {1} playlists / {2} updated / {3} failed{progressText}"
 msgstr "{0} 个关卡 / {1} 个播放列表 / {2} 个已更新 / {3} 个失败{progressText}"
 
-#: src/features/progression/SkillTreeCanvas.tsx:779
+#: src/features/progression/SkillTreeCanvas.tsx:594
 msgid "Recenter the tree"
 msgstr "重置树视角居中"
 
@@ -2818,7 +2818,7 @@ msgid "Open Map Editor"
 msgstr "打开地图编辑器"
 
 #: src/components/game/GameScene.tsx:5410
-#: src/features/progression/SkillTreeCanvas.tsx:778
+#: src/features/progression/SkillTreeCanvas.tsx:593
 #: src/routes/settings.tsx:8399
 #: src/routes/settings.tsx:8400
 msgid "Zoom in"
@@ -4339,7 +4339,7 @@ msgstr "MultiFunPlayer：{nativeDevices}"
 msgid "Minimum length"
 msgstr "最小时长"
 
-#: src/features/progression/SkillTreeCanvas.tsx:699
+#: src/features/progression/SkillTreeCanvas.tsx:544
 msgid "ranks"
 msgstr "等级"
 
@@ -5701,7 +5701,7 @@ msgid "N/A"
 msgstr "不适用"
 
 #: src/components/game/GameScene.tsx:5384
-#: src/features/progression/SkillTreeCanvas.tsx:777
+#: src/features/progression/SkillTreeCanvas.tsx:592
 #: src/routes/settings.tsx:8377
 #: src/routes/settings.tsx:8378
 msgid "Zoom out"
@@ -7069,7 +7069,7 @@ msgstr "分数："
 msgid "Open {0}"
 msgstr "打开 {0}"
 
-#: src/features/progression/SkillTreeCanvas.tsx:774
+#: src/features/progression/SkillTreeCanvas.tsx:589
 msgid "Drag to pan · Scroll to zoom · Click a node to inspect · Double-click to spend a point"
 msgstr "拖拽以平移 · 滚动以缩放 · 点击节点进行查看 · 双击以消耗技能点"
 
@@ -8323,7 +8323,7 @@ msgstr "无法删除单人游戏运行。"
 msgid "No track selected"
 msgstr "未选择曲目"
 
-#: src/features/progression/SkillTreeCanvas.tsx:597
+#: src/features/progression/SkillTreeCanvas.tsx:519
 msgid "Skill tree canvas"
 msgstr "技能树画布"
 
@@ -9092,7 +9092,7 @@ msgstr "每次重建时在难度带内打乱回合"
 msgid "Apply stored perks to your run or clear out items you do not want to keep."
 msgstr "将存储的技能应用到您的运行中，或清除您不想保留的物品。"
 
-#: src/features/progression/SkillTreeCanvas.tsx:759
+#: src/features/progression/SkillTreeCanvas.tsx:551
 #: src/routes/progression.tsx:269
 msgid "points"
 msgstr "点数"
@@ -9264,7 +9264,7 @@ msgstr "{displayName} 预览"
 #. placeholder {0}: node.skill.name
 #. placeholder {1}: info.rank
 #. placeholder {2}: node.skill.maxRank
-#: src/features/progression/SkillTreeCanvas.tsx:428
+#: src/features/progression/SkillTreeCanvas.tsx:985
 msgid "{0}. Rank {1} of {2}."
 msgstr "{0}。等级 {1} / {2}。"
 
@@ -14436,7 +14436,7 @@ msgstr "导出范围"
 #. placeholder {0}: node.tier
 #. placeholder {0}: skill.tier
 #: src/features/progression/SkillDetailPanel.tsx:92
-#: src/features/progression/SkillTreeCanvas.tsx:832
+#: src/features/progression/SkillTreeCanvas.tsx:1123
 msgid "Tier {0}"
 msgstr "阶段 {0}"
 
@@ -14971,7 +14971,7 @@ msgstr "选择匹配的回合"
 msgid "No playlists available"
 msgstr "没有可用的播放列表"
 
-#: src/features/progression/SkillTreeCanvas.tsx:740
+#: src/features/progression/SkillTreeCanvas.tsx:543
 msgid "LEVEL"
 msgstr "等级"
 
