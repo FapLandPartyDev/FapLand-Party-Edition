@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="780" height="252" viewBox="0 0 780 252" font-family="system-ui,sans-serif" font-size="17" text-anchor="middle" fill="#edeaff">
+  <title>Branch with free fallback and paid shortcut</title>
+  <rect width="780" height="252" rx="14" fill="#19172b"/>
+  <g stroke-width="4" fill="none">
+    <path d="M82 126H230" stroke="#ad97ee"/>
+    <path d="M230 126Q310 52 450 52T698 126" stroke="#87e7d4"/>
+    <path d="M230 126Q310 200 450 200T698 126" stroke="#ffc78b"/>
+  </g>
+  <g fill="#292443" stroke="#ad97ee" stroke-width="3">
+    <circle cx="82" cy="126" r="37"/><circle cx="230" cy="126" r="37"/><circle cx="698" cy="126" r="37"/>
+    <rect x="388" y="24" width="124" height="56" rx="13" stroke="#87e7d4"/>
+    <rect x="388" y="172" width="124" height="56" rx="13" stroke="#ffc78b"/>
+  </g>
+  <text x="82" y="132">Start</text><text x="230" y="132">Path</text><text x="698" y="132">End</text>
+  <text x="450" y="58">Campfire</text><text x="450" y="206">Dawn</text>
+  <text x="307" y="48" fill="#87e7d4">Free</text><text x="308" y="214" fill="#ffc78b">$50</text>
+  <text x="450" y="132">Choose one route</text>
+</svg>

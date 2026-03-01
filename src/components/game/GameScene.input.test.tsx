@@ -1,7 +1,9 @@
+import { resolveProgressIndex } from "./boardProjection";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { flushSync } from "react-dom";
 import { ControllerProvider, useControllerSurface } from "../../controller";
+import type { InstalledRound } from "../../services/db";
 import { createInitialGameState } from "../../game/engine";
 import type { GameConfig, GameState } from "../../game/types";
 import { GameScene } from "./GameScene";
@@ -214,11 +216,21 @@ vi.mock("../../contexts/HandyContext", () => ({
   useHandy: () => handyMock,
 }));
 
+const surfaceMock = vi.hoisted(() => ({
+  create: vi.fn(),
+  render: vi.fn(),
+  destroy: vi.fn(),
+  persist: vi.fn(async () => undefined),
+  settings: new Map<string, unknown>(),
+}));
+vi.mock("./boardThree", () => ({ createBoardSurface: surfaceMock.create }));
+
 vi.mock("../../services/trpc", () => ({
   trpc: {
     store: {
+      set: { mutate: surfaceMock.persist },
       get: {
-        query: vi.fn(async () => false),
+        query: vi.fn(async ({ key }: { key: string }) => surfaceMock.settings.get(key) ?? false),
       },
     },
   },
@@ -382,6 +394,12 @@ describe("GameScene keyboard perk selection", () => {
 
   beforeEach(() => {
     cleanup();
+    currentState = createInitialGameState(makeConfig());
+    surfaceMock.settings.clear();
+    surfaceMock.create.mockReset();
+    surfaceMock.render.mockClear();
+    surfaceMock.destroy.mockClear();
+    surfaceMock.persist.mockClear();
     pixiDisplayObjects.length = 0;
     pointerTapHandlers.length = 0;
     rafCallbacks.length = 0;
@@ -474,21 +492,36 @@ describe("GameScene keyboard perk selection", () => {
     cleanup();
   });
 
-  async function renderScene(onReady?: () => void) {
+  async function renderScene(
+    onReady?: () => void,
+    remotes: Array<{ id: string; position: number; name: string }> = [],
+    onOpenInventory?: () => void,
+    dismiss?: () => void,
+    rounds: InstalledRound[] = []
+  ) {
     const initialState = createInitialGameState(makeConfig());
-    currentState ??= initialState;
+
     const view = render(
       <ControllerProvider>
         <GameScene
           initialState={initialState}
           sessionStartedAtMs={Date.now()}
-          installedRounds={[]}
+          installedRounds={rounds}
           onGiveUp={vi.fn()}
           intermediaryLoadingPrompt="Loading"
           intermediaryLoadingDurationSec={5}
           intermediaryReturnPauseSec={4}
           onApplyPerkDirectlyChange={vi.fn()}
           onReady={onReady}
+          lobbyPanel={
+            dismiss
+              ? { scopeRef: { current: document.createElement("aside") }, dismiss }
+              : undefined
+          }
+          onOpenInventory={onOpenInventory}
+          hideInventoryButton={Boolean(onOpenInventory)}
+          multiplayerRemotePlayers={remotes}
+          showMultiplayerPlayerNames={remotes.length > 0}
         />
       </ControllerProvider>
     );
@@ -497,6 +530,341 @@ describe("GameScene keyboard perk selection", () => {
     return view;
   }
 
+  it("keeps the stop control above the multiplayer backdrop while other dock actions are disabled", async () => {
+    handyMock.connected = true;
+    handyMock.toggleManualStop.mockResolvedValue("stopped");
+    const dismiss = vi.fn();
+    await renderScene(undefined, [], undefined, dismiss);
+    const stop = screen.getByRole("button", { name: "Force Stop Handy" });
+    expect(stop.parentElement?.classList.contains("z-[116]")).toBe(true);
+    expect(screen.getByRole("button", { name: "Options" }).hasAttribute("disabled")).toBe(true);
+    await act(async () => {
+      fireEvent.click(stop);
+    });
+    expect(handyMock.toggleManualStop).toHaveBeenCalledOnce();
+    expect(dismiss).not.toHaveBeenCalled();
+  });
+
+  it("keeps gameplay underneath a multiplayer panel inactive and sends Escape to the panel", async () => {
+    const dismiss = vi.fn();
+    await renderScene(undefined, [], undefined, dismiss);
+    fireEvent.keyDown(window, { key: " " });
+    expect(handleRoll).not.toHaveBeenCalled();
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(dismiss).toHaveBeenCalledOnce();
+    expect(optionsHeading()).toBeNull();
+  });
+  it("opens the multiplayer inventory from options when the lobby owns the dock", async () => {
+    const open = vi.fn();
+    await renderScene(undefined, [], open);
+    fireEvent.click(screen.getByRole("button", { name: "Options" }));
+    fireEvent.click(screen.getByRole("button", { name: "Perk Inventory" }));
+    expect(open).toHaveBeenCalledOnce();
+  });
+  it("restores multiplayer node identity across reordered boards and older index-only saves", () => {
+    const config = makeConfig();
+    config.runtimeGraph.startNodeId = "path-1";
+    expect(resolveProgressIndex(config, { positionNodeId: "path-1", positionIndex: 0 })).toBe(1);
+    expect(resolveProgressIndex(config, { positionNodeId: "removed", positionIndex: -4 })).toBe(0);
+    expect(resolveProgressIndex(config, { positionIndex: 100 })).toBe(1);
+    expect(resolveProgressIndex(config)).toBe(1);
+  });
+  it("migrates Classic preferences to Astral ruins without rewriting saved maps", async () => {
+    vi.stubGlobal("WebGL2RenderingContext", class {});
+    surfaceMock.settings.set("game.board.appearance", "classic");
+    await renderScene();
+    fireEvent.click(screen.getByRole("button", { name: "Options" }));
+    expect(screen.queryByRole("button", { name: "Classic" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Astral ruins" }).getAttribute("aria-pressed")).toBe(
+      "true"
+    );
+    expect(surfaceMock.persist).not.toHaveBeenCalled();
+  });
+
+  it("shows a fixed round’s full name alongside its authored destination on route cards", async () => {
+    const field = currentState.config.board[1]!;
+    Object.assign(field, { kind: "round", fixedRoundId: "fixed", name: "East bridge" });
+    currentState.pendingPathChoice = {
+      playerId: currentState.players[0]!.id,
+      fromNodeId: "start",
+      remainingSteps: 1,
+      traversedNodeIds: [],
+      options: [{ edgeId: "edge-1", toNodeId: field.id, toFieldName: field.name, gateCost: 0 }],
+    };
+    const round = {
+      id: "fixed",
+      name: "The Lost Observatory 12",
+      resources: [],
+    } as unknown as InstalledRound;
+    await renderScene(undefined, [], undefined, undefined, [round]);
+    const card = document.querySelector('[data-controller-focus-id="game-path-edge-1"]');
+    expect(card?.textContent).toContain("East bridge");
+    expect(card?.textContent).toContain(round.name);
+  });
+
+  it("keeps fallback node names visible at the old minimum zoom on large boards", async () => {
+    surfaceMock.settings.set("game.board.appearance", "classic");
+    surfaceMock.settings.set("game.board.mapZoom", 0.5);
+    currentState.config.board[1]!.name = "Path 919";
+    currentState.config.board[1]!.styleHint = { x: 12000, y: 12000 };
+    await renderScene();
+    await act(async () => {
+      await Promise.resolve();
+      flushAnimationFrames();
+    });
+    // The test double reports a constant width, so titles compact to their numeric suffix.
+    const label = pixiDisplayObjects.find((object) => object.text === "919");
+    expect(label).toMatchObject({ visible: true });
+  });
+
+  it.each(["graphics.safeMode.enabled", "graphics.disableWebgl2.enabled"])(
+    "honors legacy %s even with a stored 3D skin and WebGL2 support",
+    async (key) => {
+      vi.stubGlobal("WebGL2RenderingContext", class {});
+      surfaceMock.settings.set(key, "true");
+      surfaceMock.settings.set("game.board.appearance", "orbital");
+      surfaceMock.settings.set("game.board.mapZoom", "1.4");
+      await renderScene();
+      fireEvent.click(screen.getByRole("button", { name: "Options" }));
+      expect(screen.getByText(/board is using a 2D view/)).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Orbital" }).hasAttribute("disabled")).toBe(true);
+      expect(screen.getByText("1.4×")).toBeTruthy();
+      expect(surfaceMock.create).not.toHaveBeenCalled();
+      expect(surfaceMock.persist).not.toHaveBeenCalled();
+    }
+  );
+
+  it.each(["astral", "orbital"])(
+    "preserves authored settings and media overrides on %s",
+    async (skin) => {
+      vi.stubGlobal("WebGL2RenderingContext", class {});
+      surfaceMock.settings.set("game.board.appearance", skin);
+      surfaceMock.settings.set("game.board.camera", "steady");
+      surfaceMock.create.mockReturnValue({
+        render: surfaceMock.render,
+        destroy: surfaceMock.destroy,
+      });
+      const config = makeConfig();
+      config.board[0]!.styleHint = { x: -200, y: 50, color: "#39ab7c", size: 1.5 };
+      config.board[1]!.styleHint = { x: 100, y: -40, size: 0.5 };
+      config.mapStyle = {
+        roadPalette: {
+          body: "#100001",
+          railA: "#200002",
+          railB: "#300003",
+          glow: "#400004",
+          center: "#500005",
+          gate: "#600006",
+          marker: "#700007",
+        },
+      };
+      config.mapTextAnnotations = [{ id: "note", text: "Left", styleHint: { x: -300, y: -100 } }];
+      currentState = createInitialGameState(config);
+      currentState.runtimeMapOverrides.backgroundOverride = {
+        kind: "image",
+        uri: "app://media/bg",
+        fit: "cover",
+        position: "center",
+        opacity: 1,
+        blur: 0,
+        dim: 0,
+        scale: 1,
+        offsetX: 0,
+        offsetY: 0,
+        motion: "parallax",
+        parallaxStrength: 0.3,
+      };
+      await renderScene();
+      await act(async () => {
+        await Promise.resolve();
+      });
+      await act(async () => {
+        await vi.dynamicImportSettled();
+        flushAnimationFrames();
+      });
+      const [, model, selected] = surfaceMock.create.mock.calls.at(-1)!;
+      expect(selected).toBe(skin);
+      expect(model.tiles).toMatchObject([
+        { x: 271, y: 321, accent: 0x39ab7c, size: 1.5 },
+        { x: 517, y: 177, size: 0.5 },
+      ]);
+      expect(model.palette).toMatchObject({
+        body: 0x100001,
+        railA: 0x200002,
+        railB: 0x300003,
+        glow: 0x400004,
+        center: 0x500005,
+        marker: 0x700007,
+      });
+      expect(surfaceMock.render).toHaveBeenLastCalledWith(expect.objectContaining({ media: true }));
+      currentState.runtimeMapOverrides.backgroundOverride = null;
+      act(() => flushAnimationFrames());
+      expect(surfaceMock.render).toHaveBeenLastCalledWith(
+        expect.objectContaining({ media: false })
+      );
+      expect(surfaceMock.create).toHaveBeenCalledTimes(1);
+    }
+  );
+
+  it("keeps a guest's color when another player leaves", async () => {
+    const guests = [
+      { id: "guest-a", name: "Alex", position: 1 },
+      { id: "guest-g", name: "Casey", position: 1 },
+    ];
+    await renderScene(undefined, guests);
+    const color = (name: string) =>
+      (
+        pixiDisplayObjects.find((object) => object.text === name) as
+          { style: { fill: number } } | undefined
+      )?.style.fill;
+    const before = color("Casey");
+    expect(before).toBeTypeOf("number");
+    expect(color("Alex")).not.toBe(before);
+    guests.shift();
+    act(() => flushAnimationFrames());
+    expect(color("Casey")).toBe(before);
+  });
+
+  it("shows progress over visible fields when a technical node is hidden", async () => {
+    const config = makeConfig();
+    config.board.splice(1, 0, { id: "hidden", name: "Intro", kind: "round", hiddenFromMap: true });
+    config.board.push({ id: "end", name: "End", kind: "end" });
+    config.runtimeGraph.nodeIndexById = { start: 0, hidden: 1, "path-1": 2, end: 3 };
+    currentState = createInitialGameState(config);
+    currentState.players[0]!.currentNodeId = "path-1";
+    currentState.players[0]!.position = 2;
+    await renderScene();
+    expect(renderedTexts()).toContain("BOARD PROGRESS 50%");
+  });
+
+  it("requires a route card when hidden paid and free paths share a tile", async () => {
+    const config = makeConfig();
+    const graph = config.runtimeGraph;
+    const options = ["paid", "free"].map((id, i) => ({
+      edgeId: id,
+      toNodeId: "hidden-" + id,
+      toFieldName: id,
+      gateCost: i ? 0 : 30,
+    }));
+    graph.edges = [];
+    for (const { edgeId, toNodeId, gateCost } of options) {
+      graph.nodeIndexById[toNodeId] = config.board.length;
+      config.board.push({
+        id: toNodeId,
+        name: edgeId,
+        kind: "randomRound",
+        hiddenFromMap: true,
+        autoAdvanceAfterCompletion: true,
+      });
+      const next = edgeId + "-next";
+      graph.edges.push(
+        { id: edgeId, fromNodeId: "start", toNodeId, gateCost, weight: 1 },
+        { id: next, fromNodeId: toNodeId, toNodeId: "path-1", gateCost: 0, weight: 1 }
+      );
+      graph.outgoingEdgeIdsByNodeId[toNodeId] = [next];
+    }
+    graph.edgesById = Object.fromEntries(graph.edges.map((edge) => [edge.id, edge]));
+    graph.outgoingEdgeIdsByNodeId.start = ["paid", "free"];
+    currentState = createInitialGameState(config);
+    currentState.pendingPathChoice = {
+      playerId: currentState.players[0]!.id,
+      fromNodeId: "start",
+      remainingSteps: 1,
+      traversedNodeIds: [],
+      options,
+    };
+    await renderScene();
+    const free = document.querySelector<HTMLButtonElement>(
+      '[data-controller-focus-id="game-path-free"]'
+    )!;
+    fireEvent.mouseEnter(free);
+    act(() => pointerTapHandlers[1]!());
+    expect(handleSelectPathEdge).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(free);
+    fireEvent.click(free);
+    expect(handleSelectPathEdge).toHaveBeenCalledWith("free");
+  });
+
+  it("shares projected positions across 3D, hidden nodes and multiplayer, and recovers from context loss", async () => {
+    vi.stubGlobal("WebGL2RenderingContext", class {});
+    surfaceMock.create.mockReturnValue({
+      render: surfaceMock.render,
+      destroy: surfaceMock.destroy,
+    });
+    const config = makeConfig();
+    config.board.splice(1, 0, {
+      id: "hidden",
+      name: "Transition",
+      kind: "randomRound",
+      hiddenFromMap: true,
+      autoAdvanceAfterCompletion: true,
+    });
+    const edges = [
+      { id: "to-hidden", fromNodeId: "start", toNodeId: "hidden", gateCost: 30, weight: 1 },
+      { id: "to-end", fromNodeId: "hidden", toNodeId: "path-1", gateCost: 0, weight: 1 },
+    ];
+    config.runtimeGraph = {
+      ...config.runtimeGraph,
+      edges,
+      edgesById: Object.fromEntries(edges.map((e) => [e.id, e])),
+      nodeIndexById: { start: 0, hidden: 1, "path-1": 2 },
+      outgoingEdgeIdsByNodeId: { start: ["to-hidden"], hidden: ["to-end"] },
+    };
+    currentState = createInitialGameState(config);
+    const ready = vi.fn();
+    await renderScene(ready, [
+      { id: "guest-a", name: "Alex", position: 1 },
+      { id: "guest-b", name: "Casey", position: 2 },
+    ]);
+    await act(async () => {
+      await Promise.resolve();
+    });
+    await act(async () => {
+      await vi.dynamicImportSettled();
+      flushAnimationFrames();
+    });
+    const [, model, skin, lost] = surfaceMock.create.mock.calls.at(-1)!;
+    expect(skin).toBe("astral");
+    expect(model.tiles).toHaveLength(2);
+    expect(model.edges).toMatchObject([
+      { from: { x: model.tiles[0].x }, to: { x: model.tiles[1].x }, gateCost: 30 },
+    ]);
+    const labels = pixiDisplayObjects.filter(
+      (o) => o.text === "Alex" || o.text === "Casey"
+    ) as Array<{ x: number; y: number }>;
+    expect(labels).toHaveLength(2);
+    expect(labels[0]!.x).toBeLessThan(model.tiles[1].x);
+    expect(labels[1]!.x).toBeGreaterThan(model.tiles[1].x);
+    expect(labels[0]!.y).toBe(labels[1]!.y);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      act(() => lost());
+      const before = pixiRenderCalls.count;
+      act(() => flushAnimationFrames());
+      expect(surfaceMock.destroy).toHaveBeenCalledTimes(1);
+      expect(pixiRenderCalls.count).toBeGreaterThan(before);
+      expect(ready).toHaveBeenCalledTimes(1);
+    } finally {
+      warn.mockRestore();
+    }
+  });
+  it("uses a 2D fallback without WebGL2 and persists camera changes", async () => {
+    await renderScene();
+    fireEvent.click(screen.getByRole("button", { name: "Options" }));
+    expect(screen.getByText(/board is using a 2D view/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Astral ruins" }).hasAttribute("disabled")).toBe(
+      true
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Overview" }));
+    expect(surfaceMock.persist).toHaveBeenCalledWith({
+      key: "game.board.camera",
+      value: "overview",
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Zoom in" }));
+    expect(screen.getByRole("button", { name: "Follow" }).getAttribute("aria-pressed")).toBe(
+      "true"
+    );
+  });
   it("reports readiness after Pixi renders its first complete frame", async () => {
     const onReady = vi.fn();
 

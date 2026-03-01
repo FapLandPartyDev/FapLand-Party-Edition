@@ -453,6 +453,31 @@ describe("Settings music section", () => {
     });
   });
 
+  it("saves enhancement defaults and asks before replacing individual settings", async () => {
+    render(<SettingsPage />);
+    fireEvent.click(screen.getByRole("button", { name: /Auto-Enhance Scripts/ }));
+    fireEvent.click(await screen.findByRole("checkbox", { name: "Enhance scripts by default" }));
+    const punch = screen.getByRole("slider", { name: "Beat punch" }) as HTMLInputElement;
+    await waitFor(() => expect(punch.disabled).toBe(false));
+    fireEvent.change(punch, { target: { value: "82" } });
+    fireEvent.pointerUp(punch);
+    await waitFor(() =>
+      expect(trpc.store.set.mutate).toHaveBeenCalledWith({
+        key: "game.funscript.enhancementDefaults",
+        value: expect.objectContaining({ enabled: true, beatPunch: 82 }),
+      })
+    );
+    const apply = screen.getByRole("button", { name: "Apply defaults to all scripts" });
+    fireEvent.click(apply);
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    const reset = { key: "game.funscript.enhancement", value: {} };
+    expect(trpc.store.set.mutate).not.toHaveBeenCalledWith(reset);
+    fireEvent.click(screen.getByRole("button", { name: "Apply defaults to all scripts" }));
+    fireEvent.click(screen.getByRole("button", { name: "Replace individual settings" }));
+    await screen.findByText("All scripts now follow the defaults.");
+    expect(trpc.store.set.mutate).toHaveBeenCalledWith(reset);
+  });
+
   it("opens the enhancement settings and toggles a new pattern independently of its preview", async () => {
     render(<SettingsPage />);
     fireEvent.click(screen.getByRole("button", { name: /Auto-Enhance Scripts/ }));

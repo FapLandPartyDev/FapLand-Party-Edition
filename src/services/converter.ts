@@ -1,3 +1,4 @@
+import { invalidateInstalledRoundCaches } from "./installedRoundsCache";
 import { trpc } from "./trpc";
 
 export type SaveConverterSegmentsInput = {
@@ -29,8 +30,14 @@ export type SaveConverterSegmentsInput = {
   }>;
 };
 
+async function refreshAfter<T>(mutation: Promise<T>) {
+  const result = await mutation;
+  invalidateInstalledRoundCaches();
+  return result;
+}
 export const converter = {
-  saveSegments: (input: SaveConverterSegmentsInput) => trpc.converter.saveSegments.mutate(input),
+  saveSegments: (input: SaveConverterSegmentsInput) =>
+    refreshAfter(trpc.converter.saveSegments.mutate(input)),
   massTrimHeroes: (input: { heroIds: string[]; allowanceMs?: number }) =>
-    trpc.converter.massTrimHeroes.mutate(input),
+    refreshAfter(trpc.converter.massTrimHeroes.mutate(input)),
 };

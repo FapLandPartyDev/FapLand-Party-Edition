@@ -1,0 +1,871 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Astral Ruins · Graph preview</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font: 13px system-ui;
+      color: var(--foreground, #eee);
+    }
+    body {
+      max-width: 1280px;
+      margin: 0 auto;
+    }
+    nav,
+    footer,
+    #steps {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+      margin: 9px 0;
+    }
+    button,
+    select {
+      font: 600 12px system-ui;
+      border: 1px solid var(--border, #535069);
+      background: transparent;
+      color: inherit;
+      padding: 8px 10px;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+    option {
+      background: #151627;
+      color: white;
+    }
+    button:hover {
+      border-color: currentColor;
+    }
+    button[aria-pressed="true"] {
+      color: var(--background, #161629);
+      background: var(--foreground, #eee);
+    }
+    button:disabled {
+      opacity: 0.45;
+      cursor: default;
+    }
+    main {
+      position: relative;
+      overflow: hidden;
+      border-radius: var(--radius, 14px);
+      background: #08091d;
+      color: white;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      aspect-ratio: 1.45;
+      touch-action: none;
+      cursor: grab;
+    }
+    aside,
+    output {
+      pointer-events: none;
+      position: absolute;
+      top: 15px;
+      left: 17px;
+      font-size: clamp(18px, 3vw, 30px);
+      font-weight: 850;
+      letter-spacing: -0.04em;
+      text-shadow: 0 2px 6px #000;
+    }
+    output {
+      left: auto;
+      right: 14px;
+      letter-spacing: 0;
+      font: 600 12px system-ui;
+      background: #080923af;
+      padding: 6px 10px;
+      border-radius: 20px;
+    }
+    small {
+      display: block;
+      color: #ffdd97;
+      letter-spacing: 2px;
+      font: 700 10px system-ui;
+      letter-spacing: 2px;
+    }
+    #steps {
+      margin: 0;
+      flex: 1;
+    }
+    #steps b {
+      margin-right: 5px;
+    }
+    #hint {
+      opacity: 0.8;
+      margin: 6px 0;
+    }
+    #open,
+    #reset {
+      margin-left: auto;
+    }
+    @media (max-width: 540px) {
+      button,
+      select {
+        padding: 6px;
+        font-size: 11px;
+      }
+      output {
+        font-size: 10px;
+      }
+      aside,
+      output {
+        top: 7px;
+      }
+      aside {
+        left: 10px;
+      }
+      small {
+        font-size: 8px;
+      }
+      canvas {
+        aspect-ratio: 1.12;
+      }
+    }
+  </style>
+  <nav>
+    <select id="theme" aria-label="Scenery">
+      <option>Astral ruins</option>
+      <option>Orbital stations</option>
+    </select>
+    <select id="size" aria-label="Map size">
+      <option value="1">1 sector</option>
+      <option value="2">2 sectors</option>
+      <option value="4">4 sectors</option>
+      <option value="8">8 sectors</option>
+    </select>
+    <button id="wide">Overview</button><button id="follow">Follow</button
+    ><button id="top">Top view</button> <button id="open">Load map</button
+    ><input id="file" type="file" accept=".json,.fplay" hidden /><button id="save">Export</button>
+  </nav>
+  <main>
+    <canvas aria-label="Three-dimensional graph map"></canvas>
+    <aside><small>STAR ARCHIVE &nbsp; / &nbsp; 01</small><span></span></aside>
+    <output></output>
+  </main>
+  <footer>
+    <div id="steps"></div>
+    <button id="back">Back</button><button id="reset">Reset</button>
+  </footer>
+  <p id="hint">
+    Drag to pan · Scroll to zoom · Select a platform to inspect it or use the route buttons to
+    travel.
+  </p>
+  <script id="generator">
+    function makePlaylist(count) {
+      const nodes = [],
+        edges = [];
+      const widths = [1, 3, 5, 4, 3, 4, 5, 3, 1, 3, 4, 5, 3, 1];
+      const kinds = [
+        "path",
+        "randomRound",
+        "event",
+        "perk",
+        "campfire",
+        "randomRound",
+        "catapult",
+        "path",
+        "safePoint",
+        "event",
+        "randomRound",
+      ];
+      const names = {
+        path: "Causeway",
+        randomRound: "Trial",
+        event: "Rift",
+        perk: "Relic",
+        campfire: "Ember",
+        catapult: "Launch",
+        safePoint: "Haven",
+        start: "Arrival",
+        end: "Crown",
+      };
+      const colors = {
+        path: "#97b9ee",
+        randomRound: "#ffce69",
+        event: "#ff647f",
+        perk: "#d693ff",
+        campfire: "#ff9650",
+        catapult: "#68dcff",
+        safePoint: "#6dffb8",
+        start: "#74fff1",
+        end: "#ffe191",
+      };
+      let prev = [];
+      for (let col = 0; col <= (widths.length - 1) * count; col++) {
+        const length = widths.length - 1,
+          n = widths[col % length],
+          row = [];
+        // Fold long runs at their single checkpoint so adjacent sectors never share a lane.
+        const sector = Math.min(count - 1, Math.floor(col / length));
+        const step = col - sector * length;
+        const lane = sector % 2 ? length - step : step;
+        const offset = sector * 2100 - (sector > 0 && step === 0 ? 1050 : 0);
+        for (let j = 0; j < n; j++) {
+          const i = nodes.length,
+            kind =
+              col === 0
+                ? "start"
+                : col === (widths.length - 1) * count
+                  ? "end"
+                  : n === 1
+                    ? "safePoint"
+                    : kinds[(i + Math.floor(col / 3)) % kinds.length];
+          const size = n === 1 ? 1.38 : kind === "path" ? 0.84 : 1;
+          const node = {
+            id: "star-" + i,
+            kind,
+            name: names[kind] + " " + (i + 1),
+            styleHint: {
+              x: lane * 300,
+              y: offset + Math.round((j - (n - 1) / 2) * 350 + Math.sin(col * 0.93) * 91),
+              size,
+              color: colors[kind],
+            },
+          };
+          if (kind === "catapult") {
+            node.catapultForward = 2;
+            node.catapultLandingOnly = true;
+          }
+          if (kind === "campfire") node.pauseBonusMs = 15000;
+          if (kind === "safePoint") node.checkpointRestMs = 12000;
+          if (kind === "randomRound") node.selectionMode = "installed";
+          nodes.push(node);
+          row.push(node);
+        }
+        // Join neighboring lanes. Every split has a free exit and every lane rejoins.
+        for (let k = 0; k < prev.length; k++) {
+          const ratio = k / Math.max(1, prev.length - 1);
+          const first = prev.length === 1 ? 0 : Math.floor(ratio * (n - 1));
+          const last = prev.length === 1 ? n - 1 : Math.ceil(((k + 1) / prev.length) * (n - 1));
+          for (let j = first; j <= last; j++) {
+            const gateCost = j > first && (k + col) % 3 === 1 ? 30 : 0;
+            edges.push({
+              id: "link-" + edges.length,
+              fromNodeId: prev[k].id,
+              toNodeId: row[j].id,
+              gateCost,
+              weight: 1,
+            });
+          }
+        }
+        prev = row;
+      }
+      return {
+        format: "f-land.playlist",
+        version: 2,
+        metadata: {
+          name: "Astral Ruins",
+          description:
+            "A branching expedition through floating temples. Random rounds use the installed library.",
+        },
+        config: {
+          playlistVersion: 4,
+          saveMode: "checkpoint",
+          dice: { min: 1, max: 3 },
+          perkSelection: {},
+          perkPool: {
+            enabledPerkIds: [
+              "loaded-dice",
+              "steady-steps",
+              "high-roller",
+              "pause",
+              "skip",
+              "heal",
+              "shield",
+              "doubler",
+            ],
+            enabledAntiPerkIds: ["cold-streak", "jammed-dice", "score-leech"],
+          },
+          probabilityScaling: {},
+          economy: { startingMoney: 120 },
+          boardConfig: {
+            mode: "graph",
+            startNodeId: nodes[0].id,
+            nodes,
+            edges,
+            randomRoundPools: [],
+            cumRoundRefs: [],
+            textAnnotations: [],
+            pathChoiceTimeoutMs: 15000,
+          },
+        },
+      };
+    }
+  </script>
+  <script type="importmap">
+    { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js" } }
+  </script>
+  <script type="module">
+    import * as T from "https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js";
+    import { mergeGeometries } from "https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/utils/BufferGeometryUtils.js";
+    const $ = (s) => document.querySelector(s),
+      canvas = $("canvas"),
+      renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: true });
+    const V = (...a) => new T.Vector3(...a),
+      scene = new T.Scene(),
+      camera = new T.OrthographicCamera(-1, 1, 1, -1, 0.1, 2500);
+    const sun = new T.DirectionalLight(0xffdfae, 2.4);
+    sun.position.set(-5, 9, 4);
+    scene.add(sun, new T.HemisphereLight(0xd8deff, 0xa697fa, 1.66));
+    const tau = 2 * Math.PI;
+    let seed = 31;
+    const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    function background() {
+      const b = document.createElement("canvas");
+      b.width = 1600;
+      b.height = 1100;
+      const g = b.getContext("2d");
+      g.fillStyle = "#06091e";
+      g.fillRect(0, 0, 1600, 1100);
+      function halo(x, y, r, c) {
+        const f = g.createRadialGradient(x, y, 0, x, y, r);
+        f.addColorStop(0, c);
+        f.addColorStop(1, c.slice(0, 7) + "00");
+        g.fillStyle = f;
+        g.fillRect(x - r, y - r, 2 * r, 2 * r);
+      }
+      halo(400, 370, 810, "#573495a6");
+      halo(1360, 820, 650, "#084778ab");
+      for (let i = 0; i < 2900; i++) {
+        const x = rand() * 1600,
+          y = rand() * 1100,
+          s = rand() ** 5 * 3 + 0.4;
+        g.fillStyle = i % 2 ? "#9ed0ff99" : "#ffe6ce77";
+        g.fillRect(x, y, s, s);
+        if (i % 37 === 0) {
+          halo(x, y, 12, "#88ceff77");
+          g.fillRect(x - 5, y, 13, 1);
+          g.fillRect(x, y - 5, 1, 13);
+        }
+      }
+      g.save();
+      g.translate(1210, 125);
+      g.rotate(-0.27);
+      halo(0, 0, 285, "#fa835788");
+      const f = g.createLinearGradient(0, -160, 0, 172);
+      f.addColorStop(0, "#ffd9a1");
+      f.addColorStop(0.33, "#da7f78");
+      f.addColorStop(0.8, "#492d61");
+      f.addColorStop(1, "#291c49");
+      g.fillStyle = f;
+      g.beginPath();
+      g.arc(0, 0, 156, 0, tau);
+      g.fill();
+      g.clip();
+      for (let i = 0; i < 26; i++) {
+        g.fillStyle = i % 2 ? "#27093918" : "#f8cb9516";
+        g.fillRect(-160, rand() * 300 - 150, 320, rand() * 15);
+      }
+      g.restore();
+      g.strokeStyle = "#ffcb9c88";
+      g.lineWidth = 7;
+      g.beginPath();
+      g.ellipse(1210, 125, 287, 49, -0.27, -0.8, Math.PI + 0.9);
+      g.stroke();
+      scene.background = new T.CanvasTexture(b);
+      scene.background.colorSpace = T.SRGBColorSpace;
+    }
+    background();
+    let data,
+      graph,
+      map,
+      platforms,
+      targets,
+      history,
+      view = "wide",
+      origin,
+      fit,
+      zoom,
+      targetZoom,
+      focus = V(),
+      aim = V(),
+      pitch = 0.84,
+      goalPitch = 0.84,
+      warp,
+      frameId,
+      stamp = 0;
+    const symbols = {
+      start: "▶",
+      path: "•",
+      event: "ϟ",
+      perk: "◆",
+      round: "▷",
+      randomRound: "?",
+      campfire: "♨",
+      catapult: "↑",
+      safePoint: "✚",
+      end: "★",
+    };
+    const current = () => map.get(history.at(-1));
+    const ease = (t) => t * t * t * (10 + t * (-15 + 6 * t));
+    function build() {
+      if (platforms) {
+        const mats = new Set();
+        platforms.traverse((o) => {
+          if (o.geometry && !o.isSprite) o.geometry.dispose();
+          if (o.material) mats.add(o.material);
+        });
+        for (const m of mats) {
+          m.map?.dispose();
+          m.dispose();
+        }
+        scene.remove(platforms);
+      }
+      seed = 21;
+      warp = null;
+      targets = [];
+      platforms = new T.Group();
+      scene.add(platforms);
+      const ruin = $("#theme").selectedIndex === 0,
+        materials = new Map(),
+        batches = new Map(),
+        icons = new Map();
+      function material(color, lit = false) {
+        const key = color + ":" + lit;
+        if (!materials.has(key))
+          materials.set(
+            key,
+            lit
+              ? new T.MeshBasicMaterial({ color })
+              : new T.MeshStandardMaterial({ color, flatShading: true })
+          );
+        return materials.get(key);
+      }
+      function add(geo, m, p, a = 0) {
+        const g = geo.index ? geo.toNonIndexed() : geo;
+        g.deleteAttribute("uv");
+        g.rotateY(a);
+        g.translate(...p.toArray());
+        if (!batches.has(m)) batches.set(m, []);
+        batches.get(m).push(g);
+      }
+      function disc(p, r, b, h, n, m) {
+        add(new T.CylinderGeometry(r, b, h, n), m, p);
+      }
+      function bar(a, b, w, h, m) {
+        const d = b.clone().sub(a);
+        add(new T.BoxGeometry(w, h, d.length()), m, a.clone().lerp(b, 0.5), Math.atan2(d.x, d.z));
+      }
+      function badge(text, c, p, s) {
+        const key = text + c;
+        if (!icons.has(key)) {
+          const b = document.createElement("canvas");
+          b.width = b.height = 128;
+          const g = b.getContext("2d");
+          g.fillStyle = "#10142c";
+          g.strokeStyle = c;
+          g.lineWidth = 9;
+          g.beginPath();
+          g.arc(64, 64, 55, 0, tau);
+          g.fill();
+          g.stroke();
+          g.fillStyle = c;
+          g.textAlign = "center";
+          g.textBaseline = "middle";
+          g.font = "900 " + (text.length > 1 ? 39 : 73) + "px system-ui";
+          g.fillText(text, 64, 60, 101);
+          const texture = new T.CanvasTexture(b);
+          texture.colorSpace = T.SRGBColorSpace;
+          icons.set(
+            key,
+            new T.SpriteMaterial({
+              map: texture,
+              transparent: true,
+              depthWrite: false,
+              depthTest: false,
+            })
+          );
+        }
+        const sprite = new T.Sprite(icons.get(key));
+        sprite.position.copy(p);
+        sprite.scale.setScalar(s);
+        sprite.renderOrder = 3;
+        platforms.add(sprite);
+        return sprite;
+      }
+      const stone = material(ruin ? 0xb79280 : 0x303856),
+        top = material(ruin ? 0xffd69a : 0x596ca2),
+        dark = material(ruin ? 0x453850 : 0x131833),
+        trim = material(ruin ? 0xf9af4c : 0x8ddfff, true);
+      const palette = graph.style?.roadPalette;
+      for (const edge of graph.edges) {
+        const from = map.get(edge.fromNodeId),
+          to = map.get(edge.toNodeId);
+        const a = from.p,
+          b = to.p,
+          dir = b.clone().sub(a).normalize(),
+          side = V(dir.z, 0, -dir.x);
+        const mid = a.clone().lerp(b, 0.5);
+        bar(a, b, 0.62, 0.22, material(palette?.body || "#343451"));
+        for (let k of [-1, 1]) {
+          const delta = side.clone().multiplyScalar(k * 0.26);
+          delta.y = 0.13;
+          bar(
+            a.clone().add(delta),
+            b.clone().add(delta),
+            0.055,
+            0.046,
+            material(
+              (k === 1 ? palette?.railA : palette?.railB) || (ruin ? "#bf9164" : "#4379dd"),
+              true
+            )
+          );
+        }
+        if (edge.gateCost > 0)
+          badge("$" + edge.gateCost, "#ffd56d", mid.clone().add(V(0, 0.35, 0)), 0.98);
+        else
+          for (const s of [-1, 1])
+            bar(
+              mid
+                .clone()
+                .add(V(0, 0.18, 0))
+                .addScaledVector(dir, 0.23),
+              mid
+                .clone()
+                .add(V(0, 0.18, 0))
+                .addScaledVector(dir, -0.15)
+                .addScaledVector(side, s * 0.17),
+              0.09,
+              0.06,
+              material("#b5ccff", true)
+            );
+      }
+      for (const node of map.values()) {
+        const { p, r, c, kind } = node,
+          n = ruin ? 9 : 6,
+          light = material(c, true),
+          at = (x, y, z) => p.clone().add(V(x, y, z));
+        disc(at(0, -0.96, 0), r * 0.84, r * (ruin ? 0.18 : 0.65), 1.25, n, dark);
+        disc(at(0, -0.46, 0), r * 0.96, r * 0.87, 0.17, n, light);
+        disc(at(0, -0.15, 0), r, r * 0.94, 0.48, n, stone);
+        disc(at(0, 0.11, 0), r, r, 0.1, n, top);
+        disc(at(0, 0.18, 0), r * 0.78, r * 0.78, 0.08, n, dark);
+        disc(at(0, 0.235, 0), r * 0.64, r * 0.64, 0.04, n, light);
+        disc(at(0, 0.27, 0), r * 0.55, r * 0.55, 0.04, n, dark);
+        if (ruin && kind !== "path") {
+          for (let s of [-1, 1]) {
+            const x = s * r * 0.66,
+              z = -r * 0.46,
+              h = (kind === "end" ? 2.4 : kind === "start" ? 1.65 : 0.52 + rand() * 0.84) * r;
+            disc(at(x, 0.28, z), 0.21, 0.23, 0.3, 7, stone);
+            disc(at(x, h - 0.04, z), 0.15, 0.15, 0.06, 7, trim);
+            disc(at(x, h * 0.5 + 0.15, z), 0.106, 0.15, h, 7, stone);
+            disc(at(x, h + 0.15, z), 0.19, 0.19, 0.15, 7, top);
+            if (kind === "end" || kind === "start")
+              disc(at(x, h + 0.28, z), 0.01, 0.12, 0.32, 5, light);
+          }
+          if (kind === "end" || kind === "start") {
+            const level = (kind === "end" ? 2.4 : 1.65) * r + 0.25;
+            bar(at(-r * 0.85, level, -r * 0.46), at(r * 0.85, level, -r * 0.46), 0.42, 0.3, top);
+            bar(
+              at(-r * 0.95, level + 0.17, -r * 0.46),
+              at(r * 0.95, level + 0.17, -r * 0.46),
+              0.45,
+              0.07,
+              trim
+            );
+          }
+          for (let i = 0; i < 5; i++) {
+            const a = (tau * i) / 5;
+            disc(
+              at(Math.cos(a) * r * 0.55, -1.23, Math.sin(a) * r * 0.55),
+              0.15,
+              0.018,
+              0.5 + rand() * 0.85,
+              5,
+              stone
+            );
+          }
+        } else if (!ruin)
+          for (let k = 0; k < 6; k++)
+            disc(
+              at(Math.cos((k * tau) / 6) * r * 0.85, 0.23, Math.sin((k * tau) / 6) * r * 0.85),
+              0.072,
+              0.09,
+              0.19,
+              6,
+              light
+            );
+        const icon = badge(
+          node.styleHint?.icon || symbols[kind] || "•",
+          c,
+          at(0, 0.67, 0),
+          r * 1.22
+        );
+        icon.userData.node = node;
+        targets.push(icon);
+      }
+      for (let i = 0; i < Math.min(350, map.size * 4); i++) {
+        const x = origin.x + (rand() - 0.5) * fit * 1.7,
+          z = origin.z + (rand() - 0.5) * fit * 1.3;
+        add(
+          new T.DodecahedronGeometry(0.12 + rand() ** 4 * 0.8),
+          dark,
+          V(x, -6 - rand() * 12, z),
+          rand() * 6
+        );
+      }
+      for (const [m, gs] of batches) {
+        platforms.add(new T.Mesh(mergeGeometries(gs), m));
+        gs.forEach((g) => g.dispose());
+      }
+      decorate();
+    }
+    const gold = new T.MeshBasicMaterial({ color: 0xffe682 }),
+      ring = new T.Mesh(new T.TorusGeometry(1, 0.055, 6, 56), gold);
+    ring.rotation.x = Math.PI / 2;
+    scene.add(ring);
+    const pointer = new T.Mesh(new T.OctahedronGeometry(0.34), gold);
+    scene.add(pointer);
+    const links = new T.Group();
+    scene.add(links);
+    function decorate() {
+      for (const child of links.children) child.geometry.dispose();
+      links.clear();
+      const n = current();
+      ring.position.copy(n.p);
+      ring.position.y = 0.36;
+      ring.scale.setScalar(n.r * 1.14);
+      for (const edge of n.exits) {
+        const dest = map.get(edge.toNodeId);
+        const line = new T.Mesh(new T.BoxGeometry(0.14, 0.08, n.p.distanceTo(dest.p)), gold);
+        line.position.copy(n.p).lerp(dest.p, 0.5);
+        line.position.y = 0.31;
+        line.lookAt(dest.p.x, 0.31, dest.p.z);
+        links.add(line);
+      }
+      const steps = $("#steps");
+      steps.replaceChildren();
+      const title = document.createElement("b");
+      title.textContent = n.name;
+      steps.append(title);
+      for (const e of n.exits) {
+        const b = document.createElement("button");
+        b.textContent = "→ " + map.get(e.toNodeId).name + (e.gateCost ? " · $" + e.gateCost : "");
+        b.onclick = () => travel(e.toNodeId);
+        steps.append(b);
+      }
+      $("#back").disabled = history.length === 1;
+      $("output").textContent = map.size + " nodes · " + graph.edges.length + " links";
+      $("aside span").textContent = data.metadata?.name || "Graph preview";
+    }
+    function load(input) {
+      const g = input.config?.boardConfig ?? input.boardConfig ?? input;
+      if (g.mode !== "graph" || !Array.isArray(g.nodes) || !Array.isArray(g.edges))
+        throw Error("Choose a graph playlist or graph board JSON.");
+      const index = new Map(),
+        bounds = new T.Box3();
+      g.nodes.forEach((node, i) => {
+        const h = node.styleHint || {},
+          size = Math.max(0.5, h.size || 1);
+        if (index.has(node.id) || !Object.hasOwn(symbols, node.kind))
+          throw Error("Duplicate ID or unsupported node kind.");
+        const x = Number.isFinite(h.x) ? h.x : i * 220,
+          y = Number.isFinite(h.y) ? h.y : 0;
+        const p = V((x + 54 * size) / 62, 0, (y + 54 * size) / 62);
+        const c = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(h.color) ? h.color : "#97c9ff";
+        index.set(node.id, { ...node, p, c, r: 1.26 * size, exits: [] });
+        bounds.expandByPoint(p);
+      });
+      if (!index.has(g.startNodeId)) throw Error("Missing start node.");
+      for (const e of g.edges) {
+        if (!index.has(e.fromNodeId) || !index.has(e.toNodeId))
+          throw Error("Missing edge endpoint.");
+        index.get(e.fromNodeId).exits.push(e);
+      }
+      data = input;
+      graph = g;
+      map = index;
+      history = [g.startNodeId];
+      origin = bounds.getCenter(V());
+      const span = bounds.getSize(V());
+      fit = Math.max(span.x + 10, (span.z + 10) * 1.45);
+      build();
+      setView(map.size > 65 ? "follow" : "wide");
+      focus.copy(aim);
+      zoom = targetZoom;
+      pitch = goalPitch;
+      redraw();
+    }
+    function setView(which) {
+      view = which;
+      for (const id of ["wide", "follow", "top"])
+        $("#" + id).setAttribute("aria-pressed", which === id);
+      const follow = which === "follow";
+      aim.copy(follow ? current().p : origin);
+      if (follow && current().exits.length) {
+        const centroid = V();
+        for (const e of current().exits) centroid.add(map.get(e.toNodeId).p);
+        aim.lerp(centroid.divideScalar(current().exits.length), 0.71);
+      }
+      targetZoom = follow ? Math.min(fit, 23) : fit;
+      if (follow) {
+        for (const n of [current(), ...current().exits.map((e) => map.get(e.toNodeId))]) {
+          targetZoom = Math.max(
+            targetZoom,
+            Math.abs(n.p.x - aim.x) * 2 + 6,
+            Math.abs(n.p.z - aim.z) * 1.7 + 9
+          );
+        }
+      }
+      goalPitch = which === "top" ? 1.565 : follow ? 0.62 : 0.99;
+      redraw();
+    }
+    const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    function travel(id) {
+      if (warp) return;
+      const from = current();
+      history.push(id);
+      if (!reduced) warp = { from: from.p, start: performance.now() };
+      decorate();
+      setView(view);
+    }
+    function redraw() {
+      if (!frameId) frameId = requestAnimationFrame(draw);
+    }
+    function draw(now) {
+      frameId = 0;
+      const dt = Math.min(0.056, (now - stamp) / 1000);
+      stamp = now;
+      const k = reduced ? 1 : 1 - Math.exp(-dt * 7);
+      focus.lerp(aim, k);
+      zoom += (targetZoom - zoom) * k;
+      pitch += (goalPitch - pitch) * k;
+      const w = canvas.clientWidth,
+        h = canvas.clientHeight,
+        aspect = w / h;
+      const width = zoom * Math.max(1, 1.45 / aspect);
+      camera.left = -width / 2;
+      camera.right = width / 2;
+      camera.top = width / 2 / aspect;
+      camera.bottom = -camera.top;
+      camera.position.copy(focus).add(V(0, Math.sin(pitch) * 850, Math.cos(pitch) * 850));
+      camera.lookAt(focus);
+      camera.updateProjectionMatrix();
+      const n = current();
+      pointer.position.copy(n.p);
+      pointer.renderOrder = 5;
+      gold.depthTest = false;
+      gold.transparent = true;
+      gold.depthWrite = false;
+      if (warp) {
+        const u = T.MathUtils.clamp((now - warp.start) / 850, 0, 1);
+        pointer.position.lerp(warp.from, 1 - ease(u));
+        pointer.position.y += Math.sin(u * Math.PI) * 1.9;
+        if (u === 1) warp = null;
+      }
+      pointer.position.y += 2.95 + (reduced ? 0 : Math.sin(now * 0.003) * 0.12);
+      pointer.rotation.y = now * 0.002;
+      const goal =
+        focus.distanceTo(aim) + Math.abs(zoom - targetZoom) + Math.abs(pitch - goalPitch);
+      renderer.render(scene, camera);
+      if (warp || goal > 0.001 || !reduced) redraw();
+    }
+    let drag;
+    canvas.onpointerdown = (e) => {
+      canvas.setPointerCapture(e.pointerId);
+      drag = { x: e.clientX, y: e.clientY, start: aim.clone() };
+    };
+    canvas.onpointermove = (e) => {
+      if (!drag) return;
+      const scale = (camera.right - camera.left) / canvas.clientWidth;
+      aim
+        .copy(drag.start)
+        .add(V((drag.x - e.clientX) * scale, 0, ((drag.y - e.clientY) * scale) / Math.sin(pitch)));
+      redraw();
+    };
+    canvas.onpointercancel = () => (drag = null);
+    canvas.onpointerup = (e) => {
+      const b = canvas.getBoundingClientRect();
+      if (drag && Math.hypot(drag.x - e.clientX, drag.y - e.clientY) < 6 && !warp) {
+        const ray = new T.Raycaster();
+        ray.setFromCamera(
+          new T.Vector2(
+            ((e.clientX - b.left) / b.width) * 2 - 1,
+            1 - ((e.clientY - b.top) / b.height) * 2
+          ),
+          camera
+        );
+        const n =
+          ray.intersectObjects(targets)[0]?.object.userData.node ??
+          [...map.values()].find((node) => {
+            const q = ray.ray.intersectPlane(new T.Plane(V(0, 1, 0), 0), V());
+            return q && q.distanceTo(node.p) < node.r;
+          });
+        if (n) {
+          if (current().exits.some((a) => a.toNodeId === n.id)) travel(n.id);
+          else {
+            aim.copy(n.p);
+            targetZoom = 17;
+            $("#hint").textContent =
+              n.name +
+              " · " +
+              n.kind +
+              " · " +
+              n.exits.length +
+              " outgoing links. Follow returns to your position.";
+            redraw();
+          }
+        }
+      }
+      drag = null;
+    };
+    canvas.onwheel = (e) => {
+      e.preventDefault();
+      targetZoom = T.MathUtils.clamp(targetZoom * Math.exp(e.deltaY * 0.001), 9, fit * 1.25);
+      redraw();
+    };
+    for (const id of ["wide", "follow", "top"]) $("#" + id).onclick = () => setView(id);
+    $("#back").onclick = () => {
+      warp = null;
+      if (history.length > 1) history.pop();
+      decorate();
+      setView(view);
+    };
+    $("#reset").onclick = () => {
+      warp = null;
+      history = [graph.startNodeId];
+      decorate();
+      setView(view);
+    };
+    $("#size").onchange = () => load(makePlaylist(+$("#size").value));
+    $("#theme").onchange = () => {
+      build();
+      redraw();
+    };
+    $("#open").onclick = () => $("#file").click();
+    $("#file").onchange = async (e) => {
+      try {
+        const file = e.target.files[0];
+        if (file) {
+          load(JSON.parse(await file.text()));
+          $("#size").selectedIndex = -1;
+        }
+      } catch (err) {
+        $("#hint").textContent = err.message;
+      }
+      e.target.value = "";
+    };
+    $("#save").onclick = () => {
+      const link = document.createElement("a");
+      link.download = data.format === "f-land.playlist" ? "astral-ruins.fplay" : "graph.json";
+      link.href = URL.createObjectURL(
+        new Blob([JSON.stringify(data, null, 2)], { type: "application/json" })
+      );
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+    };
+    function resize() {
+      renderer.setPixelRatio(Math.min(2, devicePixelRatio));
+      renderer.setSize(canvas.clientWidth, canvas.clientHeight, false);
+      redraw();
+    }
+    new ResizeObserver(resize).observe(canvas);
+    resize();
+    load(makePlaylist(1));
+  </script>
+</html>

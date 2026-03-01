@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="780" height="228" viewBox="0 0 780 228" font-family="system-ui,sans-serif" font-size="17" fill="#edeaff">
+  <title>Web pack versus legacy MEGA folder</title>
+  <rect width="780" height="228" rx="14" fill="#19172b"/>
+  <rect x="16" y="16" width="366" height="196" rx="12" fill="#173035"/>
+  <rect x="398" y="16" width="366" height="196" rx="12" fill="#292443"/>
+  <g font-weight="700" font-size="19">
+    <text x="36" y="50" fill="#87e7d4">Web rounds · recommended</text>
+    <text x="418" y="50" fill="#bda8ff">Legacy MEGA folder</text>
+  </g>
+  <path d="M42 70h28l12 12v44H42zM70 70v13h12M50 95h24m-24 10h24m-24 10h15" stroke="#87e7d4" stroke-width="2" fill="none"/>
+  <path d="M421 79h18l7 7h30v38h-55zM421 93h55" stroke="#bda8ff" stroke-width="2" fill="none"/>
+  <text x="103" y="95">Summit Web.fpack</text><text x="103" y="119">Board + website links</text>
+  <text x="496" y="95">Summit Legacy/</text><text x="496" y="119">Videos + scripts</text>
+  <text x="36" y="161">Import file first.</text><text x="36" y="188">Cache videos after import.</text>
+  <text x="418" y="161">Download video files first.</text><text x="418" y="188">Install folder after download.</text>
+</svg>

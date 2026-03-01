@@ -1,4 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
+import { historyCue, type EditCue } from "./cutMotion";
+import { useCutDraft, type CutDraft } from "./drafts";
+import { useCallback, useLayoutEffect, useEffect, useMemo, useRef, useState } from "react";
 import { pickConverterVideoResource } from "./sourceResource";
 import { useLingui } from "@lingui/react/macro";
 import { loadFunscriptTimeline, type FunscriptAction } from "../../game/media/playback";
@@ -23,7 +26,7 @@ import {
   getActionTrimRange,
 } from "./detection";
 import { applyAutoMetadataToSegments } from "./metadata";
-import { CONVERTER_SHORTCUTS, type ConverterShortcutContext } from "./shortcuts";
+import { CONVERTER_SHORTCUTS, type ConverterShortcutContext, type DeskCommand } from "./shortcuts";
 import {
   clamp,
   CONVERTER_AUTO_TRIM_ROUNDS_KEY,
@@ -43,6 +46,7 @@ import {
   normalizeDetectionInput,
   normalizeOptionalNumberInput,
   sortSegments,
+  segmentsOverlap,
   validateSegments,
   type DragState,
   type HeroOption,
@@ -59,7 +63,14 @@ import {
   parseRoundCutRangesJson,
   skipCutIfNeeded,
 } from "../../utils/roundCuts";
-import { getRoundVideoDurationMs, meetsMinimumVideoLength } from "./sourceFilter";
+import {
+  adjacentIndex,
+  defaultFilters,
+  roundIndex,
+  searchSources,
+  searchIndex,
+} from "./sourceSearch";
+import { getRoundVideoDurationMs } from "./sourceFilter";
 
 type ConverterSearchParams = {
   sourceRoundId: string;
@@ -142,6 +153,10 @@ function clampSegmentCutMarkDraft(
   };
 }
 
+function hasOverlap(sorted: SegmentDraft[]) {
+  return sorted.some((r, i) => i > 0 && segmentsOverlap(sorted[i - 1], r));
+}
+
 function getSkippedPreviewTimeSec(timeMs: number, segments: SegmentDraft[]): number | null {
   for (const segment of segments) {
     const skippedToSec = skipCutIfNeeded(timeMs / 1000, segment.cutRanges);
@@ -165,7 +180,7 @@ export function useConverterState(searchParams: ConverterSearchParams) {
   const {
     sourceRoundId: preselectedSourceRoundId,
     heroName: prefilledHeroName,
-    minimumVideoLengthMinutes,
+    minimumVideoLengthMinutes = 0,
   } = searchParams;
 
   const [step, setStep] = useState<ConverterStep>(
@@ -179,8 +194,6 @@ export function useConverterState(searchParams: ConverterSearchParams) {
   const lastZoomSoundAtRef = useRef(0);
   const dragStateRef = useRef<DragState | null>(null);
   const dragAutoScrollFrameRef = useRef<number | null>(null);
-  const pendingInstalledLoadMessageRef = useRef<string | null>(null);
-  const pendingInstalledSegmentsRef = useRef<SegmentDraft[] | null>(null);
   const hasAppliedPreselectedSourceRef = useRef(false);
   const sourceLoadTokenRef = useRef(0);
   // Identifies the latest source selection; results of superseded lookups are ignored.
@@ -192,6 +205,8 @@ export function useConverterState(searchParams: ConverterSearchParams) {
   const [allInstalledSourceOptions, setAllInstalledSourceOptions] = useState<
     InstalledSourceOption[]
   >([]);
+  const [sourceFilters, setSourceFilters] = useState(defaultFilters);
+  const [heroQuery, setHeroQuery] = useState("");
   const [selectedInstalledId, setSelectedInstalledId] = useState("");
   const [heroOptions, setHeroOptions] = useState<HeroOption[]>([]);
   const [selectedHeroId, setSelectedHeroId] = useState("");
@@ -203,10 +218,17 @@ export function useConverterState(searchParams: ConverterSearchParams) {
   const [segmentCutMarks, setSegmentCutMarks] = useState<Record<string, SegmentCutMarkDraft>>({});
 
   const [segments, setSegments] = useState<SegmentDraft[]>([]);
+  const [editCue, setEditCue] = useState<EditCue | null>(null);
+  const [publication, setPublication] = useState<{
+    revision: object;
+    notice: string;
+    visible: boolean;
+  } | null>(null);
+  const [selectedCutId, setSelectedCutId] = useState<string | null>(null);
   const [selectedSegmentId, setSelectedSegmentId] = useState<string | null>(null);
   const [detectedSegments, setDetectedSegments] = useState<SegmentDraft[]>([]);
   const [funscriptActions, setFunscriptActions] = useState<FunscriptAction[]>([]);
-  const [allowOverlappingSegments, setAllowOverlappingSegments] = useState(true);
+  const [allowOverlappingSegments, setOverlap] = useState(true);
   const [previewSkipsCuts, setPreviewSkipsCuts] = useState(true);
 
   const latestSegmentsRef = useRef<SegmentDraft[]>([]);
@@ -248,7 +270,7 @@ export function useConverterState(searchParams: ConverterSearchParams) {
   const [isDetecting, setIsDetecting] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [showHotkeys, setShowHotkeys] = useState(true);
+  const [showHotkeys, setShowHotkeys] = useState(false);
   const { getVideoSrc, ensurePlayableVideo, handleVideoError } = usePlayableVideoFallback();
 
   const [cachingUrl, setCachingUrl] = useState<string | null>(null);
@@ -262,9 +284,36 @@ export function useConverterState(searchParams: ConverterSearchParams) {
   const [cachingError, setCachingError] = useState<string | null>(null);
   const cachingAbortRef = useRef(false);
 
+  const [fromLibrary, setFromLibrary] = useState(false);
+  const scriptRequest = useRef(0);
+  const detectionRequest = useRef(0);
+  const pendingScript = useRef<string | null>(null);
+  const isCurrentSelection = useRef<SelectedSourceInfo>(null);
+  useLayoutEffect(() => {
+    isCurrentSelection.current = selectedSourceInfo;
+    ++scriptRequest.current;
+    ++detectionRequest.current;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- invalidate previous script data before playback or Save can use it
+    setFunscriptActions([]);
+    setIsDetecting(false);
+    setIsConvertingHardMode(false);
+  }, [selectedSourceInfo, funscriptUri]);
+
+  const replaceScript = useCallback((uri: string | null) => {
+    setFunscriptUri(uri);
+    setDetectedSegments([]);
+    setTargetDetectionResultSummary(null);
+  }, []);
+
   const goToSelectStep = useCallback(() => {
+    ++selectionRequestRef.current;
+    pendingScript.current = null;
+    setPublication(null);
+    setEditCue(null);
+    setSelectedCutId(null);
     sourceLoadTokenRef.current += 1;
     setStep("select");
+    setFromLibrary(false);
     setSelectedSourceInfo(null);
     setVideoUri("");
     setFunscriptUri(null);
@@ -288,8 +337,10 @@ export function useConverterState(searchParams: ConverterSearchParams) {
   }, [syncUndoState]);
 
   const selectRoundAndEdit = useCallback(
-    async (roundId: string, options?: { silent?: boolean }) => {
+    async (roundId: string, options?: { silent?: boolean; onLoaded?: () => void }) => {
       const requestId = ++selectionRequestRef.current;
+      if (isCurrentSelection.current?.kind === "round" && isCurrentSelection.current.id === roundId)
+        return;
       setError(null);
       let rounds: Awaited<ReturnType<typeof db.round.findInstalled>>;
       try {
@@ -313,6 +364,7 @@ export function useConverterState(searchParams: ConverterSearchParams) {
         return;
       }
 
+      setFromLibrary(true);
       setSelectedSourceInfo({ kind: "round", id: roundId, name: round.name });
       setSourceMode("installed");
       setDeleteSourceRound(true);
@@ -348,9 +400,8 @@ export function useConverterState(searchParams: ConverterSearchParams) {
         setSegmentCutMarks({});
         setSelectedSegmentId(null);
       }
-      pendingInstalledSegmentsRef.current = resetSegments;
+
       sourceLoadTokenRef.current += 1;
-      pendingInstalledLoadMessageRef.current = null;
 
       setDetectedSegments([]);
       setMarkInMs(null);
@@ -365,6 +416,7 @@ export function useConverterState(searchParams: ConverterSearchParams) {
         playSelectSound();
       }
       setStep("edit");
+      options?.onLoaded?.();
     },
     [syncUndoState, t]
   );
@@ -390,22 +442,30 @@ export function useConverterState(searchParams: ConverterSearchParams) {
         return;
       }
 
-      const heroRounds = rounds.filter(
+      const attachedRounds = rounds.filter(
         (r) => r.heroId === heroId && pickConverterVideoResource(r.resources) !== null
       );
 
-      if (heroRounds.length === 0) {
+      if (attachedRounds.length === 0) {
         setError(t`This hero has no rounds with a usable video, so it can't be converted.`);
         return;
       }
 
-      const firstRound = heroRounds[0];
+      const firstRound = attachedRounds[0];
       const resource = pickConverterVideoResource(firstRound?.resources);
       if (!resource || !firstRound) {
         setError(t`This hero's rounds have no usable video, so it can't be converted.`);
         return;
       }
 
+      const heroRounds = attachedRounds.filter(
+        (r) =>
+          pickConverterVideoResource(r.resources)?.videoUri === resource.videoUri &&
+          r.startTime != null &&
+          r.endTime != null &&
+          r.endTime > r.startTime
+      );
+      setFromLibrary(true);
       setSelectedSourceInfo({ kind: "hero", id: heroId, name: hero.name });
       setSourceMode("installed");
       setDeleteSourceRound(true);
@@ -433,9 +493,10 @@ export function useConverterState(searchParams: ConverterSearchParams) {
           difficultyOverride: round.difficulty != null,
         }));
       const sortedSegmentDrafts = sortSegments(segmentDrafts);
-      pendingInstalledSegmentsRef.current = sortedSegmentDrafts;
+      if (hasOverlap(sortedSegmentDrafts)) setOverlap(true);
+
       sourceLoadTokenRef.current += 1;
-      pendingInstalledLoadMessageRef.current = `Loaded hero "${hero.name}" from installed rounds.`;
+
       setSegments(sortedSegmentDrafts);
       setSegmentCutMarks({});
       setSelectedSegmentId(sortedSegmentDrafts[0]?.id ?? null);
@@ -445,7 +506,11 @@ export function useConverterState(searchParams: ConverterSearchParams) {
       setMarkOutMs(null);
       setCurrentTimeMs(0);
       setDurationMs(0);
-      setMessage(null);
+      setMessage(
+        heroRounds.length < attachedRounds.length
+          ? "Only timed rounds from this video are loaded. Other sources are preserved."
+          : null
+      );
       setError(null);
       undoManagerRef.current.reset(sortedSegmentDrafts);
       syncUndoState();
@@ -465,9 +530,10 @@ export function useConverterState(searchParams: ConverterSearchParams) {
   }, []);
 
   const selectLocalAndEdit = useCallback(async () => {
-    selectionRequestRef.current += 1;
+    const requestId = ++selectionRequestRef.current;
     const path = await window.electronAPI.dialog.selectConverterVideoFile();
-    if (!path) return;
+    if (!path || requestId !== selectionRequestRef.current) return;
+    pendingScript.current = funscriptUri;
     sourceLoadTokenRef.current += 1;
 
     const converted = window.electronAPI.file.convertFileSrc(path);
@@ -492,46 +558,55 @@ export function useConverterState(searchParams: ConverterSearchParams) {
     setMarkOutMs(null);
     setCurrentTimeMs(0);
     setDurationMs(0);
-    setMessage("Local video loaded. Add funscript for auto-detection.");
+    setMessage("Local video loaded.");
     setError(null);
     undoManagerRef.current.reset([]);
     syncUndoState();
     playSelectSound();
     setStep("edit");
-  }, [syncUndoState]);
+  }, [syncUndoState, funscriptUri]);
 
   const attachLocalFunscript = useCallback(async () => {
+    const request = scriptRequest.current;
+    const selection = selectionRequestRef.current;
     const path = await window.electronAPI.dialog.selectConverterFunscriptFile();
-    if (!path) return;
+    if (!path || request !== scriptRequest.current || selection !== selectionRequestRef.current)
+      return;
     const converted = window.electronAPI.file.convertFileSrc(path);
-    setFunscriptUri(converted);
+    replaceScript(converted);
     setError(null);
     setMessage("Funscript attached.");
-  }, []);
+  }, [replaceScript]);
 
-  const attachEroScriptsFunscript = useCallback((nextFunscriptUri: string) => {
-    const normalizedFunscriptUri = nextFunscriptUri.trim();
-    if (!normalizedFunscriptUri) {
-      setError("The downloaded EroScripts funscript is unavailable.");
-      return;
-    }
-    setFunscriptUri(normalizedFunscriptUri);
-    setError(null);
-    setMessage("EroScripts funscript attached.");
-  }, []);
+  const attachEroScriptsFunscript = useCallback(
+    (nextFunscriptUri: string) => {
+      const normalizedFunscriptUri = nextFunscriptUri.trim();
+      if (!normalizedFunscriptUri) {
+        setError("The downloaded EroScripts funscript is unavailable.");
+        return;
+      }
+      replaceScript(normalizedFunscriptUri);
+      setError(null);
+      setMessage("EroScripts funscript attached.");
+    },
+    [replaceScript]
+  );
 
   const convertAttachedFunscriptToHardMode = useCallback(async () => {
     if (!funscriptUri || isConvertingHardMode) return;
 
+    const request = scriptRequest.current;
     setIsConvertingHardMode(true);
     setError(null);
     setMessage(t`Converting attached script to hard mode...`);
     try {
       const converted = await trpc.db.convertFunscriptToHardMode.mutate({ funscriptUri });
-      setFunscriptUri(converted.funscriptUri);
+      if (request !== scriptRequest.current) return;
+      replaceScript(converted.funscriptUri);
       setMessage(t`Hard mode script is ready.`);
       playSelectSound();
     } catch (conversionError) {
+      if (request !== scriptRequest.current) return;
       setMessage(null);
       setError(
         conversionError instanceof Error
@@ -540,9 +615,9 @@ export function useConverterState(searchParams: ConverterSearchParams) {
       );
       playConverterValidationErrorSound();
     } finally {
-      setIsConvertingHardMode(false);
+      if (request === scriptRequest.current) setIsConvertingHardMode(false);
     }
-  }, [funscriptUri, isConvertingHardMode, t]);
+  }, [funscriptUri, isConvertingHardMode, t, replaceScript]);
 
   const selectWebsiteAndEdit = useCallback(
     async (nextVideoUri: string, nextFunscriptUri: string | null) => {
@@ -553,6 +628,7 @@ export function useConverterState(searchParams: ConverterSearchParams) {
         setError("Website video URL is required.");
         return;
       }
+      pendingScript.current = normalizedFunscriptUri;
       sourceLoadTokenRef.current += 1;
 
       setSelectedSourceInfo({
@@ -584,18 +660,19 @@ export function useConverterState(searchParams: ConverterSearchParams) {
       setCachingProgress(null);
       setCachingError(null);
       cachingAbortRef.current = false;
+      const token = ++sourceLoadTokenRef.current;
       setStep("caching");
 
       try {
         await trpc.db.ensureWebsiteVideoCachedForConverter.mutate({ url: normalizedVideoUri });
-        if (!cachingAbortRef.current) {
+        if (token === sourceLoadTokenRef.current && !cachingAbortRef.current) {
           setCachingUrl(null);
           setCachingProgress(null);
           setMessage("Website source loaded. Add segments and save as usual.");
           setStep("edit");
         }
       } catch (error) {
-        if (!cachingAbortRef.current) {
+        if (token === sourceLoadTokenRef.current && !cachingAbortRef.current) {
           const message = error instanceof Error ? error.message : "Failed to cache website video.";
           setCachingError(message);
         }
@@ -651,6 +728,7 @@ export function useConverterState(searchParams: ConverterSearchParams) {
     setCachingProgress(null);
     setCachingError(null);
     setStep("select");
+    setFromLibrary(false);
     setSelectedSourceInfo(null);
     setVideoUri("");
     setFunscriptUri(null);
@@ -673,17 +751,18 @@ export function useConverterState(searchParams: ConverterSearchParams) {
     setCachingError(null);
     setCachingProgress(null);
     cachingAbortRef.current = false;
+    const token = ++sourceLoadTokenRef.current;
     void (async () => {
       try {
         await trpc.db.ensureWebsiteVideoCachedForConverter.mutate({ url: cachingUrl });
-        if (!cachingAbortRef.current) {
+        if (token === sourceLoadTokenRef.current && !cachingAbortRef.current) {
           setCachingUrl(null);
           setCachingProgress(null);
           setMessage("Website source loaded. Add segments and save as usual.");
           setStep("edit");
         }
       } catch (error) {
-        if (!cachingAbortRef.current) {
+        if (token === sourceLoadTokenRef.current && !cachingAbortRef.current) {
           const message = error instanceof Error ? error.message : "Failed to cache website video.";
           setCachingError(message);
         }
@@ -691,9 +770,117 @@ export function useConverterState(searchParams: ConverterSearchParams) {
     })();
   }, [cachingUrl]);
 
+  const readTime = useCallback(
+    () =>
+      videoRef.current?.readyState
+        ? Math.round(videoRef.current.currentTime * 1000)
+        : currentTimeMs,
+    [currentTimeMs]
+  );
+  const deskCommands = useRef<
+    (Record<DeskCommand, () => void> & Partial<Record<string, () => void>>) | null
+  >(null);
+  const registerDeskCommands = useCallback((commands: typeof deskCommands.current) => {
+    deskCommands.current = commands;
+  }, []);
+  const requestSave = useRef<null | (() => void)>(null);
+  const registerSave = useCallback((fn: (() => void) | null) => {
+    requestSave.current = fn;
+  }, []);
+  const snapshot = useMemo<CutDraft | null>(
+    () =>
+      step === "edit" && selectedSourceInfo && videoUri
+        ? {
+            source: selectedSourceInfo,
+            sourceRoundIdsToReplace,
+            videoUri,
+            funscriptUri,
+            heroName,
+            heroAuthor,
+            heroDescription,
+            segments,
+            selectedCutId,
+            selectedSegmentId,
+            markInMs,
+            markOutMs,
+            segmentCutMarks,
+            allowOverlappingSegments,
+            deleteSourceRound,
+            detectedSegments,
+          }
+        : null,
+    [
+      step,
+      selectedSourceInfo,
+      sourceRoundIdsToReplace,
+      videoUri,
+      funscriptUri,
+      heroName,
+      heroAuthor,
+      heroDescription,
+      segments,
+      selectedCutId,
+      selectedSegmentId,
+      markInMs,
+      markOutMs,
+      segmentCutMarks,
+      allowOverlappingSegments,
+      deleteSourceRound,
+      detectedSegments,
+    ]
+  );
+  const restoreDraft = useCallback(
+    (d: CutDraft, history: { draft: CutDraft }[], cursor: number) => {
+      setHeroName(d.heroName);
+      setHeroAuthor(d.heroAuthor);
+      setHeroDescription(d.heroDescription);
+      const script = pendingScript.current ?? d.funscriptUri;
+      setFunscriptUri(script);
+      setSegments(d.segments);
+      setSelectedSegmentId(d.selectedSegmentId);
+      setSelectedCutId(d.selectedCutId ?? null);
+      setMarkInMs(d.markInMs);
+      setMarkOutMs(d.markOutMs);
+      setSegmentCutMarks(d.segmentCutMarks);
+      setSourceRoundIdsToReplace(d.sourceRoundIdsToReplace ?? []);
+      setSelectedInstalledId(d.sourceRoundIdsToReplace?.[0] ?? "");
+      setOverlap(d.allowOverlappingSegments || hasOverlap(sortSegments(d.segments)));
+      setDeleteSourceRound(d.deleteSourceRound);
+      setDetectedSegments(script === d.funscriptUri ? d.detectedSegments : []);
+      setCurrentTimeMs(cursor);
+      const manager = undoManagerRef.current;
+      manager.reset(history.at(-1)?.draft.segments ?? d.segments);
+      for (const rev of [...history].reverse()) manager.push(rev.draft.segments);
+      manager.push(d.segments);
+      syncUndoState();
+      setMessage("Draft restored");
+    },
+    [syncUndoState]
+  );
+  const draft = useCutDraft(snapshot, currentTimeMs, restoreDraft, fromLibrary);
+  useLayoutEffect(() => {
+    if (draft.status !== "saved" || isSaving) ++selectionRequestRef.current;
+  }, [draft.status, isSaving]);
+  useLayoutEffect(() => {
+    if (step !== "caching") pendingScript.current = null;
+  }, [step, selectedSourceInfo]);
+  const resumeDraft = useCallback((d: CutDraft) => {
+    selectionRequestRef.current++;
+    sourceLoadTokenRef.current++;
+    setFromLibrary(false);
+    setSelectedSourceInfo(d.source);
+    setSourceMode(d.sourceRoundIdsToReplace?.length ? "installed" : "local");
+    setSelectedInstalledId(d.sourceRoundIdsToReplace?.[0] ?? "");
+    setSourceRoundIdsToReplace(d.sourceRoundIdsToReplace ?? []);
+    setVideoUri(d.videoUri);
+    setDurationMs(0);
+    setStep("edit");
+    setError(null);
+  }, []);
+
   const sortedSegments = useMemo(() => sortSegments(segments), [segments]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     latestSegmentsRef.current = sortedSegments;
   }, [sortedSegments]);
   const selectedSegment = useMemo(
@@ -806,37 +993,11 @@ export function useConverterState(searchParams: ConverterSearchParams) {
         ? "Website source"
         : "Local source";
 
-  const createDraftFromInstalledRound = useCallback(
-    (option: InstalledSourceOption): SegmentDraft | null => {
-      if (option.startTimeMs === null || option.endTimeMs === null) return null;
-      if (!Number.isFinite(option.startTimeMs) || !Number.isFinite(option.endTimeMs)) return null;
-      if (option.endTimeMs <= option.startTimeMs) return null;
-      return {
-        id: createSegmentId(),
-        startTimeMs: option.startTimeMs,
-        endTimeMs: option.endTimeMs,
-        cutRanges: toCutDrafts(option.cutRangesJson, option.startTimeMs, option.endTimeMs),
-        type: option.type,
-        customName: toCustomRoundName(option.roundName, option.heroName),
-        excludeFromNumbering: option.excludeFromNumbering,
-        bpm: option.bpm,
-        difficulty: option.difficulty,
-        bpmOverride: option.bpm !== null,
-        difficultyOverride: option.difficulty !== null,
-      };
-    },
-    []
-  );
-
-  /* ─── Data loading ─────────────────────────────────────────────── */
-
   const loadInstalledSources = useCallback(async () => {
     const rounds = await db.round.findInstalled(true);
     const options: InstalledSourceOption[] = rounds
       .flatMap((round: InstalledRound) => {
-        const resource =
-          round.resources.find((entry) => !entry.disabled && entry.videoUri.trim().length > 0) ??
-          round.resources.find((entry) => entry.videoUri.trim().length > 0);
+        const resource = pickConverterVideoResource(round.resources);
         if (!resource) return [];
         const heroLabel = round.hero?.name ? ` [${round.hero.name}]` : "";
         return [
@@ -905,18 +1066,18 @@ export function useConverterState(searchParams: ConverterSearchParams) {
         if (!mounted) return;
 
         const parsedZoom = Number(storedZoom);
-        if (Number.isFinite(parsedZoom)) {
+        if (storedZoom != null && Number.isFinite(parsedZoom)) {
           setZoomPxPerSec(clamp(Math.floor(parsedZoom), MIN_ZOOM_PX_PER_SEC, MAX_ZOOM_PX_PER_SEC));
         }
 
-        const parsedPauseGap = Number(storedPauseGap);
+        const parsedPauseGap = Number(storedPauseGap ?? NaN);
         const resolvedPauseGap = Number.isFinite(parsedPauseGap)
           ? Math.max(100, Math.floor(parsedPauseGap))
           : DEFAULT_PAUSE_GAP_MS;
         setPauseGapMs(resolvedPauseGap);
         setPauseGapDraft(`${resolvedPauseGap}`);
 
-        const parsedMinRound = Number(storedMinRound);
+        const parsedMinRound = Number(storedMinRound ?? NaN);
         const resolvedMinRound = Number.isFinite(parsedMinRound)
           ? Math.max(500, Math.floor(parsedMinRound))
           : DEFAULT_MIN_ROUND_MS;
@@ -964,7 +1125,9 @@ export function useConverterState(searchParams: ConverterSearchParams) {
       }
 
       try {
+        const sourceVersion = sourceLoadTokenRef.current;
         const timeline = await loadFunscriptTimeline(funscriptUri);
+        if (sourceVersion !== sourceLoadTokenRef.current) return;
         if (cancelled) return;
         setFunscriptActions(timeline?.actions ?? []);
       } catch {
@@ -978,7 +1141,7 @@ export function useConverterState(searchParams: ConverterSearchParams) {
     return () => {
       cancelled = true;
     };
-  }, [funscriptUri]);
+  }, [funscriptUri, selectedSourceInfo]);
 
   /* ─── Persistence effects ──────────────────────────────────────── */
 
@@ -1054,8 +1217,9 @@ export function useConverterState(searchParams: ConverterSearchParams) {
         const index = sorted.findIndex((segment) => segment.id === drag.segmentId);
         if (index < 0) return previous;
 
-        const segment = sorted[index];
-        if (!segment) return previous;
+        if (!sorted[index]) return previous;
+        const segment = { ...sorted[index] };
+        sorted[index] = segment;
 
         const prev = sorted[index - 1];
         const next = sorted[index + 1];
@@ -1173,7 +1337,7 @@ export function useConverterState(searchParams: ConverterSearchParams) {
   const zoomByFactor = useCallback(
     (factor: number) => {
       const next = clamp(
-        Math.floor(zoomPxPerSec * factor),
+        factor > 1 ? Math.ceil(zoomPxPerSec * factor) : Math.floor(zoomPxPerSec * factor),
         MIN_ZOOM_PX_PER_SEC,
         MAX_ZOOM_PX_PER_SEC
       );
@@ -1188,7 +1352,7 @@ export function useConverterState(searchParams: ConverterSearchParams) {
     (timeMs: number) => {
       const safe = clamp(Math.floor(timeMs), 0, Math.max(0, durationMs));
       const video = videoRef.current;
-      if (video) {
+      if (video && video.readyState > 0) {
         video.currentTime = safe / 1000;
       }
       setCurrentTimeMs(safe);
@@ -1199,19 +1363,31 @@ export function useConverterState(searchParams: ConverterSearchParams) {
   const syncPreviewTimeMs = useCallback(
     (timeMs: number) => {
       const video = videoRef.current;
+      const previewSegments =
+        selectedSegment &&
+        timeMs >= selectedSegment.startTimeMs &&
+        timeMs < selectedSegment.endTimeMs
+          ? [selectedSegment]
+          : sortedSegments;
       const skippedToSec = previewSkipsCuts
-        ? getSkippedPreviewTimeSec(timeMs, sortedSegments)
+        ? getSkippedPreviewTimeSec(timeMs, previewSegments)
         : null;
       if (video && skippedToSec !== null && !video.paused) {
-        video.currentTime = skippedToSec;
-        const skippedToMs = Math.floor(skippedToSec * 1000);
+        // A previous round’s exclusion must never jump over the selected round’s entry.
+        const skippedToMs = Math.min(
+          Math.round(skippedToSec * 1000),
+          selectedSegment && timeMs < selectedSegment.startTimeMs
+            ? selectedSegment.startTimeMs
+            : Infinity
+        );
+        video.currentTime = skippedToMs / 1000;
         setCurrentTimeMs(skippedToMs);
         return;
       }
 
       setCurrentTimeMs(timeMs);
     },
-    [previewSkipsCuts, sortedSegments]
+    [previewSkipsCuts, sortedSegments, selectedSegment]
   );
 
   const jumpToRandomPoint = useCallback(() => {
@@ -1319,13 +1495,21 @@ export function useConverterState(searchParams: ConverterSearchParams) {
     const next = [...segments, candidate];
     if (!applySegments(next)) return;
 
+    setEditCue({ kind: "create", id: candidate.id });
     setSelectedSegmentId(candidate.id);
+    setMarkInMs(null);
+    setMarkOutMs(null);
     setMessage(`Segment added (${formatMs(startTimeMs)} - ${formatMs(endTimeMs)}).`);
     playConverterSegmentAddSound();
   }, [applySegments, markInMs, markOutMs, segments]);
 
   const applyCutToSegment = useCallback(
-    (segmentId: string, startTimeMs: number, endTimeMs: number, source: "global" | "local") => {
+    (
+      segmentId: string,
+      startTimeMs: number,
+      endTimeMs: number,
+      source: "global" | "local" | "invasion"
+    ) => {
       const targetSegment = segments.find((segment) => segment.id === segmentId) ?? null;
       if (!targetSegment) {
         setError(
@@ -1337,17 +1521,58 @@ export function useConverterState(searchParams: ConverterSearchParams) {
         return false;
       }
 
-      const boundedStartTimeMs = clamp(
+      const invasion = source === "invasion";
+      if (invasion) {
+        const fail = (reason: string) => {
+          setError(reason);
+          playConverterValidationErrorSound();
+          return false;
+        };
+        if (targetSegment.type === "Interjection")
+          return fail("Select the source round, not an invasion.");
+        if (startTimeMs < targetSegment.startTimeMs || endTimeMs > targetSegment.endTimeMs)
+          return fail("Keep both invasion marks inside the selected round.");
+        if (
+          targetSegment.cutRanges.some(
+            (c) => c.startTimeMs < endTimeMs && c.endTimeMs > startTimeMs
+          )
+        )
+          return fail("The invasion overlaps an existing cut. Mark footage still in the round.");
+        if (
+          !allowOverlappingSegments &&
+          startTimeMs > targetSegment.startTimeMs &&
+          endTimeMs < targetSegment.endTimeMs
+        )
+          return fail("Enable Overlap to place an invasion inside this round.");
+      }
+      let boundedStartTimeMs = clamp(
         startTimeMs,
         targetSegment.startTimeMs,
         targetSegment.endTimeMs
       );
-      const boundedEndTimeMs = clamp(endTimeMs, targetSegment.startTimeMs, targetSegment.endTimeMs);
+      let boundedEndTimeMs = clamp(endTimeMs, targetSegment.startTimeMs, targetSegment.endTimeMs);
+      // Trimming into an existing exclusion consumes the entire connected cut.
+      const cuts = [...targetSegment.cutRanges].sort((a, b) => a.startTimeMs - b.startTimeMs);
+      if (boundedStartTimeMs === targetSegment.startTimeMs) {
+        for (const cut of cuts)
+          if (cut.startTimeMs <= boundedEndTimeMs)
+            boundedEndTimeMs = Math.max(boundedEndTimeMs, cut.endTimeMs);
+      }
+      if (boundedEndTimeMs === targetSegment.endTimeMs) {
+        for (const cut of cuts.reverse())
+          if (cut.endTimeMs >= boundedStartTimeMs)
+            boundedStartTimeMs = Math.min(boundedStartTimeMs, cut.startTimeMs);
+      }
 
       if (
         boundedStartTimeMs <= targetSegment.startTimeMs &&
         boundedEndTimeMs >= targetSegment.endTimeMs
       ) {
+        if (invasion) {
+          setError("An invasion must leave some footage in the source round.");
+          playConverterValidationErrorSound();
+          return false;
+        }
         const next = segments.filter((segment) => segment.id !== targetSegment.id);
         const sorted = sortSegments(withAutoMetadata(next));
         undoManagerRef.current.push(sorted);
@@ -1398,40 +1623,83 @@ export function useConverterState(searchParams: ConverterSearchParams) {
       const next = segments.map((segment) =>
         segment.id === targetSegment.id ? nextSelectedSegment : segment
       );
+      if (invasion) {
+        const extracted: SegmentDraft = {
+          id: createSegmentId(),
+          invasionOf: targetSegment.id,
+          type: "Interjection",
+          startTimeMs,
+          endTimeMs,
+          cutRanges: [],
+          customName: null,
+          excludeFromNumbering: false,
+          bpm: null,
+          difficulty: null,
+          bpmOverride: false,
+          difficultyOverride: false,
+        };
+        // One validated update gives the cut and new round a single undo entry.
+        if (!applySegments([...next, extracted])) return false;
+        setEditCue({ kind: "create", id: extracted.id });
+        setSelectedSegmentId(extracted.id);
+        setSelectedCutId(null);
+        setMarkInMs(null);
+        setMarkOutMs(null);
+        setMessage("Invasion added as an Interjection on the next lane.");
+        playConverterSegmentAddSound();
+        return true;
+      }
       if (!applySegments(next)) return false;
 
+      // Normalization can merge several existing cuts and regenerates their IDs.
+      const added = nextSelectedSegment.cutRanges.find(
+        (c) => c.startTimeMs <= boundedStartTimeMs && c.endTimeMs >= boundedEndTimeMs
+      );
+      setSelectedCutId(added?.id ?? null);
       setMessage(`Cut added (${formatMs(boundedStartTimeMs)} - ${formatMs(boundedEndTimeMs)}).`);
       setError(null);
       playConverterSegmentAddSound();
       return true;
     },
-    [applySegments, segments, selectedSegmentId, syncUndoState, withAutoMetadata]
+    [
+      allowOverlappingSegments,
+      applySegments,
+      segments,
+      selectedSegmentId,
+      syncUndoState,
+      withAutoMetadata,
+    ]
   );
 
-  const addCutFromMarks = useCallback(() => {
-    if (markInMs === null || markOutMs === null) {
-      setError("Set both IN and OUT marks before adding a cut.");
-      playConverterValidationErrorSound();
-      return;
-    }
+  const cutMarkedRange = useCallback(
+    (source: "global" | "invasion") => {
+      if (markInMs === null || markOutMs === null) {
+        setError("Set both IN and OUT marks before adding a cut.");
+        playConverterValidationErrorSound();
+        return;
+      }
 
-    const startTimeMs = Math.min(markInMs, markOutMs);
-    const endTimeMs = Math.max(markInMs, markOutMs);
-    if (endTimeMs - startTimeMs < MIN_ROUND_CUT_MS) {
-      setError("Cut is too short.");
-      playConverterValidationErrorSound();
-      return;
-    }
+      const startTimeMs = Math.min(markInMs, markOutMs);
+      const endTimeMs = Math.max(markInMs, markOutMs);
+      if (endTimeMs - startTimeMs < MIN_ROUND_CUT_MS) {
+        setError("Cut is too short.");
+        playConverterValidationErrorSound();
+        return;
+      }
 
-    const { segment: targetSegment, reason } = resolveCutTarget(startTimeMs, endTimeMs);
-    if (!targetSegment || reason) {
-      setError(reason ?? "Select a segment before adding a cut.");
-      playConverterValidationErrorSound();
-      return;
-    }
+      const { segment: targetSegment, reason } = resolveCutTarget(startTimeMs, endTimeMs);
+      if (!targetSegment || reason) {
+        setError(reason ?? "Select a segment before adding a cut.");
+        playConverterValidationErrorSound();
+        return;
+      }
 
-    void applyCutToSegment(targetSegment.id, startTimeMs, endTimeMs, "global");
-  }, [applyCutToSegment, markInMs, markOutMs, resolveCutTarget]);
+      return applyCutToSegment(targetSegment.id, startTimeMs, endTimeMs, source);
+    },
+    [applyCutToSegment, markInMs, markOutMs, resolveCutTarget]
+  );
+  const addCutFromMarks = useCallback(() => cutMarkedRange("global"), [cutMarkedRange]);
+  const extractInvasion = useCallback(() => cutMarkedRange("invasion"), [cutMarkedRange]);
 
   const addCutToSegmentFromLocalMarks = useCallback(
     (segmentId: string) => {
@@ -1622,6 +1890,7 @@ export function useConverterState(searchParams: ConverterSearchParams) {
   );
 
   const moveSelectedSegmentStartToPlayhead = useCallback(() => {
+    const currentTimeMs = readTime();
     if (!selectedSegment) return;
 
     const sorted = sortSegments(segments);
@@ -1636,9 +1905,10 @@ export function useConverterState(searchParams: ConverterSearchParams) {
     );
 
     updateSegmentTiming(selectedSegment.id, nextStartTimeMs, selectedSegment.endTimeMs);
-  }, [allowOverlappingSegments, currentTimeMs, segments, selectedSegment, updateSegmentTiming]);
+  }, [allowOverlappingSegments, readTime, segments, selectedSegment, updateSegmentTiming]);
 
   const moveSelectedSegmentEndToPlayhead = useCallback(() => {
+    const currentTimeMs = readTime();
     if (!selectedSegment) return;
 
     const sorted = sortSegments(segments);
@@ -1655,7 +1925,7 @@ export function useConverterState(searchParams: ConverterSearchParams) {
     updateSegmentTiming(selectedSegment.id, selectedSegment.startTimeMs, nextEndTimeMs);
   }, [
     allowOverlappingSegments,
-    currentTimeMs,
+    readTime,
     durationMs,
     segments,
     selectedSegment,
@@ -1680,16 +1950,26 @@ export function useConverterState(searchParams: ConverterSearchParams) {
         return;
       }
 
+      const endTimeMs = Math.max(current.endTimeMs, next.endTimeMs);
       const merged: SegmentDraft = {
         ...current,
-        endTimeMs: next.endTimeMs,
-        cutRanges: [...current.cutRanges, ...next.cutRanges],
+        endTimeMs,
+        cutRanges: normalizeRoundCutRanges(
+          [...current.cutRanges, ...next.cutRanges],
+          current.startTimeMs,
+          endTimeMs
+        ).map((c) => ({ ...c, id: createSegmentId() })),
       };
       const nextSegments = [...sorted.slice(0, index), merged, ...sorted.slice(index + 2)];
       if (!applySegments(nextSegments)) return;
 
       clearSegmentCutMarks(current.id);
       clearSegmentCutMarks(next.id);
+      setEditCue({
+        kind: "merge",
+        id: merged.id,
+        fraction: (next.startTimeMs - merged.startTimeMs) / (merged.endTimeMs - merged.startTimeMs),
+      });
       setSelectedSegmentId(merged.id);
       setMessage(`Merged round ${index + 1} with round ${index + 2}.`);
       setError(null);
@@ -1699,6 +1979,7 @@ export function useConverterState(searchParams: ConverterSearchParams) {
   );
 
   const splitSegmentAtPlayhead = useCallback(() => {
+    const currentTimeMs = readTime();
     const containingSelectedSegment =
       selectedSegment &&
       currentTimeMs > selectedSegment.startTimeMs &&
@@ -1757,15 +2038,19 @@ export function useConverterState(searchParams: ConverterSearchParams) {
     if (!applySegments(nextSegments)) return;
 
     clearSegmentCutMarks(segmentToSplit.id);
+    setEditCue({ kind: "split", left: segmentToSplit.id, right: splitSegment.id });
     setSelectedSegmentId(splitSegment.id);
     setMessage(`Split segment at ${formatMs(currentTimeMs)}.`);
     setError(null);
     playConverterSegmentAddSound();
-  }, [applySegments, clearSegmentCutMarks, currentTimeMs, segments, selectedSegment]);
+  }, [applySegments, clearSegmentCutMarks, readTime, segments, selectedSegment]);
 
   const focusTargetSegmentCountInput = useCallback(() => {
     const input = targetSegmentCountInputRef.current;
-    if (!input) return;
+    if (!input) {
+      window.dispatchEvent(new Event("converter:detect"));
+      return;
+    }
     input.focus();
     input.select();
   }, []);
@@ -1813,7 +2098,15 @@ export function useConverterState(searchParams: ConverterSearchParams) {
       playConverterValidationErrorSound();
       return;
     }
+    const parent = latestSegmentsRef.current.find((r) => r.id === selectedSegmentId)?.invasionOf;
+    setEditCue(historyCue(latestSegmentsRef.current, nextState));
     setSegments(nextState);
+    if (hasOverlap(sortSegments(nextState))) setOverlap(true);
+    setSelectedSegmentId((id) =>
+      nextState.some((r) => r.id === id)
+        ? id
+        : (nextState.find((r) => r.id === parent)?.id ?? nextState[0]?.id ?? null)
+    );
     setSegmentCutMarks((previous) =>
       Object.fromEntries(
         Object.entries(previous).filter(([segmentId]) =>
@@ -1825,7 +2118,7 @@ export function useConverterState(searchParams: ConverterSearchParams) {
     setMessage("Undo.");
     setError(null);
     playSelectSound();
-  }, [syncUndoState]);
+  }, [selectedSegmentId, syncUndoState]);
 
   const handleRedo = useCallback(() => {
     const nextState = undoManagerRef.current.redo();
@@ -1833,7 +2126,12 @@ export function useConverterState(searchParams: ConverterSearchParams) {
       playConverterValidationErrorSound();
       return;
     }
+    setEditCue(historyCue(latestSegmentsRef.current, nextState));
     setSegments(nextState);
+    if (hasOverlap(sortSegments(nextState))) setOverlap(true);
+    setSelectedSegmentId((id) =>
+      nextState.some((r) => r.id === id) ? id : (nextState[0]?.id ?? null)
+    );
     setSegmentCutMarks((previous) =>
       Object.fromEntries(
         Object.entries(previous).filter(([segmentId]) =>
@@ -1914,6 +2212,7 @@ export function useConverterState(searchParams: ConverterSearchParams) {
   }, [selectedSegmentId, sortedSegments]);
 
   const selectSegmentAtPlayhead = useCallback(() => {
+    const currentTimeMs = readTime();
     if (
       selectedSegment &&
       currentTimeMs >= selectedSegment.startTimeMs &&
@@ -1938,7 +2237,7 @@ export function useConverterState(searchParams: ConverterSearchParams) {
     setSelectedSegmentId(segment.id);
     setMessage(`Selected segment ${index + 1} at ${formatMs(currentTimeMs)}.`);
     setError(null);
-  }, [currentTimeMs, selectedSegment, sortedSegments]);
+  }, [readTime, selectedSegment, sortedSegments]);
 
   const seekToSelectedSegmentStart = useCallback(() => {
     if (!selectedSegment) {
@@ -1979,13 +2278,16 @@ export function useConverterState(searchParams: ConverterSearchParams) {
       return;
     }
 
+    const token = ++detectionRequest.current;
     setIsDetecting(true);
     setError(null);
     try {
       const effectivePauseGapMs = commitPauseGapDraft();
       const effectiveMinRoundMs = commitMinRoundDraft();
       const effectiveTrimAllowanceMs = commitTrimAllowanceDraft();
+
       const timeline = await loadFunscriptTimeline(funscriptUri);
+      if (token !== detectionRequest.current) return;
       setFunscriptActions(timeline?.actions ?? []);
       const suggestions = buildDetectedSegments({
         actions: timeline?.actions ?? [],
@@ -2012,11 +2314,12 @@ export function useConverterState(searchParams: ConverterSearchParams) {
       setMessage(`Detected ${suggestions.length} candidate rounds.`);
       playConverterAutoDetectSound();
     } catch (detectError) {
+      if (token !== detectionRequest.current) return;
       console.error("Auto-detection failed", detectError);
       setError("Failed to detect round boundaries from funscript.");
       playConverterValidationErrorSound();
     } finally {
-      setIsDetecting(false);
+      if (token === detectionRequest.current) setIsDetecting(false);
     }
   }, [
     autoTrimRounds,
@@ -2040,6 +2343,8 @@ export function useConverterState(searchParams: ConverterSearchParams) {
       return;
     }
 
+    const token = ++detectionRequest.current;
+    const initialSegments = latestSegmentsRef.current;
     setIsDetecting(true);
     setError(null);
     try {
@@ -2050,6 +2355,7 @@ export function useConverterState(searchParams: ConverterSearchParams) {
       setMinRoundDraft(`${effectiveMinRoundMs}`);
 
       const timeline = await loadFunscriptTimeline(funscriptUri);
+      if (token !== detectionRequest.current) return;
       const actions = timeline?.actions ?? [];
       setFunscriptActions(actions);
       const suggestions = buildDetectedSegments({
@@ -2079,16 +2385,23 @@ export function useConverterState(searchParams: ConverterSearchParams) {
         return;
       }
 
+      if (initialSegments !== latestSegmentsRef.current) {
+        setMessage(
+          "Rounds changed during analysis. Your edits were kept. Run detection again to update."
+        );
+        return;
+      }
       if (!applySegments(nextSegments)) return;
       setSelectedSegmentId(nextSegments[0]?.id ?? null);
       setMessage(`Applied ${nextSegments.length} detected segments with a 60 second minimum.`);
       playConverterSegmentAddSound();
     } catch (detectError) {
+      if (token !== detectionRequest.current) return;
       console.error("Auto-detection failed", detectError);
       setError("Failed to detect round boundaries from funscript.");
       playConverterValidationErrorSound();
     } finally {
-      setIsDetecting(false);
+      if (token === detectionRequest.current) setIsDetecting(false);
     }
   }, [
     applySegments,
@@ -2124,11 +2437,15 @@ export function useConverterState(searchParams: ConverterSearchParams) {
       return;
     }
 
+    const token = ++detectionRequest.current;
+    const initialSegments = latestSegmentsRef.current;
     setIsDetecting(true);
     setError(null);
     try {
       const allowanceMs = commitTrimAllowanceDraft();
+
       const timeline = await loadFunscriptTimeline(funscriptUri);
+      if (token !== detectionRequest.current) return;
       const actions = timeline?.actions ?? [];
       setFunscriptActions(actions);
       let trimmedCount = 0;
@@ -2168,6 +2485,12 @@ export function useConverterState(searchParams: ConverterSearchParams) {
         playConverterAutoDetectSound();
         return;
       }
+      if (initialSegments !== latestSegmentsRef.current) {
+        setMessage(
+          "Rounds changed during analysis. Your edits were kept. Run detection again to update."
+        );
+        return;
+      }
       if (!applySegments(nextSegments)) return;
 
       setMessage(
@@ -2175,11 +2498,12 @@ export function useConverterState(searchParams: ConverterSearchParams) {
       );
       playConverterSegmentAddSound();
     } catch (trimError) {
+      if (token !== detectionRequest.current) return;
       console.error("Failed to trim existing converter sections", trimError);
       setError("Failed to trim existing sections from the funscript.");
       playConverterValidationErrorSound();
     } finally {
-      setIsDetecting(false);
+      if (token === detectionRequest.current) setIsDetecting(false);
     }
   }, [applySegments, commitTrimAllowanceDraft, durationMs, funscriptUri, segments]);
 
@@ -2204,11 +2528,13 @@ export function useConverterState(searchParams: ConverterSearchParams) {
       return;
     }
 
+    const token = ++detectionRequest.current;
     setIsDetecting(true);
     setError(null);
     setTargetDetectionResultSummary(null);
     try {
       const timeline = await loadFunscriptTimeline(funscriptUri);
+      if (token !== detectionRequest.current) return;
       const actions = timeline?.actions ?? [];
       setFunscriptActions(actions);
       const result = findDetectionSettingsForTargetCount({
@@ -2263,11 +2589,12 @@ export function useConverterState(searchParams: ConverterSearchParams) {
       setError(null);
       playConverterAutoDetectSound();
     } catch (detectError) {
+      if (token !== detectionRequest.current) return;
       console.error("Target auto-detection failed", detectError);
       setError("Failed to detect target round count from funscript.");
       playConverterValidationErrorSound();
     } finally {
-      setIsDetecting(false);
+      if (token === detectionRequest.current) setIsDetecting(false);
     }
   }, [
     durationMs,
@@ -2287,12 +2614,13 @@ export function useConverterState(searchParams: ConverterSearchParams) {
       return;
     }
 
-    const token = sourceLoadTokenRef.current;
+    const token = ++detectionRequest.current;
+    const initialSegments = latestSegmentsRef.current;
     setIsDetecting(true);
     setError(null);
     try {
       const timeline = await loadFunscriptTimeline(funscriptUri);
-      if (sourceLoadTokenRef.current !== token) return;
+      if (detectionRequest.current !== token) return;
       const actions = timeline?.actions ?? [];
       const result = findAdaptiveDetectionSettings({
         actions,
@@ -2303,7 +2631,7 @@ export function useConverterState(searchParams: ConverterSearchParams) {
         trimAllowanceMs,
         defaultType: "Normal",
       });
-      if (sourceLoadTokenRef.current !== token) return;
+      if (detectionRequest.current !== token) return;
       setFunscriptActions(actions);
       if (result.segments.length < 2) {
         setMessage("Adaptive detection found no meaningful round split.");
@@ -2325,7 +2653,13 @@ export function useConverterState(searchParams: ConverterSearchParams) {
         })),
         actions
       ) as SegmentDraft[];
-      if (sourceLoadTokenRef.current !== token || !applySegments(nextSegments)) return;
+      if (initialSegments !== latestSegmentsRef.current) {
+        setMessage(
+          "Rounds changed during analysis. Your edits were kept. Run detection again to update."
+        );
+        return;
+      }
+      if (detectionRequest.current !== token || !applySegments(nextSegments)) return;
       setPauseGapMs(result.pauseGapMs);
       setPauseGapDraft(`${result.pauseGapMs}`);
       setMinRoundMs(result.minRoundMs);
@@ -2334,12 +2668,12 @@ export function useConverterState(searchParams: ConverterSearchParams) {
       setMessage(`Adaptively detected and applied ${nextSegments.length} rounds.`);
       playConverterSegmentAddSound();
     } catch (autoDetectError) {
-      if (sourceLoadTokenRef.current !== token) return;
+      if (detectionRequest.current !== token) return;
       console.error("Adaptive round detection failed", autoDetectError);
       setError("Adaptive detection could not read this round's funscript.");
       playConverterValidationErrorSound();
     } finally {
-      if (sourceLoadTokenRef.current === token) setIsDetecting(false);
+      if (detectionRequest.current === token) setIsDetecting(false);
     }
   }, [
     applySegments,
@@ -2390,7 +2724,44 @@ export function useConverterState(searchParams: ConverterSearchParams) {
 
   /* ─── Save ─────────────────────────────────────────────────────── */
 
+  const revision = useMemo(
+    () => ({
+      segments,
+      heroName,
+      heroAuthor,
+      heroDescription,
+      videoUri,
+      funscriptUri,
+      deleteSourceRound,
+      allowOverlappingSegments,
+    }),
+    [
+      segments,
+      heroName,
+      heroAuthor,
+      heroDescription,
+      videoUri,
+      funscriptUri,
+      deleteSourceRound,
+      allowOverlappingSegments,
+    ]
+  );
+  const published = publication?.revision === revision && publication.visible;
+  if (publication && publication.revision !== revision) {
+    setPublication(null);
+    if (message?.startsWith(publication.notice))
+      setMessage(message.slice(publication.notice.length).trim() || null);
+  }
+  useEffect(() => {
+    if (!publication?.visible || isSaving) return;
+    const timeout = window.setTimeout(
+      () => setPublication({ ...publication, visible: false }),
+      1500
+    );
+    return () => window.clearTimeout(timeout);
+  }, [publication, isSaving]);
   const saveConvertedRounds = useCallback(async () => {
+    if (isSaving || draft.status !== "saved") return;
     if (!canSave) {
       setError("Provide hero name, valid source, and at least one segment before saving.");
       playConverterValidationErrorSound();
@@ -2402,21 +2773,25 @@ export function useConverterState(searchParams: ConverterSearchParams) {
       return;
     }
 
+    const savingSource = sourceLoadTokenRef.current;
+    setPublication(null);
     setIsSaving(true);
     setError(null);
 
     try {
       let segmentsToSave = sortSegments(withAutoMetadata(segments));
       if (funscriptUri && funscriptActions.length === 0) {
+        const sourceVersion = sourceLoadTokenRef.current;
+        const scriptVersion = scriptRequest.current;
         const timeline = await loadFunscriptTimeline(funscriptUri);
+        if (sourceVersion !== sourceLoadTokenRef.current || scriptVersion !== scriptRequest.current)
+          return;
         const loadedActions = timeline?.actions ?? [];
         setFunscriptActions(loadedActions);
         segmentsToSave = sortSegments(
           applyAutoMetadataToSegments(segmentsToSave, loadedActions) as SegmentDraft[]
         );
       }
-
-      setSegments(segmentsToSave);
 
       const result = await converter.saveSegments({
         hero: {
@@ -2448,21 +2823,36 @@ export function useConverterState(searchParams: ConverterSearchParams) {
         })),
       });
 
+      if (savingSource !== sourceLoadTokenRef.current) return;
       const removedSourceCount = result.stats.removedSources ?? (result.removedSourceRound ? 1 : 0);
       const removedSourceText =
         removedSourceCount === 0
           ? "."
           : `, ${removedSourceCount} source round${removedSourceCount === 1 ? "" : "s"} removed.`;
-      setMessage(
-        `Saved ${result.stats.created} new and ${result.stats.updated} updated rounds${removedSourceText}`
-      );
+      const notice = `Saved ${result.stats.created} new and ${result.stats.updated} updated rounds${removedSourceText}`;
+      setMessage(notice);
+      setPublication({ revision, notice, visible: true });
       playConverterSaveSuccessSound();
-      await Promise.all([loadInstalledSources(), loadHeroes()]);
-      if (result.removedSourceRound) {
+
+      if (result.rounds?.length && deleteSourceRound && sourceMode === "installed") {
+        setSelectedInstalledId(result.rounds[0].id);
+        setSourceRoundIdsToReplace(result.rounds.map((r) => r.id));
+      } else if (result.removedSourceRound) {
         setSelectedInstalledId("");
         setSourceRoundIdsToReplace([]);
       }
+      // Persist committed identities before refreshing the catalog. A failed refresh must not
+      // turn a successful transaction into a retry against deleted round IDs.
+      const refresh = await Promise.allSettled([loadInstalledSources(), loadHeroes()]);
+      if (
+        savingSource === sourceLoadTokenRef.current &&
+        refresh.some((r) => r.status === "rejected")
+      )
+        setMessage((previous) =>
+          ((previous ?? "") + " Library refresh failed. Reopen Sources to refresh.").trim()
+        );
     } catch (saveError) {
+      if (savingSource !== sourceLoadTokenRef.current) return;
       console.error("Failed to save converted rounds", saveError);
       setError(saveError instanceof Error ? saveError.message : "Failed to save converted rounds.");
       playConverterValidationErrorSound();
@@ -2470,8 +2860,11 @@ export function useConverterState(searchParams: ConverterSearchParams) {
       setIsSaving(false);
     }
   }, [
+    revision,
     allowOverlappingSegments,
     canSave,
+    draft.status,
+    isSaving,
     funscriptUri,
     heroAuthor,
     heroDescription,
@@ -2540,97 +2933,101 @@ export function useConverterState(searchParams: ConverterSearchParams) {
     () => allInstalledSourceOptions.filter((option) => option.heroId === null),
     [allInstalledSourceOptions]
   );
-  const unconvertedSourceOptions = useMemo(
+  const sourceIndex = useMemo(
     () =>
-      installedSourceOptions.filter((option) =>
-        meetsMinimumVideoLength(option.videoDurationMs, minimumVideoLengthMinutes)
-      ),
-    [installedSourceOptions, minimumVideoLengthMinutes]
+      installedSourceOptions.map((r) => ({
+        ...r,
+        index: roundIndex(
+          r.roundName,
+          r.heroAuthor,
+          r.heroDescription,
+          r.videoUri,
+          r.funscriptUri,
+          r.type
+        ),
+      })),
+    [installedSourceOptions]
   );
+  const unconvertedSourceOptions = useMemo(
+    () => searchSources(sourceIndex, sourceFilters, minimumVideoLengthMinutes),
+    [sourceIndex, sourceFilters, minimumVideoLengthMinutes]
+  );
+  const heroIndex = useMemo(() => {
+    const names = new Map<string, string[]>();
+    for (const row of allInstalledSourceOptions) {
+      if (!row.heroId) continue;
+      const group = names.get(row.heroId) ?? [];
+      group.push(row.roundName);
+      names.set(row.heroId, group);
+    }
+    return heroOptions.flatMap((hero) => {
+      const rounds = names.get(hero.id);
+      if (!rounds) return [];
+      return [
+        {
+          ...hero,
+          roundCount: rounds.length,
+          index: searchIndex(hero.name, hero.author, hero.description, rounds.join(" ")),
+        },
+      ];
+    });
+  }, [allInstalledSourceOptions, heroOptions]);
+  const matchingHeroes = useMemo(
+    () => searchSources(heroIndex, { ...defaultFilters, query: heroQuery }),
+    [heroIndex, heroQuery]
+  );
+  const queueId =
+    selectedSourceInfo?.kind === "round" ? selectedSourceInfo.id : selectedInstalledId;
   const currentUnconvertedIndex = useMemo(
-    () => unconvertedSourceOptions.findIndex((option) => option.id === selectedInstalledId),
-    [selectedInstalledId, unconvertedSourceOptions]
+    () => unconvertedSourceOptions.findIndex((item) => item.id === queueId),
+    [unconvertedSourceOptions, queueId]
   );
+  const lastQueue = useRef<{
+    id: string;
+    ids: string[];
+    at: number;
+    filters: typeof sourceFilters;
+    minimum: number;
+  } | null>(null);
+  useLayoutEffect(() => {
+    if (currentUnconvertedIndex >= 0)
+      lastQueue.current = {
+        id: queueId,
+        ids: unconvertedSourceOptions.map((r) => r.id),
+        at: currentUnconvertedIndex,
+        filters: sourceFilters,
+        minimum: minimumVideoLengthMinutes,
+      };
+    else if (
+      lastQueue.current?.id !== queueId ||
+      lastQueue.current.filters !== sourceFilters ||
+      lastQueue.current.minimum !== minimumVideoLengthMinutes
+    )
+      lastQueue.current = null;
+  }, [
+    queueId,
+    unconvertedSourceOptions,
+    currentUnconvertedIndex,
+    minimumVideoLengthMinutes,
+    sourceFilters,
+  ]);
   const unconvertedPositionLabel =
     currentUnconvertedIndex >= 0
       ? `Unconverted ${currentUnconvertedIndex + 1}/${unconvertedSourceOptions.length}`
       : unconvertedSourceOptions.length > 0
         ? `Unconverted ${unconvertedSourceOptions.length}`
         : null;
-  const canLoadPreviousUnconverted = unconvertedSourceOptions.length > 0;
-  const canLoadNextUnconverted = unconvertedSourceOptions.length > 0;
+  const canLoadPreviousUnconverted =
+    unconvertedSourceOptions.length > (currentUnconvertedIndex >= 0 ? 1 : 0);
+  const canLoadNextUnconverted = canLoadPreviousUnconverted;
   const selectedHeroOption = useMemo(
     () => heroOptions.find((option) => option.id === selectedHeroId) ?? null,
     [heroOptions, selectedHeroId]
   );
 
-  /* ─── Installed source auto-apply ──────────────────────────────── */
-
-  useEffect(() => {
-    if (!selectedInstalledOption) return;
-    if (sourceMode !== "installed") return;
-
-    setVideoUri(selectedInstalledOption.videoUri);
-    setFunscriptUri(selectedInstalledOption.funscriptUri ?? null);
-    setHeroName(selectedInstalledOption.heroName ?? selectedInstalledOption.roundName);
-    setHeroAuthor(selectedInstalledOption.heroAuthor ?? "");
-    setHeroDescription(selectedInstalledOption.heroDescription ?? "");
-    setCurrentTimeMs(0);
-    setDurationMs(0);
-    const pendingSegments = pendingInstalledSegmentsRef.current;
-    pendingInstalledSegmentsRef.current = null;
-    setSegments(pendingSegments ?? []);
-    setSegmentCutMarks({});
-    setSelectedSegmentId(pendingSegments?.[0]?.id ?? null);
-    setDetectedSegments([]);
-    setMarkInMs(null);
-    setMarkOutMs(null);
-    const nextMessage =
-      pendingInstalledLoadMessageRef.current ?? "Installed source loaded with existing metadata.";
-    pendingInstalledLoadMessageRef.current = null;
-    setMessage(nextMessage);
-    setError(null);
-  }, [selectedInstalledOption, sourceMode]);
-
   const loadSelectedHero = useCallback(() => {
-    if (!selectedHeroOption) {
-      setError("Select an existing hero first.");
-      playConverterValidationErrorSound();
-      return;
-    }
-
-    const candidateSources = allInstalledSourceOptions
-      .filter((option) => option.heroId === selectedHeroOption.id)
-      .sort((a, b) => {
-        const createdAtDelta = a.createdAt.getTime() - b.createdAt.getTime();
-        if (createdAtDelta !== 0) return createdAtDelta;
-        return a.id.localeCompare(b.id);
-      });
-
-    const sourceOption = candidateSources[0];
-    if (!sourceOption) {
-      setError(`Hero "${selectedHeroOption.name}" has no attached round with usable resources.`);
-      playConverterValidationErrorSound();
-      return;
-    }
-
-    pendingInstalledSegmentsRef.current = sortSegments(
-      candidateSources
-        .map((option) => createDraftFromInstalledRound(option))
-        .filter((segment): segment is SegmentDraft => segment !== null)
-    );
-    pendingInstalledLoadMessageRef.current = `Loaded hero "${selectedHeroOption.name}" from attached round "${sourceOption.label}".`;
-    setSourceMode("installed");
-    setDeleteSourceRound(true);
-    setSelectedInstalledId(sourceOption.id);
-    setSourceRoundIdsToReplace(candidateSources.map((option) => option.id));
-    setHeroName(selectedHeroOption.name);
-    setHeroAuthor(selectedHeroOption.author ?? "");
-    setHeroDescription(selectedHeroOption.description ?? "");
-    setError(null);
-    playSelectSound();
-  }, [allInstalledSourceOptions, createDraftFromInstalledRound, selectedHeroOption]);
-
+    if (selectedHeroOption) void selectHeroAndEdit(selectedHeroOption.id);
+  }, [selectedHeroOption, selectHeroAndEdit]);
   const setSelectedInstalledIdForReplacement = useCallback((id: string) => {
     setSelectedInstalledId(id);
     setSourceRoundIdsToReplace(id.trim().length > 0 ? [id] : []);
@@ -2645,6 +3042,7 @@ export function useConverterState(searchParams: ConverterSearchParams) {
 
   const loadAdjacentUnconvertedRound = useCallback(
     async (direction: "next" | "previous", options?: { focusTargetInput?: boolean }) => {
+      if (isSaving || isDetecting || isConvertingHardMode || draft.status !== "saved") return;
       if (unconvertedSourceOptions.length === 0) {
         setError("No unconverted rounds are available.");
         playConverterValidationErrorSound();
@@ -2658,18 +3056,22 @@ export function useConverterState(searchParams: ConverterSearchParams) {
         return;
       }
 
-      const fallbackIndex = direction === "next" ? 0 : unconvertedSourceOptions.length - 1;
-      const nextIndex =
-        currentIndex < 0
-          ? fallbackIndex
-          : direction === "next"
-            ? (currentIndex + 1) % unconvertedSourceOptions.length
-            : (currentIndex - 1 + unconvertedSourceOptions.length) %
-              unconvertedSourceOptions.length;
+      const nextIndex = adjacentIndex(
+        unconvertedSourceOptions,
+        currentIndex,
+        direction === "next" ? 1 : -1,
+        lastQueue.current ?? undefined
+      );
       const nextOption = unconvertedSourceOptions[nextIndex];
       if (!nextOption) return;
 
-      await selectRoundAndEdit(nextOption.id);
+      let loaded = false;
+      await selectRoundAndEdit(nextOption.id, {
+        onLoaded: () => {
+          loaded = true;
+        },
+      });
+      if (!loaded) return;
       setMessage(
         `Loaded ${direction === "next" ? "next" : "previous"} unconverted round (${nextIndex + 1}/${unconvertedSourceOptions.length}).`
       );
@@ -2680,6 +3082,10 @@ export function useConverterState(searchParams: ConverterSearchParams) {
     },
     [
       currentUnconvertedIndex,
+      isSaving,
+      isDetecting,
+      isConvertingHardMode,
+      draft.status,
       focusTargetSegmentCountInputSoon,
       selectRoundAndEdit,
       unconvertedSourceOptions,
@@ -2699,7 +3105,7 @@ export function useConverterState(searchParams: ConverterSearchParams) {
   /* ─── Preselect from search params ─────────────────────────────── */
 
   useEffect(() => {
-    if (!preselectedSourceRoundId) return;
+    if (!preselectedSourceRoundId || selectionRequestRef.current !== 0) return;
     if (hasAppliedPreselectedSourceRef.current) return;
     if (installedSourceOptions.length === 0) return;
     if (!installedSourceOptions.some((option) => option.id === preselectedSourceRoundId)) return;
@@ -2730,20 +3136,22 @@ export function useConverterState(searchParams: ConverterSearchParams) {
 
   const shortcutContext = useMemo<ConverterShortcutContext>(
     () => ({
+      runDeskCommand: (id) => deskCommands.current?.[id](),
       showHotkeys,
       toggleHotkeys,
       clearTransientEditorState,
       togglePlayback,
       setMarkInAtPlayhead: () => {
-        setMarkInMs(currentTimeMs);
+        setMarkInMs(readTime());
         playConverterMarkInSound();
       },
       setMarkOutAtPlayhead: () => {
-        setMarkOutMs(currentTimeMs);
+        setMarkOutMs(readTime());
         playConverterMarkOutSound();
       },
       addSegmentFromMarks,
       addCutFromMarks,
+      extractInvasion,
       deleteSelectedSegment: () => {
         if (!selectedSegmentId) return;
         removeSegment(selectedSegmentId);
@@ -2752,7 +3160,7 @@ export function useConverterState(searchParams: ConverterSearchParams) {
         if (!selectedSegmentId) return;
         setSegmentType(selectedSegmentId, type);
       },
-      seekByMs: (amountMs) => seekToMs(currentTimeMs + amountMs),
+      seekByMs: (amountMs) => seekToMs(readTime() + amountMs),
       nudgeSelectedSegment,
       moveSelectedSegmentStartToPlayhead,
       moveSelectedSegmentEndToPlayhead,
@@ -2775,16 +3183,18 @@ export function useConverterState(searchParams: ConverterSearchParams) {
       loadNextUnconvertedRound,
       loadPreviousUnconvertedRound,
       applyDetectedSuggestions,
-      saveConvertedRounds,
+      saveConvertedRounds: () =>
+        requestSave.current ? requestSave.current() : saveConvertedRounds(),
       undo: handleUndo,
       redo: handleRedo,
     }),
     [
       addSegmentFromMarks,
       addCutFromMarks,
+      extractInvasion,
       applyDetectedSuggestions,
       clearTransientEditorState,
-      currentTimeMs,
+      readTime,
       focusTargetSegmentCountInput,
       handleUndo,
       handleRedo,
@@ -2816,44 +3226,141 @@ export function useConverterState(searchParams: ConverterSearchParams) {
     ]
   );
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      const isExplicitAltConverterShortcut =
-        event.altKey &&
-        (event.key === "t" ||
-          event.key === "T" ||
-          event.key === "ArrowLeft" ||
-          event.key === "ArrowRight");
-      const isTargetCountInput = event.target === targetSegmentCountInputRef.current;
-      const isTargetCountActionShortcut =
-        isTargetCountInput &&
-        !event.altKey &&
-        !event.ctrlKey &&
-        !event.metaKey &&
-        (event.key === "a" || event.key === "A" || event.key === "t" || event.key === "T");
       if (
-        isEditableTarget(event.target) &&
-        !isExplicitAltConverterShortcut &&
-        !isTargetCountActionShortcut
-      ) {
+        event.getModifierState?.("AltGraph") ||
+        event.isComposing ||
+        event.defaultPrevented ||
+        document.querySelector('[data-cut-picker],dialog[open],[aria-modal="true"]')
+      )
         return;
+      if (
+        event.target instanceof HTMLElement &&
+        event.target.closest("button,a") &&
+        (event.key === "Enter" || event.key === " ") &&
+        event.target.matches(":focus-visible")
+      ) {
+        if (event.repeat) {
+          event.preventDefault();
+          return;
+        }
+        if (!event.shiftKey && !event.ctrlKey && !event.metaKey && !event.altKey) return;
+        // Modified activation keys must never click the focused button.
+        event.preventDefault();
       }
-      if (event.repeat) return;
-
+      if (showHotkeys && !["Escape", "?"].includes(event.key)) return;
+      const target = event.target;
       const shortcut = CONVERTER_SHORTCUTS.find((candidate) => candidate.matches(event));
+      if (isEditableTarget(target) && target instanceof HTMLElement) {
+        const detect =
+          target === targetSegmentCountInputRef.current &&
+          (!event.shiftKey || event.key.toLowerCase() === "a") &&
+          !event.altKey &&
+          !event.ctrlKey &&
+          !event.metaKey &&
+          /^[at]$/i.test(event.key);
+        const exit = event.key === "Escape" && !target.matches(".cut-time");
+        const commit =
+          event.key === "Enter" &&
+          target instanceof HTMLInputElement &&
+          target.closest(".cut-body") &&
+          !target.matches(".cut-time") &&
+          (target.type === "text" || (target.type === "number" && target.closest(".cut-form")));
+        if (exit || commit) {
+          event.preventDefault();
+          event.stopImmediatePropagation();
+          target.blur();
+          return;
+        }
+        const altNavigation =
+          target === targetSegmentCountInputRef.current &&
+          event.altKey &&
+          ["ArrowRight", "ArrowLeft"].includes(event.key);
+        if (
+          !detect &&
+          !altNavigation &&
+          event.key !== "F6" &&
+          shortcut?.id !== "findSources" &&
+          shortcut?.id !== "findRounds" &&
+          shortcut?.id !== "save" &&
+          shortcut?.id !== "backup" &&
+          shortcut?.id !== "focus-target-count"
+        )
+          return;
+        if (shortcut?.id === "save" || shortcut?.id === "backup") {
+          event.preventDefault();
+          event.stopImmediatePropagation();
+          if (event.repeat || isSaving || !target.closest(".cut-desk")) return;
+          if (target instanceof HTMLInputElement && !target.reportValidity()) return;
+          flushSync(() => target.blur());
+          if (shortcut.id === "save") requestSave.current?.();
+          else deskCommands.current?.backup();
+          return;
+        }
+      }
       if (!shortcut) return;
-
       event.preventDefault();
-      shortcut.trigger(shortcutContext);
+      event.stopImmediatePropagation();
+      if (
+        event.repeat &&
+        ![
+          "ArrowLeft",
+          "ArrowRight",
+          "ArrowUp",
+          "ArrowDown",
+          ",",
+          ".",
+          "<",
+          ">",
+          "-",
+          "=",
+          "+",
+          "j",
+          "l",
+        ].includes(event.key.length === 1 ? event.key.toLowerCase() : event.key)
+      )
+        return;
+      if (event.repeat && (event.altKey || event.ctrlKey || event.metaKey)) return;
+      if (
+        (isSaving || isDetecting || isConvertingHardMode || draft.status !== "saved") &&
+        event.altKey &&
+        ["ArrowRight", "ArrowLeft"].includes(event.key)
+      )
+        return;
+      if (isSaving || (isDetecting && /^[at]$/i.test(event.key))) return;
+      // Enter and Space should no longer activate a stale button after editing.
+      if (
+        target instanceof HTMLElement &&
+        event.key !== "F6" &&
+        shortcut.id !== "toggle-hotkeys" &&
+        (target.closest("button,a") || target === targetSegmentCountInputRef.current)
+      )
+        target.blur();
+      const action = deskCommands.current?.[shortcut.id];
+      if (action) action();
+      else shortcut.trigger(shortcutContext);
     };
 
-    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("keydown", onKeyDown, true);
     return () => {
-      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("keydown", onKeyDown, true);
     };
-  }, [shortcutContext]);
+  }, [shortcutContext, isSaving, isDetecting, isConvertingHardMode, draft.status, showHotkeys]);
 
   return {
+    registerDeskCommands,
+    registerSave,
+    editCue,
+    published,
+    selectedCutId,
+    setSelectedCutId,
+    readTime,
+    draft,
+    resumeDraft,
+    restoreRevision: (d: CutDraft) =>
+      restoreDraft({ ...d, sourceRoundIdsToReplace }, [{ draft: snapshot ?? d }], currentTimeMs),
+    applySegments,
     // Refs
     videoRef,
     timelineScrollRef,
@@ -2888,6 +3395,14 @@ export function useConverterState(searchParams: ConverterSearchParams) {
     setVideoUri,
     setFunscriptUri,
     installedSourceOptions,
+    sourceFilters,
+    setSourceFilters,
+    minimumVideoLengthMinutes,
+    heroQuery,
+    setHeroQuery,
+    matchingHeroes,
+    unconvertedSourceOptions,
+    currentUnconvertedIndex,
     selectedInstalledId,
     setSelectedInstalledId: setSelectedInstalledIdForReplacement,
     selectedInstalledOption,
@@ -2940,9 +3455,17 @@ export function useConverterState(searchParams: ConverterSearchParams) {
     setSelectedSegmentId,
     selectedSegment,
     allowOverlappingSegments,
-    setAllowOverlappingSegments,
+    setAllowOverlappingSegments: (enabled: boolean) => {
+      if (!enabled && hasOverlap(sortedSegments)) {
+        setError("Separate overlapping rounds before disabling overlap.");
+        return;
+      }
+      setOverlap(enabled);
+      setError(null);
+    },
     addSegmentFromMarks,
     addCutFromMarks,
+    extractInvasion,
     segmentCutMarks,
     setSegmentCutMarkIn,
     setSegmentCutMarkOut,

@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="780" height="174" viewBox="0 0 780 174" font-family="system-ui,sans-serif"><title>Example · keep edits without drawing clip — Peak · Enabled, Exclude from random · Manual use, Disable cut · Hidden by default</title>
+<rect width="780" height="174" rx="14" fill="#19172b"/><text x="26" y="33" font-size="17" font-weight="600" fill="#edeaff">Example · keep edits without drawing clip</text>
+<rect x="24.999999999999986" y="92" width="236.66666666666666" height="66" rx="9" fill="#87e7d4" fill-opacity=".09"/>
+<text x="143.33333333333331" y="119" text-anchor="middle" fill="#87e7d4" font-weight="700" font-size="18">Peak</text>
+<text x="143.33333333333331" y="143" text-anchor="middle" fill="#ddd9ef" font-weight="400" font-size="15">Enabled</text>
+<path stroke="#756a99" stroke-width="3" d="M143.33333333333331,74 L390,74"/><rect x="271.6666666666667" y="92" width="236.66666666666666" height="66" rx="9" fill="#bda8ff" fill-opacity=".09"/>
+<text x="390" y="119" text-anchor="middle" fill="#bda8ff" font-weight="700" font-size="18">Exclude from random</text>
+<text x="390" y="143" text-anchor="middle" fill="#ddd9ef" font-weight="400" font-size="15">Manual use</text>
+<path stroke="#756a99" stroke-width="3" d="M390,74 L636.6666666666666,74"/><rect x="518.3333333333333" y="92" width="236.66666666666666" height="66" rx="9" fill="#ffc78b" fill-opacity=".09"/>
+<text x="636.6666666666666" y="119" text-anchor="middle" fill="#ffc78b" font-weight="700" font-size="18">Disable cut</text>
+<text x="636.6666666666666" y="143" text-anchor="middle" fill="#ddd9ef" font-weight="400" font-size="15">Hidden by default</text>
+<circle cx="143.33333333333331" cy="74" r="13" fill="#292443" stroke="#bda8ff" stroke-width="2"/><text x="143.33333333333331" y="79" font-size="14" text-anchor="middle" fill="white">1</text>
+<circle cx="390" cy="74" r="13" fill="#292443" stroke="#bda8ff" stroke-width="2"/><text x="390" y="79" font-size="14" text-anchor="middle" fill="white">2</text>
+<circle cx="636.6666666666666" cy="74" r="13" fill="#292443" stroke="#bda8ff" stroke-width="2"/><text x="636.6666666666666" y="79" font-size="14" text-anchor="middle" fill="white">3</text>
+</svg>

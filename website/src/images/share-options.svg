@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="278" viewBox="0 0 760 278" font-family="system-ui,sans-serif" fill="#edeaff" font-size="17">
+  <title>Summit Web · recommended playlist pack settings</title>
+  <rect width="760" height="278" rx="14" fill="#19172b"/>
+  <text x="26" y="37" font-size="21" font-weight="700">Summit Web · Export Pack</text>
+  <g fill="#292443" stroke="#958bb4" stroke-width="2">
+    <rect x="28" y="61" width="21" height="21" rx="4"/>
+    <rect x="28" y="103" width="21" height="21" rx="4"/>
+    <rect x="57" y="145" width="21" height="21" rx="4"/>
+    <rect x="28" y="187" width="21" height="21" rx="4" fill="#87e7d4" stroke="#87e7d4"/>
+  </g>
+  <path d="m32 197 5 5 9-10" fill="none" stroke="#19172b" stroke-width="3"/>
+  <text x="65" y="78">Include Media Files</text>
+  <text x="65" y="120">Include Shareable Download Sources</text>
+  <text x="94" y="162">Use torrent/MEGA sources instead of original links</text>
+  <text x="65" y="204">Pack into .fpack File</text>
+  <g text-anchor="end" fill="#bda8ff" font-weight="bold">
+    <text x="730" y="78">OFF</text><text x="730" y="120">OFF</text><text x="730" y="162">OFF</text>
+    <text x="730" y="204" fill="#87e7d4">ON</text>
+  </g>
+  <path stroke="#4f466d" d="M26 223H734"/>
+  <text x="28" y="256" fill="#87e7d4">Choose Folder and Export</text>
+  <text x="730" y="256" text-anchor="end">Summit Web.fpack</text>
+</svg>

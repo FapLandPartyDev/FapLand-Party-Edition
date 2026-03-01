@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="410" viewBox="0 0 800 410" font-family="system-ui,sans-serif" font-size="16" fill="#ecf2fa">
+  <title>Summit Fork in Build with the Dawn shortcut selected on both sides</title>
+  <rect width="800" height="410" rx="14" fill="#101620"/>
+  <rect x="18" y="13" width="84" height="33" rx="8" fill="#67e8f9"/>
+  <text x="39" y="35" fill="#09121e" font-weight="bold">Build</text><text x="125" y="35">Design</text><text x="217" y="35">Test</text><text x="691" y="35">Fit map</text>
+  <path d="M0 58H800M344 58V410" stroke="#394459"/>
+  <text x="23" y="90" font-weight="bold">Route outline</text>
+  <text x="254" y="90" fill="#67e8f9">Done</text>
+  <text x="23" y="121" fill="#95ecdb">Shortcut · Dawn → End</text>
+  <rect x="20" y="135" width="298" height="36" rx="8" fill="#080f18" stroke="#52beda"/>
+  <text x="34" y="159">dawn</text>
+  <rect x="20" y="183" width="298" height="60" rx="7" fill="#202c3f"/>
+  <rect x="20" y="248" width="298" height="60" rx="7" fill="#124251" stroke="#67e8f9"/>
+  <g transform="translate(30 192)"><rect width="68" height="42" rx="6" fill="#c56545"/><circle cx="19" cy="17" r="10" fill="#ffe999"/><path d="M0 37L24 19L45 33L57 23L68 38V42H0Z" fill="#162844"/></g>
+  <g transform="translate(30 257)"><rect width="68" height="42" rx="6" fill="#246281"/><circle cx="45" cy="17" r="10" fill="#ffe999"/><path d="M0 37L15 25L33 33L57 23L68 38V42H0Z" fill="#162844"/></g>
+  <text x="110" y="207">Dawn</text><text x="110" y="272">Dawn</text>
+  <g font-size="13" fill="#cdd8ea"><text x="110" y="227">Iris · Normal · Difficulty 1</text><text x="110" y="292">Rowan · Normal · Difficulty 2</text></g>
+  <text x="22" y="335">↑ ↓   Enter to select</text>
+  <rect x="20" y="350" width="298" height="40" rx="7" fill="#124251" stroke="#67e8f9"/>
+  <text x="34" y="376">Dawn</text><text x="239" y="376">Rowan</text>
+  <path d="M570 102V166L448 267L570 369L692 267L570 166" stroke="#6b849f" stroke-width="3" fill="none"/>
+  <g fill="#25364d" stroke="#94abc8"><rect x="511" y="82" width="118" height="40" rx="10"/><rect x="511" y="146" width="118" height="40" rx="10"/><rect x="389" y="247" width="118" height="40" rx="10"/><rect x="511" y="349" width="118" height="40" rx="10"/></g>
+  <rect x="633" y="247" width="118" height="40" rx="10" stroke="#67e8f9" stroke-width="2" fill="#124251"/>
+  <g text-anchor="middle"><text x="570" y="108">Start</text><text x="570" y="172">Path</text><text x="448" y="273">Campfire</text><text x="692" y="273">Dawn</text><text x="570" y="375">End</text><text x="685" y="217" fill="#67e8f9">$ 50</text></g>
+</svg>

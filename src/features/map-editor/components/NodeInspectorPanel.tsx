@@ -1,3 +1,4 @@
+import { RoundSearch } from "./RoundSearch";
 import React from "react";
 import { Trans, useLingui } from "@lingui/react/macro";
 import type { PortableRoundRef } from "../../../game/playlistSchema";
@@ -33,6 +34,7 @@ const NODE_KIND_OPTIONS: EditorNode["kind"][] = [
 ];
 
 interface NodeInspectorPanelProps {
+  displayNames?: ReadonlyMap<string, string>;
   selectedNode: EditorNode | null;
   outgoingEdges: ReadonlyArray<EditorEdge>;
   installedRounds: ReadonlyArray<InstalledRound | InstalledRoundCatalogEntry>;
@@ -46,17 +48,6 @@ interface NodeInspectorPanelProps {
   onSetTool: (tool: "connect") => void;
   onSetConnectFrom: (nodeId: string) => void;
   onCreateAutomationForNode: (nodeId: string) => void;
-}
-
-function formatInstalledRoundMeta(
-  round: Pick<InstalledRound | InstalledRoundCatalogEntry, "author" | "difficulty" | "type">,
-  labels: { unknownAuthor: string; normal: string; difficulty: (value: number) => string }
-): string {
-  const parts = [round.author ?? labels.unknownAuthor, round.type ?? labels.normal];
-  if (typeof round.difficulty === "number") {
-    parts.push(labels.difficulty(round.difficulty));
-  }
-  return parts.join(" • ");
 }
 
 function toCsv(values: string[] | undefined): string {
@@ -350,6 +341,7 @@ function RoundTransitionSettings({
 export const NodeInspectorPanel: React.FC<NodeInspectorPanelProps> = React.memo(
   ({
     selectedNode,
+    displayNames,
     outgoingEdges,
     installedRounds,
     randomPoolIds,
@@ -1026,7 +1018,8 @@ export const NodeInspectorPanel: React.FC<NodeInspectorPanelProps> = React.memo(
                 })
               }
             >
-              {edge.fromNodeId} → {edge.toNodeId}
+              {displayNames?.get(edge.fromNodeId) ?? edge.fromNodeId} →{" "}
+              {displayNames?.get(edge.toNodeId) ?? edge.toNodeId}
               <span className="ml-2 text-zinc-600">
                 {t`gate $${edge.gateCost ?? 0} · w${edge.weight ?? 1}`}
               </span>
@@ -1255,39 +1248,13 @@ const InstalledRoundPicker: React.FC<{
     hideClearSelection = false,
   }) => {
     const { t } = useLingui();
-    const [query, setQuery] = React.useState("");
-
-    const filteredRounds = React.useMemo(() => {
-      const normalizedQuery = query.trim().toLowerCase();
-      const matches = installedRounds.filter((round) => {
-        if (!normalizedQuery) return true;
-        const haystack =
-          `${round.name} ${round.author ?? ""} ${round.type ?? t`Normal`} ${round.difficulty ?? ""}`.toLowerCase();
-        return haystack.includes(normalizedQuery);
-      });
-
-      return [...matches].sort((left, right) => {
-        if (left.id === selectedRoundId) return -1;
-        if (right.id === selectedRoundId) return 1;
-        return left.name.localeCompare(right.name, undefined, {
-          sensitivity: "base",
-          numeric: true,
-        });
-      });
-    }, [installedRounds, query, selectedRoundId]);
-
-    React.useEffect(() => {
-      setQuery("");
-    }, [selectedRoundId]);
-
     return (
       <div className="mt-1 space-y-2 rounded-lg border border-zinc-700/50 bg-zinc-950/40 p-2">
-        <input
-          type="text"
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          className="w-full rounded-md border border-zinc-700/50 bg-zinc-950/70 px-2.5 py-2 text-xs text-zinc-100 outline-none transition-colors focus:border-cyan-500/50"
-          placeholder={t`Search by round, author, or type`}
+        <RoundSearch
+          key={selectedRoundId}
+          rounds={installedRounds}
+          selectedId={selectedRoundId}
+          onPick={onSelectRound}
         />
         {!hideClearSelection && (
           <button
@@ -1306,46 +1273,6 @@ const InstalledRoundPicker: React.FC<{
             </div>
           </button>
         )}
-        <div className="max-h-56 space-y-1 overflow-y-auto pr-1">
-          {filteredRounds.map((round) => {
-            const selected = round.id === selectedRoundId;
-            return (
-              <button
-                key={round.id}
-                type="button"
-                className={`block w-full rounded-md border px-2.5 py-2 text-left text-xs transition-colors ${
-                  selected
-                    ? "border-cyan-400/50 bg-cyan-500/12 text-cyan-100"
-                    : "border-zinc-700/40 bg-zinc-950/50 text-zinc-300 hover:border-zinc-500/60 hover:text-white"
-                }`}
-                onMouseEnter={playHoverSound}
-                onClick={() => {
-                  playSelectSound();
-                  onSelectRound(round);
-                }}
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="truncate font-medium">{round.name}</span>
-                  {selected && (
-                    <span className="text-[10px] uppercase tracking-[0.1em]">{t`Selected`}</span>
-                  )}
-                </div>
-                <div className="mt-1 text-[11px] text-zinc-500">
-                  {formatInstalledRoundMeta(round, {
-                    unknownAuthor: t`Unknown Author`,
-                    normal: t`Normal`,
-                    difficulty: (value) => t`Difficulty ${value}`,
-                  })}
-                </div>
-              </button>
-            );
-          })}
-          {filteredRounds.length === 0 && (
-            <div className="rounded-md border border-zinc-800 bg-black/25 px-2.5 py-3 text-xs text-zinc-400">
-              <Trans>No installed rounds match the current filter.</Trans>
-            </div>
-          )}
-        </div>
       </div>
     );
   }

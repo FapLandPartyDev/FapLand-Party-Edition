@@ -1,4 +1,6 @@
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { useSfwMode } from "../hooks/useSfwMode";
+import { abbreviateNsfwText } from "../utils/sfwText";
+import { createFileRoute, useBlocker, useNavigate } from "@tanstack/react-router";
 import { AnimatePresence } from "framer-motion";
 import { useEffect, useState } from "react";
 import { AnimatedBackground } from "../components/AnimatedBackground";
@@ -7,17 +9,8 @@ import { useControllerSurface } from "../controller";
 import { playHoverSound, playSelectSound } from "../utils/audio";
 import { useConverterState } from "../features/converter/useConverterState";
 import { ConverterCachingOverlay } from "../features/converter/ConverterCachingOverlay";
-import { ConverterHeader, pickConverterHeaderProps } from "../features/converter/ConverterHeader";
-import { HeroPanel, pickHeroPanelProps } from "../features/converter/HeroPanel";
-import { VideoPreview, pickVideoPreviewProps } from "../features/converter/VideoPreview";
-import { Timeline, pickTimelineProps } from "../features/converter/Timeline";
-import {
-  AutoDetectionPanel,
-  pickAutoDetectionPanelProps,
-} from "../features/converter/AutoDetectionPanel";
-import { SegmentList, pickSegmentListProps } from "../features/converter/SegmentList";
-import { StatusBar } from "../features/converter/StatusBar";
-import { HotkeyOverlay } from "../features/converter/HotkeyOverlay";
+import { CutDesk } from "../features/converter/CutDesk";
+import { recentDrafts } from "../features/converter/drafts";
 import { ConverterSourcePicker } from "../features/converter/ConverterSourcePicker";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useIsDesktopLayout } from "../hooks/useIsDesktopLayout";
@@ -40,6 +33,7 @@ export const Route = createFileRoute("/converter")({
 });
 
 function ConverterPage() {
+  const sfw = useSfwMode();
   const navigate = useNavigate();
   const { sourceRoundId, heroName } = Route.useSearch();
   const { t } = useLingui();
@@ -74,6 +68,11 @@ function ConverterPage() {
   const [minimumVideoLengthMinutes, setMinimumVideoLengthMinutes] =
     useState(readMinimumVideoLength);
   const state = useConverterState({ sourceRoundId, heroName, minimumVideoLengthMinutes });
+  useBlocker({
+    disabled: state.step !== "edit" || (!state.isSaving && state.draft.status === "saved"),
+    shouldBlockFn: () => true,
+    enableBeforeUnload: true,
+  });
   const [activeSectionId, setActiveSectionId] = useState<SourceSection>("round");
   const [eroscriptsDialogMode, setEroScriptsDialogMode] = useState<EroScriptsDialogMode>(null);
 
@@ -97,6 +96,11 @@ function ConverterPage() {
   };
 
   const handleControllerBack = () => {
+    if (state.step === "edit") {
+      if (state.showHotkeys) state.hideHotkeysOverlay();
+      else if (state.draft.status === "saved" && !state.isSaving) state.goToSelectStep();
+      return true;
+    }
     playSelectSound();
     goBack();
     return true;
@@ -115,7 +119,7 @@ function ConverterPage() {
 
   if (state.step === "select" || state.step === "caching") {
     return (
-      <div className="relative min-h-screen overflow-hidden">
+      <div data-cut-picker className="relative min-h-screen overflow-hidden">
         <AnimatedBackground />
 
         <div className="relative z-10 flex h-screen flex-col overflow-hidden lg:flex-row">
@@ -211,7 +215,10 @@ function ConverterPage() {
             </div>
           </nav>
 
-          <div className="flex-1 overflow-y-auto px-4 py-6 sm:px-8 lg:px-10 lg:py-8">
+          <div
+            data-source-scroll
+            className="flex-1 overflow-y-auto px-4 py-6 sm:px-8 lg:px-10 lg:py-8"
+          >
             <main className="parallax-ui-none mx-auto flex w-full max-w-4xl flex-col gap-5">
               <header className="settings-panel-enter mb-1" key={`header-${activeSection.id}`}>
                 <h2 className="text-2xl font-black tracking-tight text-transparent bg-clip-text bg-gradient-to-r from-violet-200 via-purple-100 to-indigo-200 drop-shadow-[0_0_20px_rgba(139,92,246,0.4)] sm:text-3xl">
@@ -221,8 +228,25 @@ function ConverterPage() {
               </header>
 
               <div className="settings-panel-enter" key={`content-${activeSection.id}`}>
+                <details className="mb-4 text-sm text-zinc-300">
+                  <summary className="cursor-pointer">Resume a local draft</summary>
+                  {recentDrafts().map(({ draft, at }) => (
+                    <button
+                      key={at}
+                      className="my-1 block w-full rounded bg-zinc-800 p-3 text-left hover:bg-zinc-700"
+                      onClick={() => state.resumeDraft(draft)}
+                    >
+                      {abbreviateNsfwText(draft.heroName || draft.source.name, sfw)} ·{" "}
+                      {draft.segments.length} rounds · {new Date(at).toLocaleString()}
+                    </button>
+                  ))}
+                </details>
                 <ConverterSourcePicker
                   section={activeSectionId}
+                  filters={state.sourceFilters}
+                  onFiltersChange={state.setSourceFilters}
+                  heroQuery={state.heroQuery}
+                  onHeroQueryChange={state.setHeroQuery}
                   localFunscriptUri={state.funscriptUri}
                   onSelectRound={(roundId) => void state.selectRoundAndEdit(roundId)}
                   onSelectHero={(heroId) => void state.selectHeroAndEdit(heroId)}
@@ -265,89 +289,23 @@ function ConverterPage() {
   }
 
   return (
-    <div className="relative min-h-screen overflow-hidden">
-      <AnimatedBackground />
-
-      <div className="relative z-10 h-screen overflow-y-auto px-4 py-8 sm:px-8">
-        <main className="parallax-ui-none mx-auto flex w-full max-w-7xl flex-col gap-6 pb-6">
-          <ConverterHeader
-            {...pickConverterHeaderProps(state)}
-            onGoToSelect={() => state.goToSelectStep()}
-            onAttachFunscript={() => void state.attachLocalFunscript()}
-            onSearchEroScripts={() => setEroScriptsDialogMode("attach")}
-            onConvertFunscriptToHardMode={() => void state.convertAttachedFunscriptToHardMode()}
-            onLoadPreviousUnconverted={() =>
-              void state.loadPreviousUnconvertedRound({ focusTargetInput: true })
-            }
-            onLoadNextUnconverted={() =>
-              void state.loadNextUnconvertedRound({ focusTargetInput: true })
-            }
-            onShowHotkeys={state.showHotkeysOverlay}
-            onHideHotkeys={state.hideHotkeysOverlay}
-          />
-
-          <section className="animate-entrance">
-            <div className="grid grid-cols-1 gap-4 lg:grid-cols-5">
-              <div className="lg:col-span-3 space-y-4">
-                <VideoPreview {...pickVideoPreviewProps(state)} />
-                <Timeline {...pickTimelineProps(state)} />
-              </div>
-
-              <div className="lg:col-span-2">
-                <div className="rounded-2xl border border-purple-400/25 bg-zinc-950/55 backdrop-blur-xl overflow-hidden">
-                  <div className="flex border-b border-zinc-700/50">
-                    <button
-                      type="button"
-                      onClick={() => {}}
-                      className="flex-1 px-4 py-2.5 text-sm font-medium border-b-2 border-violet-400 text-violet-100"
-                    >
-                      <Trans>Segments</Trans>{" "}
-                      {state.sortedSegments.length > 0 && (
-                        <span className="ml-1 text-xs text-violet-300">
-                          ({state.sortedSegments.length})
-                        </span>
-                      )}
-                    </button>
-                  </div>
-                  <div className="p-4 space-y-4">
-                    <SegmentList {...pickSegmentListProps(state)} />
-                    <div className="border-t border-zinc-700/50 pt-4">
-                      <HeroPanel {...pickHeroPanelProps(state)} />
-                    </div>
-                    <div className="border-t border-zinc-700/50 pt-4">
-                      <AutoDetectionPanel {...pickAutoDetectionPanelProps(state)} />
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </section>
-
-          <StatusBar message={state.message} error={state.error} />
-          <HotkeyOverlay visible={state.showHotkeys} />
-
-          <EroScriptsFunscriptSearchDialog
-            open={eroscriptsDialogMode === "attach"}
-            initialQuery={state.heroName.trim() || state.selectedSourceInfo?.name || heroName || ""}
-            currentFunscriptUri={state.funscriptUri}
-            onClose={() => setEroScriptsDialogMode(null)}
-            onAttachFunscript={(result) => {
-              state.attachEroScriptsFunscript(result.funscriptUri);
-            }}
-          />
-
-          <div className="mx-auto grid w-full max-w-md grid-cols-1 gap-2 pb-6">
-            <MenuButton
-              label={t`Back to Main Menu`}
-              onHover={playHoverSound}
-              onClick={() => {
-                playSelectSound();
-                navigate({ to: "/" });
-              }}
-            />
-          </div>
-        </main>
-      </div>
-    </div>
+    <>
+      <CutDesk
+        key={JSON.stringify(state.selectedSourceInfo)}
+        s={state}
+        changeMinimum={updateMinimumVideoLength}
+        search={() => setEroScriptsDialogMode("attach")}
+        playlist={() => void navigate({ to: "/playlist-workshop", search: { open: "active" } })}
+      />
+      <EroScriptsFunscriptSearchDialog
+        open={eroscriptsDialogMode === "attach"}
+        initialQuery={state.heroName.trim() || state.selectedSourceInfo?.name || heroName || ""}
+        currentFunscriptUri={state.funscriptUri}
+        onClose={() => setEroScriptsDialogMode(null)}
+        onAttachFunscript={(result) => {
+          state.attachEroScriptsFunscript(result.funscriptUri);
+        }}
+      />
+    </>
   );
 }

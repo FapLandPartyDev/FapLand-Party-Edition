@@ -3,6 +3,7 @@ import { Trans } from "@lingui/react/macro";
 import type { EditorEdge } from "../EditorState";
 
 interface EdgeInspectorPanelProps {
+  displayNames?: ReadonlyMap<string, string>;
   selectedEdge: EditorEdge | null;
   allEdges: ReadonlyArray<EditorEdge>;
   onPatchEdge: (edgeId: string, patch: Partial<EditorEdge>) => void;
@@ -10,7 +11,7 @@ interface EdgeInspectorPanelProps {
 }
 
 export const EdgeInspectorPanel: React.FC<EdgeInspectorPanelProps> = React.memo(
-  ({ selectedEdge, allEdges, onPatchEdge, onDeleteEdge }) => {
+  ({ displayNames, selectedEdge, allEdges, onPatchEdge, onDeleteEdge }) => {
     if (!selectedEdge) {
       return (
         <div className="flex items-center justify-center py-8 text-xs text-zinc-600">
@@ -29,8 +30,9 @@ export const EdgeInspectorPanel: React.FC<EdgeInspectorPanelProps> = React.memo(
       <div className="space-y-3 p-3">
         <div className="rounded-lg border border-white/6 bg-black/20 px-2.5 py-2">
           <p className="text-xs font-medium text-zinc-300">
-            {selectedEdge.fromNodeId} <span className="text-zinc-600">→</span>{" "}
-            {selectedEdge.toNodeId}
+            {displayNames?.get(selectedEdge.fromNodeId) ?? selectedEdge.fromNodeId}{" "}
+            <span className="text-zinc-600">→</span>{" "}
+            {displayNames?.get(selectedEdge.toNodeId) ?? selectedEdge.toNodeId}
           </p>
         </div>
 

@@ -4,7 +4,6 @@ import { playHoverSound, playSelectSound } from "../../../utils/audio";
 import { GameDropdown } from "../../../components/ui/GameDropdown";
 import type { MapEditorTool, MapRoundBulkAction } from "../EditorState";
 import type { GraphAlignmentStrategy } from "../graphAlignment";
-import type { MapEditorSaveStatus } from "../mapEditorDraft";
 
 const TOOL_ITEMS: ReadonlyArray<{
   id: MapEditorTool;
@@ -23,15 +22,10 @@ interface EditorToolbarProps {
   canRealign: boolean;
   showGrid: boolean;
   snapToGrid: boolean;
-  isDirty: boolean;
   savePending: boolean;
   testMapPending: boolean;
-  canUndo: boolean;
-  canRedo: boolean;
   canBulkEditRounds: boolean;
   selectionCount: number;
-  validationErrorCount: number;
-  draftSaveStatus: MapEditorSaveStatus;
   helpOpen: boolean;
   onSetTool: (tool: MapEditorTool) => void;
   onAlignmentStrategyChange: (strategy: GraphAlignmentStrategy) => void;
@@ -41,12 +35,8 @@ interface EditorToolbarProps {
   onToggleSnapToGrid: () => void;
   onResetView: () => void;
   onDelete: () => void;
-  onUndo: () => void;
-  onRedo: () => void;
   onResetGraph: () => void;
   onConvertToLinear: () => void;
-  onSave: () => void;
-  onTestMap: () => void;
   onHelpOpenChange: (open: boolean) => void;
 }
 
@@ -57,15 +47,10 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = React.memo(
     canRealign,
     showGrid,
     snapToGrid,
-    isDirty,
     savePending,
     testMapPending,
-    canUndo,
-    canRedo,
     canBulkEditRounds,
     selectionCount,
-    validationErrorCount,
-    draftSaveStatus,
     helpOpen,
     onSetTool,
     onAlignmentStrategyChange,
@@ -75,12 +60,8 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = React.memo(
     onToggleSnapToGrid,
     onResetView,
     onDelete,
-    onUndo,
-    onRedo,
     onResetGraph,
     onConvertToLinear,
-    onSave,
-    onTestMap,
     onHelpOpenChange,
   }) => {
     const { t } = useLingui();
@@ -171,20 +152,6 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = React.memo(
             onClick={onDelete}
             disabled={selectionCount === 0}
           />
-          <ToolbarIconButton
-            label={t`Undo`}
-            shortcut="⌘Z"
-            icon="↶"
-            onClick={onUndo}
-            disabled={!canUndo}
-          />
-          <ToolbarIconButton
-            label={t`Redo`}
-            shortcut="⌘Y"
-            icon="↷"
-            onClick={onRedo}
-            disabled={!canRedo}
-          />
           <ToolbarIconButton label={t`Reset Graph`} icon="⟲" onClick={onResetGraph} />
           <div className="flex items-center gap-2 rounded-md border border-transparent px-2 py-1 text-xs text-zinc-400 hover:bg-white/5">
             <span className="hidden sm:inline">{t`Layout`}</span>
@@ -216,41 +183,37 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = React.memo(
         <div className="mx-1.5 h-5 w-px bg-zinc-700/60" />
 
         {/* ── Round bulk actions ─────────────────── */}
-        <div className="flex items-center gap-1">
-          <span className="hidden rounded-md border border-transparent px-2 py-1 text-xs text-zinc-400 sm:inline">
-            {t`Rounds`}
-          </span>
-          <RoundBulkButton
-            label={t`Order`}
-            disabled={!canBulkEditRounds}
-            onClick={() => onRequestRoundBulkAction("order")}
-          />
-          <RoundBulkButton
-            label={t`Random`}
-            disabled={!canBulkEditRounds}
-            onClick={() => onRequestRoundBulkAction("random")}
-          />
-          <RoundBulkButton
-            label={t`Progressive`}
-            disabled={!canBulkEditRounds}
-            onClick={() => onRequestRoundBulkAction("progressive")}
-          />
-          <RoundBulkButton
-            label={t`Difficulty`}
-            disabled={!canBulkEditRounds}
-            onClick={() => onRequestRoundBulkAction("difficulty")}
-          />
-        </div>
-
+        {canBulkEditRounds && (
+          <div className="flex items-center gap-1">
+            <span className="hidden rounded-md border border-transparent px-2 py-1 text-xs text-zinc-400 sm:inline">
+              {t`Rounds`}
+            </span>
+            <RoundBulkButton
+              label={t`Order`}
+              disabled={!canBulkEditRounds}
+              onClick={() => onRequestRoundBulkAction("order")}
+            />
+            <RoundBulkButton
+              label={t`Random`}
+              disabled={!canBulkEditRounds}
+              onClick={() => onRequestRoundBulkAction("random")}
+            />
+            <RoundBulkButton
+              label={t`Progressive`}
+              disabled={!canBulkEditRounds}
+              onClick={() => onRequestRoundBulkAction("progressive")}
+            />
+            <RoundBulkButton
+              label={t`Difficulty`}
+              disabled={!canBulkEditRounds}
+              onClick={() => onRequestRoundBulkAction("difficulty")}
+            />
+          </div>
+        )}
         <div className="flex-grow" />
 
         {/* ── Persist actions ─────────────────── */}
         <div className="flex items-center gap-1.5">
-          <span
-            className={`hidden rounded-full border px-2 py-1 text-[10px] font-semibold lg:inline ${validationErrorCount === 0 ? "border-emerald-500/30 text-emerald-300" : "border-amber-500/30 text-amber-300"}`}
-          >
-            {validationErrorCount === 0 ? t`Ready to play` : t`${validationErrorCount} issues`}
-          </span>
           <ToolbarIconButton
             label={t`Convert to Linear`}
             icon="⇄"
@@ -300,30 +263,6 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = React.memo(
               </div>
             )}
           </div>
-          <button
-            type="button"
-            className="editor-tool-button rounded-md border border-emerald-500/45 bg-emerald-500/12 px-3 py-1.5 text-xs font-semibold text-emerald-200 transition-all hover:border-emerald-400/65 hover:bg-emerald-500/20 disabled:opacity-40"
-            onMouseEnter={playHoverSound}
-            onClick={onSave}
-            disabled={
-              savePending ||
-              testMapPending ||
-              (!isDirty && draftSaveStatus !== "error" && draftSaveStatus !== "dirty")
-            }
-            data-controller-focus-id="map-editor-toolbar-save"
-          >
-            {savePending ? t`Saving...` : t`Save`}
-          </button>
-          <button
-            type="button"
-            className="editor-tool-button rounded-md border border-cyan-500/45 bg-cyan-500/12 px-3 py-1.5 text-xs font-semibold text-cyan-200 transition-all hover:border-cyan-400/65 hover:bg-cyan-500/20 disabled:opacity-40"
-            onMouseEnter={playHoverSound}
-            onClick={onTestMap}
-            disabled={savePending || testMapPending}
-            data-controller-focus-id="map-editor-toolbar-test-map"
-          >
-            {testMapPending ? t`Starting...` : t`Test Map`}
-          </button>
         </div>
       </div>
     );

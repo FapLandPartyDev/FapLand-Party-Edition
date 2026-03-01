@@ -362,62 +362,119 @@ export function createTwinklingStars(stars: StarSpec[]): {
 
 // ─── Road connector flow ───────────────────────────────────────────────────
 
-export type FlowEdge = { from: { x: number; y: number }; to: { x: number; y: number } };
+type FlowPoint = { x: number; y: number };
+export type FlowEdge = {
+  from: FlowPoint;
+  to: FlowPoint;
+  edgeId: string;
+  fromRadius: number;
+  toRadius: number;
+};
 
-/** Position (0..1 along the edge) of flow dot `dotIndex` at time `t`. */
-export function connectorFlowProgress(t: number, dotIndex: number): number {
-  return (t * 0.22 + dotIndex * 0.31) % 1;
+type FlowView = {
+  x: number;
+  y: number;
+  scale: number;
+  width: number;
+  height: number;
+  current?: FlowPoint;
+  focus?: ReadonlySet<string>;
+  offsetY?: number;
+  reduced: boolean;
+};
+
+// Use one small batchable shape for the entire wake. Local +X is the road direction.
+function createRoadLight(color: number) {
+  const light = new Graphics();
+  light.poly([-34, 0, -6, -6, 8, 0, -6, 6]).fill({ color, alpha: 0.22 });
+  light.poly([-30, 0, -3, -2.6, 4, 0, -3, 2.6]).fill({ color, alpha: 0.85 });
+  light.circle(0, 0, 7).fill({ color, alpha: 0.18 });
+  light.poly([-6, -5, 5, 0, -6, 5, -3, 0]).fill(0xfffcf4);
+  light.poly([-11, -4, -7, 0, -11, 4, -9, 0]).fill({ color: 0xffffff, alpha: 0.76 });
+  return light;
 }
 
-/**
- * The faint guide line plus three travelling light dots on every road. Lines are one static
- * Graphics; each dot is a tiny Graphics that is only moved.
- */
-export function createConnectorFlow(
-  edges: FlowEdge[],
-  colorForEdge: (index: number) => number,
-  alpha: number
-): { container: Container; update: (t: number) => void } {
-  const container = new Container();
+export function createConnectorFlow(edges: FlowEdge[], colors: readonly [number, number]) {
+  const container = createIsolatedLayer();
   container.interactiveChildren = false;
-  const lines = new Graphics();
-  container.addChild(lines);
-  const dotLayer = new Container();
-  container.addChild(dotLayer);
-
-  const flows: Array<{ edge: FlowEdge; phase: number; dots: Graphics[] }> = [];
-  edges.forEach((edge, index) => {
-    const dx = edge.to.x - edge.from.x;
-    const dy = edge.to.y - edge.from.y;
-    if (Math.hypot(dx, dy) < 1) return;
-    const color = colorForEdge(index);
-    lines.moveTo(edge.from.x, edge.from.y);
-    lines.lineTo(edge.to.x, edge.to.y);
-    lines.stroke({ color, alpha: 0.1 * alpha, width: 2 });
-    const dots = [0, 1, 2].map((i) => {
-      const r = 3.5 - i * 0.6;
-      const g = new Graphics();
-      g.circle(0, 0, r * 1.9);
-      g.fill({ color, alpha: (0.08 - i * 0.015) * alpha });
-      g.circle(0, 0, r);
-      g.fill({ color: 0xf6fbff, alpha: (0.7 - i * 0.16) * alpha });
-      dotLayer.addChild(g);
-      return g;
-    });
-    flows.push({ edge, phase: index * 0.17, dots });
+  const lanes = edges.flatMap(({ from, to, edgeId, fromRadius, toRadius }, index) => {
+    const dx = to.x - from.x,
+      dy = to.y - from.y;
+    const length = Math.hypot(dx, dy);
+    const span = length - fromRadius - toRadius;
+    if (span < 12) return [];
+    const ux = dx / length,
+      uy = dy / length;
+    return [
+      {
+        from,
+        edgeId,
+        span,
+        ux,
+        uy,
+        angle: Math.atan2(dy, dx),
+        x: from.x + ux * fromRadius,
+        y: from.y + uy * fromRadius,
+        count: Math.min(12, Math.ceil(span / 165)),
+        phase: (index * 0.61803398875) % 1,
+        color: index % 2,
+      },
+    ];
   });
-
+  const pools = [[], [], []] as Graphics[][];
+  const used = [0, 0, 0];
+  const palette = [...colors, 0xffc246];
   return {
     container,
-    update: (t: number) => {
-      for (const flow of flows) {
-        const { from, to } = flow.edge;
-        const dx = to.x - from.x;
-        const dy = to.y - from.y;
-        for (let i = 0; i < flow.dots.length; i++) {
-          const progress = connectorFlowProgress(t + flow.phase, i);
-          flow.dots[i]!.position.set(from.x + dx * progress, from.y + dy * progress);
+    update(time: number, view: FlowView) {
+      container.visible = !view.reduced;
+      if (view.reduced) return;
+      const { scale } = view;
+      const wide = scale < 0.32;
+      const left = -view.x / scale - 36,
+        top = -view.y / scale - 36;
+      const right = (view.width - view.x) / scale + 36;
+      const bottom = (view.height - view.y) / scale + 36;
+      used.fill(0);
+      // Keep an evenly distributed subset at map scale. Always include the player's exits.
+      const density = Math.min(1, 44 / lanes.length);
+      let ambient = 0;
+      for (const lane of lanes) {
+        const focused = view.focus?.has(lane.edgeId);
+        const active = lane.from === view.current || focused;
+        if (!active && (ambient >= 96 || (wide && lane.phase >= density))) continue;
+        const count = wide ? 1 : lane.count;
+        const spacing = lane.span / count;
+        const progress = ((time * 115) / Math.max(75, spacing) + lane.phase) % 1;
+        const kind = focused ? 2 : lane.color;
+        const pool = pools[kind]!;
+        for (let i = 0; i < count; i++) {
+          const d = (i + progress) * spacing;
+          const x = lane.x + lane.ux * d,
+            y = lane.y + lane.uy * d + (view.offsetY ?? 0);
+          if (x < left || x > right || y < top || y > bottom) continue;
+          const slot = used[kind]!;
+          used[kind] = slot + 1;
+          let light = pool[slot];
+          if (!light) {
+            light = createRoadLight(palette[kind]!);
+            pool.push(light);
+            container.addChild(light);
+          }
+          if (!active) ambient++;
+          const size =
+            (focused ? 1.45 : active ? 1.16 : 0.85) * Math.min(2.6, Math.max(1, 0.82 / scale));
+          light.position.set(x, y);
+          light.rotation = lane.angle;
+          light.scale.set(Math.min(size, d / 34), size);
+          light.alpha =
+            (focused ? 1 : view.focus?.size ? 0.36 : active ? 1 : wide ? 0.58 : 0.8) *
+            Math.min(1, d / 12, (lane.span - d) / 12);
         }
+      }
+      for (let k = 0; k < pools.length; k++) {
+        const pool = pools[k]!;
+        for (let i = used[k]!; i < pool.length; i++) pool[i]!.alpha = 0;
       }
     },
   };

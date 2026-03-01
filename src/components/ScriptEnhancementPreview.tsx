@@ -3,7 +3,7 @@ import { Trans, useLingui } from "@lingui/react/macro";
 import type { FunscriptAction } from "../game/media/playback";
 import { useLocale } from "../i18n";
 import type { EnhancementPatterns } from "../services/haptics/enhancementPatterns";
-import { enhanceScript } from "../services/haptics/scriptEnhancement";
+import { enhanceScript, type ScriptEnhancement } from "../services/haptics/scriptEnhancement";
 
 const sample = Array.from({ length: 17 }, (_, index) => ({
   at: index * 500,
@@ -89,9 +89,11 @@ function drawChart(canvas: HTMLCanvasElement, preview: FunscriptAction[], locale
 export function ScriptEnhancementPreview({
   enabled,
   patterns,
+  defaults,
 }: {
   enabled: boolean;
   patterns: EnhancementPatterns;
+  defaults?: ScriptEnhancement;
 }) {
   const { t } = useLingui();
   const { locale } = useLocale();
@@ -114,7 +116,9 @@ export function ScriptEnhancementPreview({
     const active = mode === "combined" ? patterns : { ...noPatterns, [mode]: true };
     const preview = enhanceScript(
       sample,
-      { enabled: mode !== "combined" || enabled, wildness: 100, delimited: 100 },
+      mode === "combined" && defaults
+        ? { ...defaults, enabled: enabled && defaults.enabled }
+        : { enabled: mode !== "combined" || enabled, wildness: 100, delimited: 100 },
       1,
       400,
       active
@@ -125,7 +129,7 @@ export function ScriptEnhancementPreview({
     const observer = new ResizeObserver(redraw);
     observer.observe(canvasElement);
     return () => observer.disconnect();
-  }, [mode, enabled, patterns, locale]);
+  }, [mode, enabled, patterns, locale, defaults]);
 
   return (
     <section className="mb-4 rounded-3xl border border-violet-400/25 bg-zinc-950/70 p-4 sm:p-5">
@@ -163,7 +167,11 @@ export function ScriptEnhancementPreview({
           <Trans>Enhanced motion</Trans>
         </span>
         <span className="text-zinc-400">
-          <Trans>Example script at full pattern strength and a 400 units/s speed limit.</Trans>
+          {mode === "combined" && defaults ? (
+            <Trans>Example using your script defaults and a 400 units/s speed limit.</Trans>
+          ) : (
+            <Trans>Example script at full pattern strength and a 400 units/s speed limit.</Trans>
+          )}
         </span>
       </div>
     </section>

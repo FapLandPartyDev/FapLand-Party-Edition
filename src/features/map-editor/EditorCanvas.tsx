@@ -65,15 +65,15 @@ type Interaction =
   | {
       kind: "nodeDrag";
       nodeIds: string[];
-      lastWorldX: number;
-      lastWorldY: number;
+      anchorWorldX: number;
+      anchorWorldY: number;
       duplicate: boolean;
     }
   | {
       kind: "textDrag";
       annotationId: string;
-      lastWorldX: number;
-      lastWorldY: number;
+      anchorWorldX: number;
+      anchorWorldY: number;
     }
   | {
       kind: "marquee";
@@ -100,6 +100,7 @@ type AlignmentGuides = {
 };
 
 type EditorCanvasProps = {
+  preview?: boolean;
   config: EditorGraphConfig;
   selection: EditorSelectionState;
   connectFromNodeId: string | null;
@@ -154,6 +155,10 @@ const isFiniteNumber = (value: unknown): value is number =>
 const clamp = (value: number, min: number, max: number): number =>
   Math.min(max, Math.max(min, value));
 
+const shorten = (value: string, limit: number) => {
+  const chars = Array.from(value);
+  return chars.length > limit ? chars.slice(0, Math.max(1, limit - 1)).join("") + "…" : value;
+};
 const trimOrNull = (value: string | undefined): string | null => {
   if (!value) return null;
   const trimmed = value.trim();
@@ -237,7 +242,8 @@ const EMPTY_SELECTION: EditorSelectionState = {
 };
 
 export function EditorCanvas({
-  config,
+  config: saved,
+  preview = false,
   selection,
   connectFromNodeId,
   tool,
@@ -275,7 +281,75 @@ export function EditorCanvas({
   onContextMenu,
 }: EditorCanvasProps): JSX.Element {
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const [containerSize, setContainerSize] = useState({ width: 0, height: 0 });
+
+  useEffect(() => {
+    const element = containerRef.current;
+    if (!element) return;
+
+    const updateSize = () => {
+      const rect = element.getBoundingClientRect();
+      setContainerSize({
+        width: rect.width,
+        height: rect.height,
+      });
+    };
+
+    updateSize();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(updateSize);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [containerRef]);
+
+  const outsideView = (x: number, y: number, right: number, bottom: number) =>
+    containerSize.width > 0 &&
+    containerSize.height > 0 &&
+    (right < -96 || bottom < -96 || x > containerSize.width + 96 || y > containerSize.height + 96);
   const [interaction, setInteraction] = useState<Interaction>(null);
+  // Keep the drag local. Geometry, history and validation in the parent only change on release.
+  const [offset, setOffset] = useState<{ x: number; y: number } | null>(null);
+  const config = useMemo(() => {
+    if (!offset || (!offset.x && !offset.y)) return saved;
+    if (interaction?.kind === "nodeDrag") {
+      const ids = new Set(interaction.nodeIds);
+      return {
+        ...saved,
+        nodes: saved.nodes.map((node) => {
+          if (!ids.has(node.id)) return node;
+          const point = {
+            x: (node.styleHint?.x ?? 0) + offset.x,
+            y: (node.styleHint?.y ?? 0) + offset.y,
+          };
+          return {
+            ...node,
+            styleHint: { ...node.styleHint, ...(snapToGrid ? snapPointToGrid(point) : point) },
+          };
+        }),
+      };
+    }
+    if (interaction?.kind === "textDrag")
+      return {
+        ...saved,
+        textAnnotations: saved.textAnnotations.map((a) =>
+          a.id !== interaction.annotationId
+            ? a
+            : {
+                ...a,
+                styleHint: {
+                  ...a.styleHint,
+                  x: a.styleHint.x + offset.x,
+                  y: a.styleHint.y + offset.y,
+                },
+              }
+        ),
+      };
+    return saved;
+  }, [offset, saved, interaction, snapToGrid]);
+  const selectedIds = useMemo(
+    () => new Set(selection.selectedNodeIds),
+    [selection.selectedNodeIds]
+  );
   const [previewPointer, setPreviewPointer] = useState<{ x: number; y: number } | null>(null);
   const [quickAdd, setQuickAdd] = useState<{
     sourceNodeId: string;
@@ -299,7 +373,7 @@ export function EditorCanvas({
     () => normalizeRoadPalette(config.style.roadPalette),
     [config.style.roadPalette]
   );
-  const gridSize = EDITOR_GRID_SIZE * viewport.zoom;
+  const gridSize = preview ? 24 : EDITOR_GRID_SIZE * viewport.zoom;
   const gridOffsetX = ((viewport.x % gridSize) + gridSize) % gridSize;
   const gridOffsetY = ((viewport.y % gridSize) + gridSize) % gridSize;
 
@@ -350,69 +424,45 @@ export function EditorCanvas({
     [viewport.x, viewport.y, viewport.zoom]
   );
 
+  const dragOffset = useCallback(
+    (
+      current: Extract<NonNullable<Interaction>, { kind: "nodeDrag" | "textDrag" }>,
+      event: globalThis.MouseEvent
+    ) => {
+      const world = toLocalWorld(event.clientX, event.clientY);
+      const delta = { x: world.x - current.anchorWorldX, y: world.y - current.anchorWorldY };
+      if (current.kind === "nodeDrag" && (delta.x || delta.y)) {
+        const primary = saved.nodes.find((n) => n.id === current.nodeIds[0]);
+        if (primary) {
+          const base = getNodeCenter(primary);
+          const center = { x: base.x + delta.x, y: base.y + delta.y };
+          const guides = computeAlignmentGuides(new Set(current.nodeIds), saved.nodes, center);
+          if (guides.x) delta.x += guides.x.value - center.x;
+          if (guides.y) delta.y += guides.y.value - center.y;
+          setAlignmentGuides(guides);
+        }
+      }
+      return delta;
+    },
+    [saved.nodes, toLocalWorld]
+  );
+
   const handleGlobalMouseMove = useCallback(
     (event: globalThis.MouseEvent) => {
+      if (interaction?.kind === "nodeDrag" || interaction?.kind === "textDrag") {
+        setOffset(dragOffset(interaction, event));
+        return;
+      }
+      if (interaction?.kind === "pan") {
+        onViewportChange({
+          x: interaction.viewportX + event.clientX - interaction.clientX,
+          y: interaction.viewportY + event.clientY - interaction.clientY,
+          zoom: interaction.zoom,
+        });
+        return;
+      }
       setInteraction((current) => {
         if (!current) return current;
-
-        if (current.kind === "pan") {
-          const dx = event.clientX - current.clientX;
-          const dy = event.clientY - current.clientY;
-          onViewportChange({
-            x: current.viewportX + dx,
-            y: current.viewportY + dy,
-            zoom: current.zoom,
-          });
-          return current;
-        }
-
-        if (current.kind === "nodeDrag") {
-          const world = toLocalWorld(event.clientX, event.clientY);
-          let deltaWorldX = world.x - current.lastWorldX;
-          let deltaWorldY = world.y - current.lastWorldY;
-          if (Math.abs(deltaWorldX) === 0 && Math.abs(deltaWorldY) === 0) return current;
-
-          // Compute alignment guides against the primary dragged node.
-          const primaryId = current.nodeIds[0];
-          const primaryNode = primaryId ? nodesById.get(primaryId) : null;
-          if (primaryNode) {
-            const baseCenter = getNodeCenter(primaryNode);
-            const draggedCenter = { x: baseCenter.x + deltaWorldX, y: baseCenter.y + deltaWorldY };
-            const draggedIds = new Set(current.nodeIds);
-            const guides = computeAlignmentGuides(draggedIds, config.nodes, draggedCenter);
-            if (guides.x) {
-              deltaWorldX += guides.x.value - draggedCenter.x;
-            }
-            if (guides.y) {
-              deltaWorldY += guides.y.value - draggedCenter.y;
-            }
-            setAlignmentGuides(guides);
-          }
-
-          if (Math.abs(deltaWorldX) > 0 || Math.abs(deltaWorldY) > 0) {
-            onMoveNodes(current.nodeIds, deltaWorldX, deltaWorldY);
-          }
-          return {
-            ...current,
-            lastWorldX: world.x,
-            lastWorldY: world.y,
-          };
-        }
-
-        if (current.kind === "textDrag") {
-          const world = toLocalWorld(event.clientX, event.clientY);
-          const deltaWorldX = world.x - current.lastWorldX;
-          const deltaWorldY = world.y - current.lastWorldY;
-          if (Math.abs(deltaWorldX) > 0 || Math.abs(deltaWorldY) > 0) {
-            onMoveTextAnnotation(current.annotationId, deltaWorldX, deltaWorldY);
-          }
-          return {
-            ...current,
-            lastWorldX: world.x,
-            lastWorldY: world.y,
-          };
-        }
-
         if (current.kind === "marquee") {
           const local = toLocal(event.clientX, event.clientY);
           return {
@@ -442,107 +492,105 @@ export function EditorCanvas({
         setPreviewPointer(toLocal(event.clientX, event.clientY));
       }
     },
-    [
-      config.nodes,
-      connectFromNodeId,
-      nodesById,
-      onMoveNodes,
-      onMoveTextAnnotation,
-      onViewportChange,
-      toLocal,
-      toLocalWorld,
-      tool,
-    ]
+    [interaction, dragOffset, connectFromNodeId, onViewportChange, toLocal, tool]
   );
 
   const handleGlobalMouseUp = useCallback(
     (event: globalThis.MouseEvent) => {
-      setInteraction((current) => {
-        if (!current) return null;
+      const current = interaction;
+      if (!current) return;
+      if (current.kind === "nodeDrag" || current.kind === "textDrag") {
+        const delta = dragOffset(current, event);
+        if (delta.x || delta.y) {
+          if (current.kind === "nodeDrag") onMoveNodes(current.nodeIds, delta.x, delta.y);
+          else onMoveTextAnnotation(current.annotationId, delta.x, delta.y);
+        }
+        setOffset(null);
+        onEndNodeDrag?.();
+        setAlignmentGuides({ x: null, y: null });
+      } else if (current.kind === "marquee") {
+        const intersectingNodeIds = getNodesIntersectingScreenRect(config.nodes, viewport, {
+          startX: current.anchorX,
+          startY: current.anchorY,
+          endX: current.currentX,
+          endY: current.currentY,
+        });
 
-        if (current.kind === "nodeDrag" || current.kind === "textDrag") {
-          onEndNodeDrag?.();
-          setAlignmentGuides({ x: null, y: null });
-        } else if (current.kind === "marquee") {
-          const intersectingNodeIds = getNodesIntersectingScreenRect(config.nodes, viewport, {
-            startX: current.anchorX,
-            startY: current.anchorY,
-            endX: current.currentX,
-            endY: current.currentY,
-          });
-
-          const nextSelection = current.additive
-            ? mergeNodeSelection(
-                current.baseSelection,
-                intersectingNodeIds,
-                intersectingNodeIds[0] ?? null
-              )
-            : replaceNodeSelection(
-                current.baseSelection,
-                intersectingNodeIds,
-                intersectingNodeIds[0] ?? null
-              );
-          onSelectionChange(nextSelection);
-        } else if (current.kind === "handleDrag") {
-          // Determine drop target — another node or empty/short click.
-          const target = event.target;
-          let targetNodeId: string | null = null;
-          if (target instanceof Element) {
-            const nodeEl = target.closest("[data-node-id]");
-            if (nodeEl) {
-              targetNodeId = nodeEl.getAttribute("data-node-id");
-            }
+        const nextSelection = current.additive
+          ? mergeNodeSelection(
+              current.baseSelection,
+              intersectingNodeIds,
+              intersectingNodeIds[0] ?? null
+            )
+          : replaceNodeSelection(
+              current.baseSelection,
+              intersectingNodeIds,
+              intersectingNodeIds[0] ?? null
+            );
+        onSelectionChange(nextSelection);
+      } else if (current.kind === "handleDrag") {
+        // Determine drop target — another node or empty/short click.
+        const target = event.target;
+        let targetNodeId: string | null = null;
+        if (target instanceof Element) {
+          const nodeEl = target.closest("[data-node-id]");
+          if (nodeEl) {
+            targetNodeId = nodeEl.getAttribute("data-node-id");
           }
+        }
 
-          if (targetNodeId && targetNodeId !== current.sourceNodeId) {
-            // Dropped on another node → wire an edge.
-            onCreateEdge(current.sourceNodeId, targetNodeId);
-          } else {
-            // Short click on the handle OR drop on empty canvas → open quick-add.
-            const sourceNode = nodesById.get(current.sourceNodeId);
-            const releaseScreen = toLocal(event.clientX, event.clientY);
-            if (
-              sourceNode?.styleHint &&
-              isFiniteNumber(sourceNode.styleHint.x) &&
-              isFiniteNumber(sourceNode.styleHint.y)
-            ) {
-              const dragDistance = Math.hypot(
-                releaseScreen.x - current.anchorScreenX,
-                releaseScreen.y - current.anchorScreenY
+        if (targetNodeId && targetNodeId !== current.sourceNodeId) {
+          // Dropped on another node → wire an edge.
+          onCreateEdge(current.sourceNodeId, targetNodeId);
+        } else {
+          // Short click on the handle OR drop on empty canvas → open quick-add.
+          const sourceNode = nodesById.get(current.sourceNodeId);
+          const releaseScreen = toLocal(event.clientX, event.clientY);
+          if (
+            sourceNode?.styleHint &&
+            isFiniteNumber(sourceNode.styleHint.x) &&
+            isFiniteNumber(sourceNode.styleHint.y)
+          ) {
+            const dragDistance = Math.hypot(
+              releaseScreen.x - current.anchorScreenX,
+              releaseScreen.y - current.anchorScreenY
+            );
+            if (dragDistance < 6) {
+              // Short click → anchor menu beside the handle.
+              const width = getNodeRenderWidth(sourceNode);
+              const height = getNodeRenderHeight(sourceNode);
+              const position = toScreenSpace(
+                { x: sourceNode.styleHint.x ?? 0, y: sourceNode.styleHint.y ?? 0 },
+                viewport
               );
-              if (dragDistance < 6) {
-                // Short click → anchor menu beside the handle.
-                const width = getNodeRenderWidth(sourceNode);
-                const height = getNodeRenderHeight(sourceNode);
-                const position = toScreenSpace(
-                  { x: sourceNode.styleHint.x ?? 0, y: sourceNode.styleHint.y ?? 0 },
-                  viewport
-                );
-                setQuickAdd({
-                  sourceNodeId: current.sourceNodeId,
-                  screenX: position.x + width * viewport.zoom + 18,
-                  screenY: position.y + (height * viewport.zoom) / 2,
-                });
+              setQuickAdd({
+                sourceNodeId: current.sourceNodeId,
+                screenX: position.x + width * viewport.zoom + 18,
+                screenY: position.y + (height * viewport.zoom) / 2,
+              });
+            } else {
+              // Dragged to empty canvas → open menu at release, and pre-place a node there.
+              const releaseWorld = toWorldSpace(releaseScreen, viewport);
+              const snapped = snapToGrid ? snapPointToGrid(releaseWorld) : releaseWorld;
+              if (onQuickAddConnectedNode) {
+                onQuickAddConnectedNode(current.sourceNodeId, "path", snapped.x, snapped.y);
               } else {
-                // Dragged to empty canvas → open menu at release, and pre-place a node there.
-                const releaseWorld = toWorldSpace(releaseScreen, viewport);
-                const snapped = snapToGrid ? snapPointToGrid(releaseWorld) : releaseWorld;
-                if (onQuickAddConnectedNode) {
-                  onQuickAddConnectedNode(current.sourceNodeId, "path", snapped.x, snapped.y);
-                } else {
-                  onPlaceNodeAtWorld("path", snapped.x, snapped.y);
-                }
+                onPlaceNodeAtWorld("path", snapped.x, snapped.y);
               }
             }
           }
-          setHandleDragPreview(null);
         }
+        setHandleDragPreview(null);
+      }
 
-        return null;
-      });
+      setInteraction(null);
       setPreviewPointer(null);
     },
     [
+      interaction,
+      dragOffset,
+      onMoveNodes,
+      onMoveTextAnnotation,
       config.nodes,
       nodesById,
       onCreateEdge,
@@ -556,15 +604,45 @@ export function EditorCanvas({
     ]
   );
 
+  const moveRef = useRef(handleGlobalMouseMove);
+  const upRef = useRef(handleGlobalMouseUp);
+  React.useLayoutEffect(() => {
+    moveRef.current = handleGlobalMouseMove;
+    upRef.current = handleGlobalMouseUp;
+  });
   useEffect(() => {
     if (!interaction) return;
-    window.addEventListener("mousemove", handleGlobalMouseMove);
-    window.addEventListener("mouseup", handleGlobalMouseUp);
-    return () => {
-      window.removeEventListener("mousemove", handleGlobalMouseMove);
-      window.removeEventListener("mouseup", handleGlobalMouseUp);
+    let frame = 0;
+    let latest: globalThis.MouseEvent;
+    const move = (event: globalThis.MouseEvent) => {
+      if (
+        interaction.kind !== "nodeDrag" &&
+        interaction.kind !== "textDrag" &&
+        interaction.kind !== "pan"
+      ) {
+        moveRef.current(event);
+        return;
+      }
+      latest = event;
+      if (!frame)
+        frame = requestAnimationFrame(() => {
+          frame = 0;
+          moveRef.current(latest);
+        });
     };
-  }, [handleGlobalMouseMove, handleGlobalMouseUp, interaction]);
+    const up = (event: globalThis.MouseEvent) => {
+      if (frame) cancelAnimationFrame(frame);
+      if (interaction.kind === "pan") moveRef.current(event);
+      upRef.current(event);
+    };
+    window.addEventListener("mousemove", move);
+    window.addEventListener("mouseup", up);
+    return () => {
+      if (frame) cancelAnimationFrame(frame);
+      window.removeEventListener("mousemove", move);
+      window.removeEventListener("mouseup", up);
+    };
+  }, [interaction]);
 
   const handleCanvasMouseDown = useCallback(
     (event: MouseEvent<SVGSVGElement | HTMLDivElement>) => {
@@ -583,6 +661,10 @@ export function EditorCanvas({
       if (isCanvasNode || isCanvasEdge || isCanvasText) return;
       if (event.button !== 0) return;
 
+      if (preview) {
+        addPan(event);
+        return;
+      }
       // Dismiss quick-add popover when clicking the canvas.
       if (quickAdd) {
         setQuickAdd(null);
@@ -636,6 +718,7 @@ export function EditorCanvas({
       onSelectionChange(EMPTY_SELECTION);
     },
     [
+      preview,
       activePlacementKind,
       addPan,
       isHeroPlacementActive,
@@ -663,7 +746,7 @@ export function EditorCanvas({
       const world = toWorldSpace(local, viewport);
       const nextZoom = clamp(
         viewport.zoom * (event.deltaY > 0 ? 0.92 : 1.08),
-        WORLD_ZOOM_MIN,
+        preview ? 0.001 : WORLD_ZOOM_MIN,
         WORLD_ZOOM_MAX
       );
       onViewportChange({
@@ -672,7 +755,7 @@ export function EditorCanvas({
         y: local.y - world.y * nextZoom,
       });
     },
-    [onViewportChange, toLocal, viewport]
+    [preview, onViewportChange, toLocal, viewport]
   );
 
   const handleDragOver = useCallback((event: ReactDragEvent<HTMLDivElement>) => {
@@ -734,6 +817,10 @@ export function EditorCanvas({
 
       if (tool !== "select") return;
 
+      if (preview) {
+        onSelectionChange(replaceNodeSelection(selection, [nodeId], nodeId));
+        return;
+      }
       if (event.shiftKey) {
         onSelectionChange(toggleNodeSelection(selection, nodeId));
         return;
@@ -756,13 +843,14 @@ export function EditorCanvas({
       setInteraction({
         kind: "nodeDrag",
         nodeIds: selectedNodeIds,
-        lastWorldX: world.x,
-        lastWorldY: world.y,
+        anchorWorldX: world.x,
+        anchorWorldY: world.y,
         duplicate: event.altKey,
       });
       onSetConnectFrom(null);
     },
     [
+      preview,
       connectFromNodeId,
       onBeginNodeDrag,
       onCreateEdge,
@@ -908,6 +996,7 @@ export function EditorCanvas({
 
   const handleKeyDown = useCallback(
     (event: ReactKeyboardEvent<SVGSVGElement>) => {
+      if (preview) return;
       const key = event.key.toLowerCase();
       if (key === "x") {
         event.preventDefault();
@@ -950,7 +1039,15 @@ export function EditorCanvas({
         onNudgeSelection(dx, dy);
       }
     },
-    [onDeleteSelection, handleRenameCommit, onNudgeSelection, quickAdd, renaming, snapToGrid]
+    [
+      preview,
+      onDeleteSelection,
+      handleRenameCommit,
+      onNudgeSelection,
+      quickAdd,
+      renaming,
+      snapToGrid,
+    ]
   );
 
   const handleNodeMouseOver = useCallback(
@@ -990,18 +1087,18 @@ export function EditorCanvas({
         selectedTextAnnotationId: annotationId,
       });
 
-      if (tool !== "select") return;
+      if (preview || tool !== "select") return;
 
       const world = toLocalWorld(event.clientX, event.clientY);
       onBeginNodeDrag?.();
       setInteraction({
         kind: "textDrag",
         annotationId,
-        lastWorldX: world.x,
-        lastWorldY: world.y,
+        anchorWorldX: world.x,
+        anchorWorldY: world.y,
       });
     },
-    [onBeginNodeDrag, onSelectionChange, onSetConnectFrom, toLocalWorld, tool]
+    [preview, onBeginNodeDrag, onSelectionChange, onSetConnectFrom, toLocalWorld, tool]
   );
 
   const marqueeRect =
@@ -1025,9 +1122,9 @@ export function EditorCanvas({
   return (
     <div
       ref={containerRef}
-      className="relative h-full w-full overflow-hidden rounded-xl border border-zinc-500/25 bg-zinc-950/55"
+      className={`relative h-full w-full overflow-hidden rounded-xl border border-zinc-500/25 bg-zinc-950/55 ${preview ? "map-preview" : ""}`}
       onDragOver={handleDragOver}
-      onDrop={handleDrop}
+      onDrop={preview ? undefined : handleDrop}
     >
       <MapBackgroundMedia
         background={config.style.background}
@@ -1064,13 +1161,17 @@ export function EditorCanvas({
               height={gridSize}
               patternUnits="userSpaceOnUse"
             >
-              <rect
-                width={gridSize}
-                height={gridSize}
-                fill="none"
-                stroke="rgba(148,163,184,0.15)"
-                strokeWidth="1"
-              />
+              {preview ? (
+                <circle cx="2" cy="2" r="1" fill="#93b9ec" opacity=".16" />
+              ) : (
+                <rect
+                  width={gridSize}
+                  height={gridSize}
+                  fill="none"
+                  stroke="rgba(148,163,184,0.15)"
+                  strokeWidth="1"
+                />
+              )}
             </pattern>
           )}
         </defs>
@@ -1106,6 +1207,21 @@ export function EditorCanvas({
             { x: target.styleHint.x, y: target.styleHint.y },
             viewport
           );
+          if (
+            outsideView(
+              Math.min(sourcePos.x, targetPos.x),
+              Math.min(sourcePos.y, targetPos.y),
+              Math.max(
+                sourcePos.x + sourceWidth * viewport.zoom,
+                targetPos.x + targetWidth * viewport.zoom
+              ),
+              Math.max(
+                sourcePos.y + sourceHeight * viewport.zoom,
+                targetPos.y + targetHeight * viewport.zoom
+              )
+            )
+          )
+            return null;
           const edgePoints = getTrimmedEdgePoints(
             {
               x: sourcePos.x,
@@ -1137,7 +1253,7 @@ export function EditorCanvas({
                 strokeWidth={isSelected ? 3 : 2}
                 strokeOpacity={0.9}
                 strokeLinecap="round"
-                markerEnd={`url(#${arrowMarkerId})`}
+                markerEnd={viewport.zoom >= 0.25 ? `url(#${arrowMarkerId})` : undefined}
                 onMouseDown={(event) => handleEdgeMouseDown(edge.id, event)}
                 onContextMenu={(event) => handleEdgeContextMenu(edge.id, event)}
               />
@@ -1151,17 +1267,20 @@ export function EditorCanvas({
                 onMouseDown={(event) => handleEdgeMouseDown(edge.id, event)}
                 onContextMenu={(event) => handleEdgeContextMenu(edge.id, event)}
               />
-              {(edge.label || (edge.gateCost ?? 0) > 0) && (
+              {viewport.zoom >= 0.42 && (edge.label || (edge.gateCost ?? 0) > 0) && (
                 <text
                   x={(edgePoints.x1 + edgePoints.x2) / 2}
                   y={(edgePoints.y1 + edgePoints.y2) / 2 - 6}
                   fill="#f1f5f9"
+                  stroke="#101723"
+                  strokeWidth={5}
+                  paintOrder="stroke"
                   textAnchor="middle"
                   fontSize={11}
                   fontFamily="var(--font-jetbrains-mono)"
                   className="pointer-events-none"
                 >
-                  {edge.label ?? ""}
+                  {shorten(edge.label ?? "", 14)}
                   {edge.label ? " " : ""}
                   {(edge.gateCost ?? 0) > 0 ? `$${edge.gateCost}` : ""}
                 </text>
@@ -1214,11 +1333,16 @@ export function EditorCanvas({
           const width = getNodeRenderWidth(node);
           const height = getNodeRenderHeight(node);
           const color = getNodeDisplayColor(node);
-          const isSelected = selection.selectedNodeIds.includes(node.id);
+          const isSelected = selectedIds.has(node.id);
           const isPrimary = selection.primaryNodeId === node.id;
           const position = toScreenSpace({ x: node.styleHint.x, y: node.styleHint.y }, viewport);
           const rectWidth = width * viewport.zoom;
           const rectHeight = height * viewport.zoom;
+          if (
+            renaming?.nodeId !== node.id &&
+            outsideView(position.x, position.y, position.x + rectWidth, position.y + rectHeight)
+          )
+            return null;
           const isFresh = placedNodeIds.has(node.id);
           const selectedRoundName = trimOrNull(node.roundRef?.name);
           const primaryLabel = node.kind === "round" ? (selectedRoundName ?? node.name) : node.name;
@@ -1230,6 +1354,13 @@ export function EditorCanvas({
               : perkDef?.kind === "antiPerk"
                 ? "anti-perk"
                 : node.kind;
+          const overview = rectWidth < 55 || rectHeight < 26;
+          const showType =
+            rectHeight >= 54 &&
+            rectWidth >= 110 &&
+            (!preview || secondaryLabel.toLowerCase() !== primaryLabel.toLowerCase());
+          const titleSize = Math.min(20, Math.max(12, Math.round(16 * viewport.zoom)));
+          const titleLimit = Math.floor((rectWidth - 14) / (titleSize * 0.8));
           const isRenaming = renaming?.nodeId === node.id;
           const showHandle =
             !isRenaming &&
@@ -1252,28 +1383,31 @@ export function EditorCanvas({
               }}
               onDoubleClick={(event) => handleNodeDoubleClick(node.id, event)}
               onContextMenu={(event) => handleNodeContextMenu(node.id, event)}
-              style={{ cursor: tool === "place" ? "copy" : "grab" }}
+              style={{ cursor: preview ? "pointer" : tool === "place" ? "copy" : "grab" }}
             >
+              <title>{primaryLabel}</title>
               <rect
                 width={rectWidth}
                 height={rectHeight}
-                rx={18}
-                fill="rgba(15,23,42,0.86)"
-                stroke={isSelected ? "#c4b5fd" : color}
-                strokeWidth={isPrimary ? 3.5 : isSelected ? 3 : 2}
+                rx={preview ? Math.min(rectHeight / 4, 13) : 18}
+                fill={overview ? color : isSelected ? "#164357" : "#192435"}
+                stroke={isSelected ? "#6ee7f9" : color}
+                strokeWidth={isPrimary ? 3 : isSelected ? 2.5 : overview ? 1 : 1.6}
                 className={`editor-node-border ${isSelected ? "is-selected" : ""} ${
                   isConnectSource ? "is-connect-source" : ""
                 }`}
               />
-              <rect
-                x={isSelected ? 3 : 2}
-                y={isSelected ? 3 : 2}
-                width={Math.max(0, rectWidth - (isSelected ? 6 : 4))}
-                height={Math.max(0, rectHeight - (isSelected ? 6 : 4))}
-                rx={16}
-                fill="rgba(8,12,20,0.75)"
-                stroke="none"
-              />
+              {!preview && (
+                <rect
+                  x={isSelected ? 3 : 2}
+                  y={isSelected ? 3 : 2}
+                  width={Math.max(0, rectWidth - (isSelected ? 6 : 4))}
+                  height={Math.max(0, rectHeight - (isSelected ? 6 : 4))}
+                  rx={16}
+                  fill="rgba(8,12,20,0.75)"
+                  stroke="none"
+                />
+              )}
               {isRenaming ? (
                 <foreignObject
                   x={4}
@@ -1310,30 +1444,39 @@ export function EditorCanvas({
                   />
                 </foreignObject>
               ) : (
-                <>
-                  <text
-                    x={rectWidth / 2}
-                    y={rectHeight * 0.42}
-                    fill="#e2e8f0"
-                    textAnchor="middle"
-                    fontSize={Math.max(10, Math.min(22, Math.floor(14 * viewport.zoom)))}
-                    fontFamily="var(--font-jetbrains-mono)"
+                !overview && (
+                  <svg
+                    width={rectWidth}
+                    height={rectHeight}
+                    overflow="hidden"
                     className="pointer-events-none"
                   >
-                    {primaryLabel}
-                  </text>
-                  <text
-                    x={rectWidth / 2}
-                    y={rectHeight * 0.72}
-                    fill={color}
-                    textAnchor="middle"
-                    fontSize={Math.max(9, Math.min(18, Math.floor(12 * viewport.zoom)))}
-                    fontFamily="var(--font-jetbrains-mono)"
-                    className="pointer-events-none"
-                  >
-                    {secondaryLabel}
-                  </text>
-                </>
+                    <text
+                      x={rectWidth / 2}
+                      y={rectHeight / 2 - (showType ? 9 : 0)}
+                      dominantBaseline="central"
+                      textAnchor="middle"
+                      fill="#f1f5f9"
+                      fontSize={titleSize}
+                      fontWeight={600}
+                      fontFamily="var(--font-inter-sans)"
+                    >
+                      {shorten(primaryLabel, titleLimit)}
+                    </text>
+                    {showType && (
+                      <text
+                        x={rectWidth / 2}
+                        y={rectHeight / 2 + 12}
+                        dominantBaseline="central"
+                        textAnchor="middle"
+                        fill={preview ? "#b3c5df" : color}
+                        fontSize={12}
+                      >
+                        {shorten(secondaryLabel, Math.floor(rectWidth / 10))}
+                      </text>
+                    )}
+                  </svg>
+                )
               )}
 
               {/* + handle for quick-add/connect */}
@@ -1496,7 +1639,7 @@ export function EditorCanvas({
                 strokeWidth={2}
                 strokeDasharray="5 6"
                 strokeLinecap="round"
-                markerEnd={`url(#${arrowMarkerId})`}
+                markerEnd={viewport.zoom >= 0.25 ? `url(#${arrowMarkerId})` : undefined}
               />
             );
           })()}
@@ -1530,7 +1673,7 @@ export function EditorCanvas({
                   strokeWidth={2.5}
                   strokeDasharray="6 5"
                   strokeLinecap="round"
-                  markerEnd={`url(#${arrowMarkerId})`}
+                  markerEnd={viewport.zoom >= 0.25 ? `url(#${arrowMarkerId})` : undefined}
                 />
                 <circle
                   cx={handleDragPreview.pointer.x}
@@ -1563,7 +1706,7 @@ export function EditorCanvas({
           nodes={config.nodes}
           textAnnotations={config.textAnnotations}
           viewport={viewport}
-          containerRef={containerRef}
+          containerSize={containerSize}
           onViewportChange={onViewportChange}
         />
       )}
@@ -1663,7 +1806,7 @@ interface MiniMapProps {
   nodes: ReadonlyArray<EditorNode>;
   textAnnotations: ReadonlyArray<{ id: string; styleHint: { x: number; y: number } }>;
   viewport: ViewportState;
-  containerRef: React.RefObject<HTMLDivElement | null>;
+  containerSize: { width: number; height: number };
   onViewportChange: (next: ViewportState) => void;
 }
 
@@ -1675,30 +1818,10 @@ const MiniMap: React.FC<MiniMapProps> = ({
   nodes,
   textAnnotations,
   viewport,
-  containerRef,
+  containerSize,
   onViewportChange,
 }) => {
   const bounds = useMemo(() => computeNodeBounds(nodes, textAnnotations), [nodes, textAnnotations]);
-  const [containerSize, setContainerSize] = useState({ width: 800, height: 600 });
-
-  useEffect(() => {
-    const element = containerRef.current;
-    if (!element) return;
-
-    const updateSize = () => {
-      const rect = element.getBoundingClientRect();
-      setContainerSize({
-        width: rect.width || 800,
-        height: rect.height || 600,
-      });
-    };
-
-    updateSize();
-    const observer = new ResizeObserver(updateSize);
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, [containerRef]);
-
   const containerWidth = containerSize.width;
   const containerHeight = containerSize.height;
 

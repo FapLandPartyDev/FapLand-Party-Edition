@@ -1,4 +1,4 @@
-import { act, renderHook, waitFor } from "@testing-library/react";
+import { cleanup, act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   CONVERTER_MIN_ROUND_KEY,
@@ -16,6 +16,7 @@ const mocks = vi.hoisted(() => ({
       findInstalled: vi.fn(),
     },
   },
+  convertScript: vi.fn(),
   storeGet: vi.fn(),
   storeSet: vi.fn(),
   converterSaveSegments: vi.fn(),
@@ -41,6 +42,7 @@ vi.mock("../../services/db", () => ({
 
 vi.mock("../../services/trpc", () => ({
   trpc: {
+    db: { convertFunscriptToHardMode: { mutate: mocks.convertScript } },
     store: {
       get: {
         query: mocks.storeGet,
@@ -85,103 +87,6 @@ vi.mock("./metadata", () => ({
   applyAutoMetadataToSegments: vi.fn((segments: unknown) => segments),
 }));
 
-vi.mock("./shortcuts", () => ({
-  CONVERTER_SHORTCUTS: [
-    {
-      matches: (event: KeyboardEvent) => event.key === "k" || event.key === "K",
-      trigger: (context: { splitSegmentAtPlayhead: () => void }) =>
-        context.splitSegmentAtPlayhead(),
-    },
-    {
-      matches: (event: KeyboardEvent) => event.key === "n" && !event.shiftKey,
-      trigger: (context: { selectNextSegment: () => void }) => context.selectNextSegment(),
-    },
-    {
-      matches: (event: KeyboardEvent) => event.key === "N" && event.shiftKey,
-      trigger: (context: { selectPreviousSegment: () => void }) => context.selectPreviousSegment(),
-    },
-    {
-      matches: (event: KeyboardEvent) => event.key === "p" || event.key === "P",
-      trigger: (context: { selectSegmentAtPlayhead: () => void }) =>
-        context.selectSegmentAtPlayhead(),
-    },
-    {
-      matches: (event: KeyboardEvent) => event.key === "End",
-      trigger: (context: { seekToSelectedSegmentEnd: () => void }) =>
-        context.seekToSelectedSegmentEnd(),
-    },
-    {
-      matches: (event: KeyboardEvent) => event.key === "Home",
-      trigger: (context: { seekToSelectedSegmentStart: () => void }) =>
-        context.seekToSelectedSegmentStart(),
-    },
-    {
-      matches: (event: KeyboardEvent) => event.key === "s" && !event.ctrlKey && !event.metaKey,
-      trigger: (context: { moveSelectedSegmentStartToPlayhead: () => void }) =>
-        context.moveSelectedSegmentStartToPlayhead(),
-    },
-    {
-      matches: (event: KeyboardEvent) => event.key === "e" || event.key === "E",
-      trigger: (context: { moveSelectedSegmentEndToPlayhead: () => void }) =>
-        context.moveSelectedSegmentEndToPlayhead(),
-    },
-    {
-      matches: (event: KeyboardEvent) => event.key === "m" || event.key === "M",
-      trigger: (context: { mergeSelectedSegmentWithNext: () => void }) =>
-        context.mergeSelectedSegmentWithNext(),
-    },
-    {
-      matches: (event: KeyboardEvent) => event.key === "a" && !event.shiftKey,
-      trigger: (context: { runAutoDetect: () => void }) => context.runAutoDetect(),
-    },
-    {
-      matches: (event: KeyboardEvent) => event.key === "t" && event.altKey,
-      trigger: (context: { focusTargetSegmentCountInput: () => void }) =>
-        context.focusTargetSegmentCountInput(),
-    },
-    {
-      matches: (event: KeyboardEvent) => event.key === "T" && event.altKey,
-      trigger: (context: { focusTargetSegmentCountInput: () => void }) =>
-        context.focusTargetSegmentCountInput(),
-    },
-    {
-      matches: (event: KeyboardEvent) => event.key === "t" && !event.altKey,
-      trigger: (context: { runTargetCountAutoDetect: () => void }) =>
-        context.runTargetCountAutoDetect(),
-    },
-    {
-      matches: (event: KeyboardEvent) => event.key === "ArrowRight" && event.altKey,
-      trigger: (context: {
-        loadNextUnconvertedRound: (options?: { focusTargetInput?: boolean }) => void;
-      }) => context.loadNextUnconvertedRound({ focusTargetInput: true }),
-    },
-    {
-      matches: (event: KeyboardEvent) => event.key === "ArrowLeft" && event.altKey,
-      trigger: (context: {
-        loadPreviousUnconvertedRound: (options?: { focusTargetInput?: boolean }) => void;
-      }) => context.loadPreviousUnconvertedRound({ focusTargetInput: true }),
-    },
-    {
-      matches: (event: KeyboardEvent) => event.key === "A" && event.shiftKey,
-      trigger: (context: { applyDetectedSuggestions: () => void }) =>
-        context.applyDetectedSuggestions(),
-    },
-    {
-      matches: (event: KeyboardEvent) => event.key === "s" && (event.ctrlKey || event.metaKey),
-      trigger: (context: { saveConvertedRounds: () => void }) => context.saveConvertedRounds(),
-    },
-    {
-      matches: (event: KeyboardEvent) => event.key === "Escape",
-      trigger: (context: { clearTransientEditorState: () => void }) =>
-        context.clearTransientEditorState(),
-    },
-    {
-      matches: (event: KeyboardEvent) => event.key === "?",
-      trigger: (context: { toggleHotkeys: () => void }) => context.toggleHotkeys(),
-    },
-  ],
-}));
-
 vi.mock("../../hooks/usePlayableVideoFallback", () => ({
   usePlayableVideoFallback: () => ({
     getVideoSrc: (uri: string) => uri,
@@ -223,8 +128,394 @@ function makeInstalledRound(
   };
 }
 
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((r) => {
+    resolve = r;
+  });
+  return { promise, resolve };
+}
 describe("useConverterState", () => {
+  const options = { minimumVideoLengthMinutes: 0, sourceRoundId: "", heroName: "" };
+
+  it("extracts a marked invasion with Shift+C as one undoable edit and saves both parts", async () => {
+    mocks.db.round.findInstalled.mockResolvedValue([
+      makeInstalledRound("lake", { endTime: 10000 }),
+    ]);
+    mocks.converterSaveSegments.mockResolvedValue({
+      removedSourceRound: false,
+      stats: { created: 2, updated: 0 },
+    });
+    const { result } = renderHook(() => useConverterState(options));
+    await act(async () => result.current.selectRoundAndEdit("lake"));
+    const parent = result.current.selectedSegment!.id;
+    act(() => {
+      result.current.setDurationMs(10000);
+      result.current.setMarkInMs(4300);
+      result.current.setMarkOutMs(2200);
+    });
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "C", shiftKey: true }));
+    });
+    const range = { startTimeMs: 2200, endTimeMs: 4300 };
+    expect(result.current.sortedSegments).toMatchObject([
+      { id: parent, cutRanges: [range] },
+      { ...range, type: "Interjection", cutRanges: [], invasionOf: parent },
+    ]);
+    expect(result.current.selectedSegment?.type).toBe("Interjection");
+    expect(result.current.markInMs).toBeNull();
+    expect(result.current.markOutMs).toBeNull();
+    act(() => result.current.undo());
+    expect(result.current.sortedSegments).toMatchObject([{ id: parent, cutRanges: [] }]);
+    expect(result.current.selectedSegmentId).toBe(parent);
+    act(() => result.current.redo());
+    await act(async () => result.current.saveConvertedRounds());
+    expect(mocks.converterSaveSegments.mock.calls.at(-1)?.[0].segments).toMatchObject([
+      { type: "Normal", cutRanges: [range] },
+      { ...range, type: "Interjection", cutRanges: [] },
+    ]);
+  });
+  it("never removes an entire round or applies half an invasion when extraction fails", async () => {
+    mocks.db.round.findInstalled.mockResolvedValue([makeInstalledRound("lake", { endTime: 5000 })]);
+    const { result } = renderHook(() => useConverterState(options));
+    await act(async () => result.current.selectRoundAndEdit("lake"));
+    act(() => {
+      result.current.setDurationMs(6000);
+      result.current.setAllowOverlappingSegments(false);
+    });
+    for (const [a, b] of [
+      [0, 5000],
+      [50, 100],
+      [500, 5500],
+      [2000, 3000],
+    ]) {
+      act(() => {
+        result.current.setMarkInMs(a);
+        result.current.setMarkOutMs(b);
+      });
+      act(() => {
+        result.current.extractInvasion();
+      });
+      expect(result.current.error).toBeTruthy();
+      expect(result.current.sortedSegments).toMatchObject([
+        { startTimeMs: 0, endTimeMs: 5000, cutRanges: [] },
+      ]);
+      expect(result.current.markInMs).toBe(a);
+    }
+    act(() => result.current.setMarkInMs(0));
+    act(() => {
+      result.current.extractInvasion();
+    });
+    expect(result.current.sortedSegments).toMatchObject([
+      { type: "Interjection", startTimeMs: 0, endTimeMs: 3000 },
+      { type: "Normal", startTimeMs: 3000, endTimeMs: 5000 },
+    ]);
+  });
+  it("cancels a source change if an edit fails to persist during lookup", async () => {
+    const rounds = [makeInstalledRound("a"), makeInstalledRound("b")];
+    mocks.db.round.findInstalled.mockResolvedValue(rounds);
+    const { result } = renderHook(() => useConverterState(options));
+    await act(async () => result.current.selectRoundAndEdit("a"));
+    const lookup = deferred<typeof rounds>();
+    mocks.db.round.findInstalled.mockReturnValueOnce(lookup.promise);
+    let pending!: Promise<void>;
+    act(() => {
+      pending = result.current.selectRoundAndEdit("b");
+    });
+    const write = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw Error("full");
+    });
+    act(() => result.current.setHeroName("Unsaved"));
+    write.mockRestore();
+    await act(async () => {
+      lookup.resolve(rounds);
+      await pending;
+    });
+    expect(result.current.heroName).toBe("Unsaved");
+    expect(result.current.draft.status).toBe("failed");
+    act(() => result.current.setHeroName("Round a"));
+    expect(result.current.draft.status).toBe("saved");
+  });
+  it("preserves edits made before recovery of a damaged journal", async () => {
+    mocks.db.round.findInstalled.mockResolvedValue([makeInstalledRound("a")]);
+    const { result } = renderHook(() => useConverterState(options));
+    await act(async () => result.current.selectRoundAndEdit("a"));
+    act(() => result.current.setHeroName("Previous"));
+    act(() => result.current.goToSelectStep());
+    const key = Object.keys(localStorage).find((k) => k.startsWith("converter.v1:"))!;
+    const original = localStorage.getItem(key)!;
+    localStorage.setItem(key, "{");
+    await act(async () => result.current.selectRoundAndEdit("a"));
+    expect(result.current.draft.status).toBe("unreadable");
+    act(() => result.current.setHeroName("New work"));
+    localStorage.setItem(key, original);
+    act(() => result.current.draft.retry());
+    expect(result.current.heroName).toBe("New work");
+    expect(result.current.draft.history.some((r) => r.draft.heroName === "Previous")).toBe(true);
+  });
+  it("refreshes untouched installed rounds and keeps edited drafts", async () => {
+    const { result } = renderHook(() => useConverterState(options));
+    for (const endTime of [1000, 2000, 3000]) {
+      mocks.db.round.findInstalled.mockResolvedValue([makeInstalledRound("a", { endTime })]);
+      await act(async () => result.current.selectRoundAndEdit("a"));
+      expect(result.current.sortedSegments[0].endTimeMs).toBe(Math.min(endTime, 2000));
+      if (endTime === 2000) act(() => result.current.setHeroName("My edit"));
+      if (endTime === 3000) expect(result.current.heroName).toBe("My edit");
+      act(() => result.current.goToSelectStep());
+    }
+  });
+  it("waits for the replacement script before publishing and cancels if it changes again", async () => {
+    mocks.db.round.findInstalled.mockResolvedValue([makeInstalledRound("a")]);
+    const { result } = renderHook(() => useConverterState(options));
+    await act(async () => result.current.selectRoundAndEdit("a"));
+    mocks.loadFunscriptTimeline.mockResolvedValueOnce({ actions: [{ at: 0, pos: 50 }] });
+    await act(async () => {
+      result.current.setDurationMs(1000);
+      result.current.attachEroScriptsFunscript("A");
+    });
+    expect(result.current.funscriptActions).toHaveLength(1);
+    const loading = deferred<null>();
+    mocks.loadFunscriptTimeline.mockReturnValue(loading.promise);
+    act(() => result.current.attachEroScriptsFunscript("B"));
+    expect(result.current.funscriptActions).toHaveLength(0);
+    let pending!: Promise<void>;
+    act(() => {
+      pending = result.current.saveConvertedRounds();
+    });
+    expect(result.current.isSaving).toBe(true);
+    expect(mocks.converterSaveSegments).not.toHaveBeenCalled();
+    act(() => result.current.attachEroScriptsFunscript("C"));
+    await act(async () => {
+      loading.resolve(null);
+      await pending;
+    });
+    expect(mocks.converterSaveSegments).not.toHaveBeenCalled();
+    expect(result.current.isSaving).toBe(false);
+  });
+  it("ignores an older conversion after changing attachments", async () => {
+    const { result } = renderHook(() => useConverterState(options));
+    const conversion = deferred<{ funscriptUri: string }>();
+    mocks.convertScript.mockReturnValueOnce(conversion.promise);
+    act(() => result.current.attachEroScriptsFunscript("A"));
+    let pending!: Promise<void>;
+    act(() => {
+      pending = result.current.convertAttachedFunscriptToHardMode();
+    });
+    act(() => result.current.attachEroScriptsFunscript("B"));
+    await act(async () => {
+      conversion.resolve({ funscriptUri: "A-hard" });
+      await pending;
+    });
+    expect(result.current.funscriptUri).toBe("B");
+    expect(result.current.isConvertingHardMode).toBe(false);
+  });
+  it("does not reopen an editor after leaving during an adjacent source lookup", async () => {
+    const rounds = [makeInstalledRound("a"), makeInstalledRound("b")];
+    mocks.db.round.findInstalled.mockResolvedValue(rounds);
+    const { result } = renderHook(() => useConverterState(options));
+    await act(async () => result.current.selectRoundAndEdit("a"));
+    const lookup = deferred<typeof rounds>();
+    mocks.db.round.findInstalled.mockReturnValueOnce(lookup.promise);
+    let pending!: Promise<void>;
+    act(() => {
+      pending = result.current.loadNextUnconvertedRound();
+      result.current.goToSelectStep();
+    });
+    await act(async () => {
+      lookup.resolve(rounds);
+      await pending;
+    });
+    expect(result.current.step).toBe("select");
+    expect(result.current.message).toBeNull();
+  });
+  it("preserves newer manual edits when automatic trimming finishes late", async () => {
+    mocks.db.round.findInstalled.mockResolvedValue([makeInstalledRound("a", { endTime: 5000 })]);
+    const { result } = renderHook(() => useConverterState(options));
+    await act(async () => result.current.selectRoundAndEdit("a"));
+    await act(async () => {
+      result.current.setDurationMs(5000);
+      result.current.setFunscriptUri("one");
+    });
+    const lookup = deferred<null>();
+    mocks.loadFunscriptTimeline.mockReturnValueOnce(lookup.promise);
+    mocks.getActionTrimRange.mockReturnValue({ startTimeMs: 100, endTimeMs: 4000 });
+    let pending!: Promise<void>;
+    act(() => {
+      pending = result.current.trimExistingSegmentsToActions();
+    });
+    act(() =>
+      result.current.setSegmentCustomName(result.current.sortedSegments[0].id, "Manual edit")
+    );
+    await act(async () => {
+      lookup.resolve(null);
+      await pending;
+    });
+    expect(result.current.sortedSegments[0].customName).toBe("Manual edit");
+    expect(result.current.isDetecting).toBe(false);
+  });
+  it("retains published replacement IDs through a failed refresh and an older revision", async () => {
+    mocks.db.round.findInstalled.mockResolvedValue([makeInstalledRound("a")]);
+    mocks.converterSaveSegments.mockResolvedValue({
+      removedSourceRound: true,
+      rounds: [{ id: "new" }],
+      stats: { created: 1, updated: 0 },
+    });
+    const { result } = renderHook(() => useConverterState(options));
+    await act(async () => result.current.selectRoundAndEdit("a"));
+    act(() => {
+      result.current.setDurationMs(1000);
+      result.current.setHeroName("Edited");
+    });
+    const earlier = result.current.draft.history.at(-1)!.draft;
+    mocks.db.round.findInstalled.mockRejectedValueOnce(Error("offline"));
+    await act(async () => result.current.saveConvertedRounds());
+    expect(result.current.selectedInstalledId).toBe("new");
+    expect(result.current.message).toContain("Saved");
+    act(() => result.current.restoreRevision(earlier));
+    await act(async () => result.current.saveConvertedRounds());
+    expect(mocks.converterSaveSegments.mock.calls.at(-1)?.[0].source.sourceRoundIds).toEqual([
+      "new",
+    ]);
+  });
+  it("shows a save confirmation only for a successful publication", async () => {
+    mocks.db.round.findInstalled.mockResolvedValue([makeInstalledRound("a")]);
+    const { result } = renderHook(() => useConverterState(options));
+    await act(async () => result.current.selectRoundAndEdit("a"));
+    act(() => result.current.setDurationMs(1000));
+    const transaction = deferred<{ stats: { created: number; updated: number } }>();
+    mocks.converterSaveSegments.mockReturnValueOnce(transaction.promise);
+    let request!: Promise<void>;
+    act(() => {
+      request = result.current.saveConvertedRounds();
+    });
+    expect(result.current.published).toBe(false);
+    await act(async () => {
+      transaction.resolve({ stats: { created: 1, updated: 0 } });
+      await request;
+    });
+    expect(result.current.published).toBe(true);
+    act(() => result.current.setHeroName("Edited after publication"));
+    expect(result.current.published).toBe(false);
+    expect(result.current.message ?? "").not.toContain("Saved");
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      mocks.converterSaveSegments.mockRejectedValueOnce(Error("offline"));
+      await act(async () => result.current.saveConvertedRounds());
+      expect(result.current.published).toBe(false);
+      expect(result.current.error).toBe("offline");
+    } finally {
+      log.mockRestore();
+    }
+  });
+  it("keeps a valid selected round after undoing a split", async () => {
+    mocks.db.round.findInstalled.mockResolvedValue([makeInstalledRound("a")]);
+    const { result } = renderHook(() => useConverterState(options));
+    await act(async () => result.current.selectRoundAndEdit("a"));
+    act(() => {
+      result.current.setDurationMs(1000);
+      result.current.setCurrentTimeMs(500);
+    });
+    act(() => result.current.splitSegmentAtPlayhead());
+    act(() => result.current.setSelectedSegmentId(result.current.sortedSegments[1].id));
+    act(() => result.current.undo());
+    expect(result.current.selectedSegment?.id).toBe(result.current.sortedSegments[0].id);
+  });
+
+  it("recovers independent edits, marks, position and undo after switching identical media and restarting", async () => {
+    const options = { minimumVideoLengthMinutes: 0, sourceRoundId: "", heroName: "" };
+    mocks.db.round.findInstalled.mockResolvedValue([
+      makeInstalledRound("a"),
+      makeInstalledRound("b"),
+    ]);
+    const first = renderHook(() => useConverterState(options));
+    await act(async () => first.result.current.selectRoundAndEdit("a"));
+    const id = first.result.current.sortedSegments[0].id;
+    act(() => {
+      first.result.current.setSegmentCustomName(id, "Precision");
+      first.result.current.setHeroAuthor("Studio");
+      first.result.current.setMarkInMs(250);
+      first.result.current.setMarkOutMs(650);
+      first.result.current.setDurationMs(1000);
+      first.result.current.setCurrentTimeMs(800);
+    });
+    act(() => first.result.current.addCutFromMarks());
+    await act(async () => first.result.current.selectRoundAndEdit("b"));
+    expect(first.result.current.sortedSegments[0].cutRanges).toHaveLength(0);
+    await act(async () => first.result.current.selectRoundAndEdit("a"));
+    expect(first.result.current.sortedSegments[0].cutRanges).toHaveLength(1);
+    first.unmount();
+    const { result } = renderHook(() => useConverterState(options));
+    await act(async () => result.current.selectRoundAndEdit("a"));
+    expect(result.current.heroAuthor).toBe("Studio");
+    expect(result.current.currentTimeMs).toBe(800);
+    expect(result.current.markInMs).toBe(250);
+    expect(result.current.sortedSegments[0].customName).toBe("Precision");
+    expect(result.current.sortedSegments[0].cutRanges).toHaveLength(1);
+    act(() => result.current.undo());
+    expect(result.current.sortedSegments[0].cutRanges).toHaveLength(0);
+  });
+  it("preserves edits on catalog refresh and resumes a published draft when its old round is gone", async () => {
+    const options = { minimumVideoLengthMinutes: 0, sourceRoundId: "", heroName: "" };
+    mocks.db.round.findInstalled.mockResolvedValue([makeInstalledRound("a")]);
+    mocks.converterSaveSegments.mockResolvedValue({
+      removedSourceRound: true,
+      rounds: [{ id: "saved" }],
+      stats: { created: 1, updated: 0 },
+    });
+    const { result } = renderHook(() => useConverterState(options));
+    await act(async () => result.current.selectRoundAndEdit("a"));
+    act(() => {
+      result.current.setDurationMs(1000);
+      result.current.setHeroName("Published");
+    });
+    await act(async () => result.current.saveConvertedRounds());
+    expect(result.current.sortedSegments).toHaveLength(1);
+    expect(result.current.durationMs).toBe(1000);
+    act(() => result.current.setHeroName("Edited again"));
+    act(() => result.current.goToSelectStep());
+    mocks.db.round.findInstalled.mockResolvedValue([]);
+    const { recentDrafts } = await import("./drafts");
+    act(() => result.current.resumeDraft(recentDrafts()[0].draft));
+    expect(result.current.heroName).toBe("Edited again");
+    expect(result.current.selectedInstalledId).toBe("saved");
+    expect(result.current.sortedSegments).toHaveLength(1);
+  });
+  it("retries a failed playhead write even without another edit", async () => {
+    mocks.db.round.findInstalled.mockResolvedValue([makeInstalledRound("a")]);
+    const { result } = renderHook(() =>
+      useConverterState({ minimumVideoLengthMinutes: 0, sourceRoundId: "", heroName: "" })
+    );
+    await act(async () => result.current.selectRoundAndEdit("a"));
+    const write = vi.spyOn(Storage.prototype, "setItem").mockImplementationOnce(() => {
+      throw Error("full");
+    });
+    act(() => result.current.setCurrentTimeMs(415));
+    expect(result.current.draft.status).toBe("failed");
+    write.mockRestore();
+    act(() => result.current.draft.retry());
+    expect(result.current.draft.status).toBe("saved");
+    expect(
+      localStorage.getItem(Object.keys(localStorage).find((k) => k.startsWith("cursor:"))!)
+    ).toBe("415");
+  });
+  it("reports quota failure and retries without losing edits", async () => {
+    mocks.db.round.findInstalled.mockResolvedValue([makeInstalledRound("a")]);
+    const { result } = renderHook(() =>
+      useConverterState({ minimumVideoLengthMinutes: 0, sourceRoundId: "", heroName: "" })
+    );
+    await act(async () => result.current.selectRoundAndEdit("a"));
+    const write = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw Error("full");
+    });
+    act(() => result.current.setHeroName("Unsaved"));
+    expect(result.current.draft.status).toBe("failed");
+    write.mockRestore();
+    act(() => result.current.draft.retry());
+    expect(result.current.draft.status).toBe("saved");
+    expect(result.current.heroName).toBe("Unsaved");
+  });
   beforeEach(() => {
+    localStorage.clear();
     mocks.db.hero.findMany.mockResolvedValue([]);
     mocks.db.round.findInstalled.mockResolvedValue([]);
     mocks.storeSet.mockResolvedValue(null);
@@ -249,11 +540,14 @@ describe("useConverterState", () => {
   });
 
   afterEach(() => {
+    cleanup();
     vi.clearAllMocks();
   });
 
   it("clamps persisted zoom to the lower converter zoom floor", async () => {
-    const { result } = renderHook(() => useConverterState({ sourceRoundId: "", heroName: "" }));
+    const { result } = renderHook(() =>
+      useConverterState({ minimumVideoLengthMinutes: 0, sourceRoundId: "", heroName: "" })
+    );
 
     await waitFor(() => {
       expect(result.current.zoomPxPerSec).toBe(MIN_ZOOM_PX_PER_SEC);
@@ -271,7 +565,9 @@ describe("useConverterState", () => {
       },
     } as unknown as typeof window.electronAPI;
 
-    const { result } = renderHook(() => useConverterState({ sourceRoundId: "", heroName: "" }));
+    const { result } = renderHook(() =>
+      useConverterState({ minimumVideoLengthMinutes: 0, sourceRoundId: "", heroName: "" })
+    );
 
     await waitFor(() => {
       expect(result.current.zoomPxPerSec).toBe(MIN_ZOOM_PX_PER_SEC);
@@ -290,11 +586,18 @@ describe("useConverterState", () => {
     expect(result.current.step).toBe("edit");
     expect(result.current.videoUri).toBe("app://media/%2Ftmp%2Fsource.mp4");
     expect(result.current.funscriptUri).toBe("app://media/%2Ftmp%2Fsource.funscript");
-    expect(result.current.message).toBe("Local video loaded. Add funscript for auto-detection.");
+    expect(result.current.message).toBe("Local video loaded.");
+    act(() => result.current.goToSelectStep());
+    act(() => result.current.attachEroScriptsFunscript("replacement"));
+    await act(async () => result.current.selectLocalAndEdit());
+    expect(result.current.funscriptUri).toBe("replacement");
+    expect(result.current.message).toBe("Draft restored");
   });
 
   it("splits the segment under the playhead when pressing k", async () => {
-    const { result } = renderHook(() => useConverterState({ sourceRoundId: "", heroName: "" }));
+    const { result } = renderHook(() =>
+      useConverterState({ minimumVideoLengthMinutes: 0, sourceRoundId: "", heroName: "" })
+    );
 
     await waitFor(() => {
       expect(result.current.zoomPxPerSec).toBe(MIN_ZOOM_PX_PER_SEC);
@@ -331,7 +634,9 @@ describe("useConverterState", () => {
   });
 
   it("adds a cut from marks to the selected segment", async () => {
-    const { result } = renderHook(() => useConverterState({ sourceRoundId: "", heroName: "" }));
+    const { result } = renderHook(() =>
+      useConverterState({ minimumVideoLengthMinutes: 0, sourceRoundId: "", heroName: "" })
+    );
 
     await waitFor(() => {
       expect(result.current.zoomPxPerSec).toBe(MIN_ZOOM_PX_PER_SEC);
@@ -364,7 +669,9 @@ describe("useConverterState", () => {
   });
 
   it("auto-targets a cut when exactly one segment overlaps and nothing is selected", async () => {
-    const { result } = renderHook(() => useConverterState({ sourceRoundId: "", heroName: "" }));
+    const { result } = renderHook(() =>
+      useConverterState({ minimumVideoLengthMinutes: 0, sourceRoundId: "", heroName: "" })
+    );
 
     await waitFor(() => {
       expect(result.current.zoomPxPerSec).toBe(MIN_ZOOM_PX_PER_SEC);
@@ -395,7 +702,9 @@ describe("useConverterState", () => {
   });
 
   it("rejects a cut when multiple overlapping segments exist and nothing is selected", async () => {
-    const { result } = renderHook(() => useConverterState({ sourceRoundId: "", heroName: "" }));
+    const { result } = renderHook(() =>
+      useConverterState({ minimumVideoLengthMinutes: 0, sourceRoundId: "", heroName: "" })
+    );
 
     await waitFor(() => {
       expect(result.current.zoomPxPerSec).toBe(MIN_ZOOM_PX_PER_SEC);
@@ -448,8 +757,94 @@ describe("useConverterState", () => {
     );
   });
 
+  it("reopens overlapping hero rounds, isolates their cuts during playback and saves both", async () => {
+    const options = { minimumVideoLengthMinutes: 0, sourceRoundId: "", heroName: "" };
+    mocks.db.hero.findMany.mockResolvedValue([{ id: "hero", name: "Shared" }]);
+    const firstCut = { startTimeMs: 2000, endTimeMs: 6000 };
+    const secondCut = { startTimeMs: 5000, endTimeMs: 5500 };
+    mocks.db.round.findInstalled.mockResolvedValue([
+      makeInstalledRound("a", {
+        heroId: "hero",
+        startTime: 0,
+        endTime: 9000,
+        cutRangesJson: JSON.stringify([firstCut]),
+      }),
+      makeInstalledRound("b", { heroId: "hero", startTime: 4000, endTime: 8000 }),
+    ]);
+    const { result, unmount } = renderHook(() => useConverterState(options));
+    act(() => result.current.setAllowOverlappingSegments(false));
+    await act(async () => result.current.selectHeroAndEdit("hero"));
+    expect(result.current.allowOverlappingSegments).toBe(true);
+    act(() => result.current.setAllowOverlappingSegments(false));
+    expect(result.current.allowOverlappingSegments).toBe(true);
+    const video = { currentTime: 0, paused: false } as HTMLVideoElement;
+    act(() => {
+      result.current.videoRef.current = video;
+      result.current.setDurationMs(10000);
+      result.current.setSelectedSegmentId(result.current.sortedSegments[1].id);
+      result.current.setMarkInMs(5000);
+      result.current.setMarkOutMs(5500);
+    });
+    act(() => result.current.addCutFromMarks());
+    expect(result.current.error).toBeNull();
+    act(() => result.current.syncPreviewTimeMs(3000));
+    expect(video.currentTime).toBe(4);
+    act(() => result.current.syncPreviewTimeMs(4500));
+    expect(result.current.currentTimeMs).toBe(4500);
+    act(() => result.current.syncPreviewTimeMs(5100));
+    expect(video.currentTime).toBe(5.5);
+    act(() => result.current.setSelectedSegmentId(result.current.sortedSegments[0].id));
+    act(() => result.current.syncPreviewTimeMs(5100));
+    expect(video.currentTime).toBe(6);
+    await act(async () => result.current.saveConvertedRounds());
+    expect(mocks.converterSaveSegments.mock.calls.at(-1)?.[0]).toMatchObject({
+      allowOverlaps: true,
+      segments: [{ cutRanges: [firstCut] }, { cutRanges: [secondCut] }],
+    });
+    unmount();
+    const reopened = renderHook(() => useConverterState(options));
+    await act(async () => reopened.result.current.selectHeroAndEdit("hero"));
+    expect(reopened.result.current.sortedSegments).toMatchObject([
+      { cutRanges: [firstCut] },
+      { cutRanges: [secondCut] },
+    ]);
+    expect(reopened.result.current.allowOverlappingSegments).toBe(true);
+  });
+  it("keeps the outer range and combines cuts when merging nested rounds", async () => {
+    const { result } = renderHook(() =>
+      useConverterState({ minimumVideoLengthMinutes: 0, sourceRoundId: "", heroName: "" })
+    );
+    await waitFor(() => expect(result.current.zoomPxPerSec).toBe(MIN_ZOOM_PX_PER_SEC));
+    act(() => result.current.setDurationMs(10000));
+    const mark = (a: number, b: number) =>
+      act(() => {
+        result.current.setMarkInMs(a);
+        result.current.setMarkOutMs(b);
+      });
+    mark(0, 10000);
+    act(() => result.current.addSegmentFromMarks());
+    mark(2000, 4500);
+    act(() => result.current.addCutFromMarks());
+    mark(1000, 7000);
+    act(() => result.current.addSegmentFromMarks());
+    mark(3000, 5000);
+    act(() => result.current.addCutFromMarks());
+    act(() => result.current.mergeSegmentWithNext(result.current.sortedSegments[0].id));
+    expect(result.current.sortedSegments).toMatchObject([
+      { startTimeMs: 0, endTimeMs: 10000, cutRanges: [{ startTimeMs: 2000, endTimeMs: 5000 }] },
+    ]);
+    mark(0, 3000);
+    act(() => result.current.addCutFromMarks());
+    expect(result.current.sortedSegments).toMatchObject([
+      { startTimeMs: 5000, endTimeMs: 10000, cutRanges: [] },
+    ]);
+    act(() => result.current.undo());
+    expect(result.current.sortedSegments[0].cutRanges).toHaveLength(1);
+  });
   it("applies a cut only to the explicitly selected overlapping segment", async () => {
-    const { result } = renderHook(() => useConverterState({ sourceRoundId: "", heroName: "" }));
+    const { result } = renderHook(() =>
+      useConverterState({ minimumVideoLengthMinutes: 0, sourceRoundId: "", heroName: "" })
+    );
 
     await waitFor(() => {
       expect(result.current.zoomPxPerSec).toBe(MIN_ZOOM_PX_PER_SEC);
@@ -501,7 +896,9 @@ describe("useConverterState", () => {
   });
 
   it("rejects a cut when the selected segment does not overlap the marks", async () => {
-    const { result } = renderHook(() => useConverterState({ sourceRoundId: "", heroName: "" }));
+    const { result } = renderHook(() =>
+      useConverterState({ minimumVideoLengthMinutes: 0, sourceRoundId: "", heroName: "" })
+    );
 
     await waitFor(() => {
       expect(result.current.zoomPxPerSec).toBe(MIN_ZOOM_PX_PER_SEC);
@@ -552,7 +949,9 @@ describe("useConverterState", () => {
   });
 
   it("adds a cut from local segment marks to the explicit segment", async () => {
-    const { result } = renderHook(() => useConverterState({ sourceRoundId: "", heroName: "" }));
+    const { result } = renderHook(() =>
+      useConverterState({ minimumVideoLengthMinutes: 0, sourceRoundId: "", heroName: "" })
+    );
 
     await waitFor(() => {
       expect(result.current.zoomPxPerSec).toBe(MIN_ZOOM_PX_PER_SEC);
@@ -594,7 +993,9 @@ describe("useConverterState", () => {
   });
 
   it("applies a local cut only to the targeted segment when overlaps exist", async () => {
-    const { result } = renderHook(() => useConverterState({ sourceRoundId: "", heroName: "" }));
+    const { result } = renderHook(() =>
+      useConverterState({ minimumVideoLengthMinutes: 0, sourceRoundId: "", heroName: "" })
+    );
 
     await waitFor(() => {
       expect(result.current.zoomPxPerSec).toBe(MIN_ZOOM_PX_PER_SEC);
@@ -644,7 +1045,9 @@ describe("useConverterState", () => {
   });
 
   it("trims a segment from local cut marks that touch the start boundary", async () => {
-    const { result } = renderHook(() => useConverterState({ sourceRoundId: "", heroName: "" }));
+    const { result } = renderHook(() =>
+      useConverterState({ minimumVideoLengthMinutes: 0, sourceRoundId: "", heroName: "" })
+    );
 
     await waitFor(() => {
       expect(result.current.zoomPxPerSec).toBe(MIN_ZOOM_PX_PER_SEC);
@@ -683,7 +1086,9 @@ describe("useConverterState", () => {
   });
 
   it("deletes a segment when local cut marks cover the full segment", async () => {
-    const { result } = renderHook(() => useConverterState({ sourceRoundId: "", heroName: "" }));
+    const { result } = renderHook(() =>
+      useConverterState({ minimumVideoLengthMinutes: 0, sourceRoundId: "", heroName: "" })
+    );
 
     await waitFor(() => {
       expect(result.current.zoomPxPerSec).toBe(MIN_ZOOM_PX_PER_SEC);
@@ -723,7 +1128,9 @@ describe("useConverterState", () => {
   });
 
   it("drops local marks when a segment is removed", async () => {
-    const { result } = renderHook(() => useConverterState({ sourceRoundId: "", heroName: "" }));
+    const { result } = renderHook(() =>
+      useConverterState({ minimumVideoLengthMinutes: 0, sourceRoundId: "", heroName: "" })
+    );
 
     await waitFor(() => {
       expect(result.current.zoomPxPerSec).toBe(MIN_ZOOM_PX_PER_SEC);
@@ -774,7 +1181,9 @@ describe("useConverterState", () => {
   });
 
   it("clears local marks when segments are merged", async () => {
-    const { result } = renderHook(() => useConverterState({ sourceRoundId: "", heroName: "" }));
+    const { result } = renderHook(() =>
+      useConverterState({ minimumVideoLengthMinutes: 0, sourceRoundId: "", heroName: "" })
+    );
 
     await waitFor(() => {
       expect(result.current.zoomPxPerSec).toBe(MIN_ZOOM_PX_PER_SEC);
@@ -813,7 +1222,9 @@ describe("useConverterState", () => {
   });
 
   it("clears local marks when a segment is split", async () => {
-    const { result } = renderHook(() => useConverterState({ sourceRoundId: "", heroName: "" }));
+    const { result } = renderHook(() =>
+      useConverterState({ minimumVideoLengthMinutes: 0, sourceRoundId: "", heroName: "" })
+    );
 
     await waitFor(() => {
       expect(result.current.zoomPxPerSec).toBe(MIN_ZOOM_PX_PER_SEC);
@@ -849,13 +1260,16 @@ describe("useConverterState", () => {
   });
 
   it("rejects overlapping segments while overlap mode is off", async () => {
-    const { result } = renderHook(() => useConverterState({ sourceRoundId: "", heroName: "" }));
+    const { result } = renderHook(() =>
+      useConverterState({ minimumVideoLengthMinutes: 0, sourceRoundId: "", heroName: "" })
+    );
 
     await waitFor(() => {
       expect(result.current.zoomPxPerSec).toBe(MIN_ZOOM_PX_PER_SEC);
     });
 
     act(() => {
+      result.current.setAllowOverlappingSegments(false);
       result.current.setDurationMs(10_000);
       result.current.setMarkInMs(1_000);
       result.current.setMarkOutMs(5_000);
@@ -879,7 +1293,9 @@ describe("useConverterState", () => {
   });
 
   it("adds overlapping segments while overlap mode is on", async () => {
-    const { result } = renderHook(() => useConverterState({ sourceRoundId: "", heroName: "" }));
+    const { result } = renderHook(() =>
+      useConverterState({ minimumVideoLengthMinutes: 0, sourceRoundId: "", heroName: "" })
+    );
 
     await waitFor(() => {
       expect(result.current.zoomPxPerSec).toBe(MIN_ZOOM_PX_PER_SEC);
@@ -914,8 +1330,47 @@ describe("useConverterState", () => {
     expect(result.current.error).toBeNull();
   });
 
+  it("consumes marks after creating a round so C cannot immediately remove it", async () => {
+    const { result } = renderHook(() => useConverterState(options));
+    await act(async () => {
+      result.current.setDurationMs(10000);
+      result.current.setMarkInMs(500);
+      result.current.setMarkOutMs(8000);
+    });
+    act(() => result.current.addSegmentFromMarks());
+    act(() => result.current.addCutFromMarks());
+    expect(result.current.sortedSegments).toHaveLength(1);
+    act(() => result.current.removeSegment(result.current.sortedSegments[0].id));
+    act(() => result.current.undo());
+    expect(result.current.selectedSegment?.startTimeMs).toBe(500);
+  });
+  it("targets the latest cut in Trim after normalization and reopening", async () => {
+    mocks.db.round.findInstalled.mockResolvedValue([makeInstalledRound("a", { endTime: 10000 })]);
+    const { result } = renderHook(() => useConverterState(options));
+    await act(async () => result.current.selectRoundAndEdit("a"));
+    act(() => result.current.setDurationMs(10000));
+    for (const [a, b] of [
+      [1000, 2000],
+      [5000, 6000],
+      [5500, 7000],
+    ]) {
+      act(() => {
+        result.current.setMarkInMs(a);
+        result.current.setMarkOutMs(b);
+      });
+      act(() => result.current.addCutFromMarks());
+    }
+    const selected = () =>
+      result.current.selectedSegment?.cutRanges.find((c) => c.id === result.current.selectedCutId);
+    expect(selected()).toMatchObject({ startTimeMs: 5000, endTimeMs: 7000 });
+    act(() => result.current.goToSelectStep());
+    await act(async () => result.current.selectRoundAndEdit("a"));
+    expect(selected()).toMatchObject({ startTimeMs: 5000, endTimeMs: 7000 });
+  });
   it("skips cuts while preview playback is running", async () => {
-    const { result } = renderHook(() => useConverterState({ sourceRoundId: "", heroName: "" }));
+    const { result } = renderHook(() =>
+      useConverterState({ minimumVideoLengthMinutes: 0, sourceRoundId: "", heroName: "" })
+    );
 
     await waitFor(() => {
       expect(result.current.zoomPxPerSec).toBe(MIN_ZOOM_PX_PER_SEC);
@@ -955,7 +1410,9 @@ describe("useConverterState", () => {
   });
 
   it("does not skip cuts in preview when the toggle is disabled", async () => {
-    const { result } = renderHook(() => useConverterState({ sourceRoundId: "", heroName: "" }));
+    const { result } = renderHook(() =>
+      useConverterState({ minimumVideoLengthMinutes: 0, sourceRoundId: "", heroName: "" })
+    );
 
     await waitFor(() => {
       expect(result.current.zoomPxPerSec).toBe(MIN_ZOOM_PX_PER_SEC);
@@ -996,7 +1453,9 @@ describe("useConverterState", () => {
   });
 
   it("skips cuts in preview when only a later segment has a cut", async () => {
-    const { result } = renderHook(() => useConverterState({ sourceRoundId: "", heroName: "" }));
+    const { result } = renderHook(() =>
+      useConverterState({ minimumVideoLengthMinutes: 0, sourceRoundId: "", heroName: "" })
+    );
 
     await waitFor(() => {
       expect(result.current.zoomPxPerSec).toBe(MIN_ZOOM_PX_PER_SEC);
@@ -1045,7 +1504,9 @@ describe("useConverterState", () => {
   });
 
   it("does not auto-skip cuts in preview while paused", async () => {
-    const { result } = renderHook(() => useConverterState({ sourceRoundId: "", heroName: "" }));
+    const { result } = renderHook(() =>
+      useConverterState({ minimumVideoLengthMinutes: 0, sourceRoundId: "", heroName: "" })
+    );
 
     await waitFor(() => {
       expect(result.current.zoomPxPerSec).toBe(MIN_ZOOM_PX_PER_SEC);
@@ -1085,7 +1546,9 @@ describe("useConverterState", () => {
   });
 
   it("trims the selected segment when a cut reaches its start", async () => {
-    const { result } = renderHook(() => useConverterState({ sourceRoundId: "", heroName: "" }));
+    const { result } = renderHook(() =>
+      useConverterState({ minimumVideoLengthMinutes: 0, sourceRoundId: "", heroName: "" })
+    );
 
     await waitFor(() => {
       expect(result.current.zoomPxPerSec).toBe(MIN_ZOOM_PX_PER_SEC);
@@ -1117,7 +1580,9 @@ describe("useConverterState", () => {
   });
 
   it("removes the selected segment when a cut covers it completely", async () => {
-    const { result } = renderHook(() => useConverterState({ sourceRoundId: "", heroName: "" }));
+    const { result } = renderHook(() =>
+      useConverterState({ minimumVideoLengthMinutes: 0, sourceRoundId: "", heroName: "" })
+    );
 
     await waitFor(() => {
       expect(result.current.zoomPxPerSec).toBe(MIN_ZOOM_PX_PER_SEC);
@@ -1131,6 +1596,8 @@ describe("useConverterState", () => {
 
     act(() => {
       result.current.addSegmentFromMarks();
+      result.current.setMarkInMs(2_000);
+      result.current.setMarkOutMs(8_000);
     });
 
     act(() => {
@@ -1143,7 +1610,9 @@ describe("useConverterState", () => {
   });
 
   it("removes only the selected overlapping segment when a cut covers it completely", async () => {
-    const { result } = renderHook(() => useConverterState({ sourceRoundId: "", heroName: "" }));
+    const { result } = renderHook(() =>
+      useConverterState({ minimumVideoLengthMinutes: 0, sourceRoundId: "", heroName: "" })
+    );
 
     await waitFor(() => {
       expect(result.current.zoomPxPerSec).toBe(MIN_ZOOM_PX_PER_SEC);
@@ -1189,7 +1658,9 @@ describe("useConverterState", () => {
   });
 
   it("trims only the selected overlapping segment when a cut reaches its start", async () => {
-    const { result } = renderHook(() => useConverterState({ sourceRoundId: "", heroName: "" }));
+    const { result } = renderHook(() =>
+      useConverterState({ minimumVideoLengthMinutes: 0, sourceRoundId: "", heroName: "" })
+    );
 
     await waitFor(() => {
       expect(result.current.zoomPxPerSec).toBe(MIN_ZOOM_PX_PER_SEC);
@@ -1238,7 +1709,9 @@ describe("useConverterState", () => {
   });
 
   it("selects the next and previous segment with wrapping", async () => {
-    const { result } = renderHook(() => useConverterState({ sourceRoundId: "", heroName: "" }));
+    const { result } = renderHook(() =>
+      useConverterState({ minimumVideoLengthMinutes: 0, sourceRoundId: "", heroName: "" })
+    );
 
     await waitFor(() => {
       expect(result.current.zoomPxPerSec).toBe(MIN_ZOOM_PX_PER_SEC);
@@ -1279,7 +1752,9 @@ describe("useConverterState", () => {
   });
 
   it("selects the segment under the playhead with p", async () => {
-    const { result } = renderHook(() => useConverterState({ sourceRoundId: "", heroName: "" }));
+    const { result } = renderHook(() =>
+      useConverterState({ minimumVideoLengthMinutes: 0, sourceRoundId: "", heroName: "" })
+    );
 
     await waitFor(() => {
       expect(result.current.zoomPxPerSec).toBe(MIN_ZOOM_PX_PER_SEC);
@@ -1309,7 +1784,9 @@ describe("useConverterState", () => {
   });
 
   it("jumps to the selected segment boundaries with home and end", async () => {
-    const { result } = renderHook(() => useConverterState({ sourceRoundId: "", heroName: "" }));
+    const { result } = renderHook(() =>
+      useConverterState({ minimumVideoLengthMinutes: 0, sourceRoundId: "", heroName: "" })
+    );
 
     await waitFor(() => {
       expect(result.current.zoomPxPerSec).toBe(MIN_ZOOM_PX_PER_SEC);
@@ -1341,7 +1818,9 @@ describe("useConverterState", () => {
   });
 
   it("moves selected segment boundaries to the playhead with s and e", async () => {
-    const { result } = renderHook(() => useConverterState({ sourceRoundId: "", heroName: "" }));
+    const { result } = renderHook(() =>
+      useConverterState({ minimumVideoLengthMinutes: 0, sourceRoundId: "", heroName: "" })
+    );
 
     await waitFor(() => {
       expect(result.current.zoomPxPerSec).toBe(MIN_ZOOM_PX_PER_SEC);
@@ -1385,13 +1864,16 @@ describe("useConverterState", () => {
   });
 
   it("allows boundary shortcuts to cross neighboring segments only when overlap mode is on", async () => {
-    const { result } = renderHook(() => useConverterState({ sourceRoundId: "", heroName: "" }));
+    const { result } = renderHook(() =>
+      useConverterState({ minimumVideoLengthMinutes: 0, sourceRoundId: "", heroName: "" })
+    );
 
     await waitFor(() => {
       expect(result.current.zoomPxPerSec).toBe(MIN_ZOOM_PX_PER_SEC);
     });
 
     act(() => {
+      result.current.setAllowOverlappingSegments(false);
       result.current.setDurationMs(10_000);
       result.current.setMarkInMs(1_000);
       result.current.setMarkOutMs(3_000);
@@ -1440,7 +1922,9 @@ describe("useConverterState", () => {
   });
 
   it("merges the selected segment with the next one when pressing m", async () => {
-    const { result } = renderHook(() => useConverterState({ sourceRoundId: "", heroName: "" }));
+    const { result } = renderHook(() =>
+      useConverterState({ minimumVideoLengthMinutes: 0, sourceRoundId: "", heroName: "" })
+    );
 
     await waitFor(() => {
       expect(result.current.zoomPxPerSec).toBe(MIN_ZOOM_PX_PER_SEC);
@@ -1495,7 +1979,9 @@ describe("useConverterState", () => {
       },
     ]);
 
-    const { result } = renderHook(() => useConverterState({ sourceRoundId: "", heroName: "" }));
+    const { result } = renderHook(() =>
+      useConverterState({ minimumVideoLengthMinutes: 0, sourceRoundId: "", heroName: "" })
+    );
 
     await waitFor(() => {
       expect(result.current.zoomPxPerSec).toBe(MIN_ZOOM_PX_PER_SEC);
@@ -1529,7 +2015,9 @@ describe("useConverterState", () => {
       ],
     });
 
-    const { result } = renderHook(() => useConverterState({ sourceRoundId: "", heroName: "" }));
+    const { result } = renderHook(() =>
+      useConverterState({ minimumVideoLengthMinutes: 0, sourceRoundId: "", heroName: "" })
+    );
 
     await waitFor(() => {
       expect(result.current.zoomPxPerSec).toBe(MIN_ZOOM_PX_PER_SEC);
@@ -1567,7 +2055,9 @@ describe("useConverterState", () => {
       endTimeMs: 5_000,
     });
 
-    const { result } = renderHook(() => useConverterState({ sourceRoundId: "", heroName: "" }));
+    const { result } = renderHook(() =>
+      useConverterState({ minimumVideoLengthMinutes: 0, sourceRoundId: "", heroName: "" })
+    );
 
     await waitFor(() => {
       expect(result.current.zoomPxPerSec).toBe(MIN_ZOOM_PX_PER_SEC);
@@ -1602,7 +2092,9 @@ describe("useConverterState", () => {
   });
 
   it("saves converted rounds with ctrl/cmd+s", async () => {
-    const { result } = renderHook(() => useConverterState({ sourceRoundId: "", heroName: "" }));
+    const { result } = renderHook(() =>
+      useConverterState({ minimumVideoLengthMinutes: 0, sourceRoundId: "", heroName: "" })
+    );
 
     await waitFor(() => {
       expect(result.current.zoomPxPerSec).toBe(MIN_ZOOM_PX_PER_SEC);
@@ -1634,7 +2126,9 @@ describe("useConverterState", () => {
   });
 
   it("sends overlap mode when saving", async () => {
-    const { result } = renderHook(() => useConverterState({ sourceRoundId: "", heroName: "" }));
+    const { result } = renderHook(() =>
+      useConverterState({ minimumVideoLengthMinutes: 0, sourceRoundId: "", heroName: "" })
+    );
 
     await waitFor(() => {
       expect(result.current.zoomPxPerSec).toBe(MIN_ZOOM_PX_PER_SEC);
@@ -1696,7 +2190,9 @@ describe("useConverterState", () => {
       }),
     ]);
 
-    const { result } = renderHook(() => useConverterState({ sourceRoundId: "", heroName: "" }));
+    const { result } = renderHook(() =>
+      useConverterState({ minimumVideoLengthMinutes: 0, sourceRoundId: "", heroName: "" })
+    );
 
     await waitFor(() => {
       expect(result.current.zoomPxPerSec).toBe(MIN_ZOOM_PX_PER_SEC);
@@ -1736,7 +2232,9 @@ describe("useConverterState", () => {
       }),
     ]);
 
-    const { result } = renderHook(() => useConverterState({ sourceRoundId: "", heroName: "" }));
+    const { result } = renderHook(() =>
+      useConverterState({ minimumVideoLengthMinutes: 0, sourceRoundId: "", heroName: "" })
+    );
 
     await waitFor(() => {
       expect(result.current.zoomPxPerSec).toBe(MIN_ZOOM_PX_PER_SEC);
@@ -1802,7 +2300,9 @@ describe("useConverterState", () => {
       ],
     });
 
-    const { result } = renderHook(() => useConverterState({ sourceRoundId: "", heroName: "" }));
+    const { result } = renderHook(() =>
+      useConverterState({ minimumVideoLengthMinutes: 0, sourceRoundId: "", heroName: "" })
+    );
     await act(async () => {
       await result.current.selectRoundAndEdit("round-1");
     });
@@ -1839,7 +2339,11 @@ describe("useConverterState", () => {
     ]);
 
     const { result } = renderHook(() =>
-      useConverterState({ sourceRoundId: "", heroName: "Wrong Prefill" })
+      useConverterState({
+        minimumVideoLengthMinutes: 0,
+        sourceRoundId: "",
+        heroName: "Wrong Prefill",
+      })
     );
     await act(async () => {
       await result.current.selectRoundAndEdit("round-1");
@@ -1860,7 +2364,9 @@ describe("useConverterState", () => {
       }),
     ]);
 
-    const { result } = renderHook(() => useConverterState({ sourceRoundId: "", heroName: "" }));
+    const { result } = renderHook(() =>
+      useConverterState({ minimumVideoLengthMinutes: 0, sourceRoundId: "", heroName: "" })
+    );
 
     await waitFor(() => {
       expect(result.current.zoomPxPerSec).toBe(MIN_ZOOM_PX_PER_SEC);
@@ -1895,7 +2401,9 @@ describe("useConverterState", () => {
   });
 
   it("does not send replacement source rounds for local saves", async () => {
-    const { result } = renderHook(() => useConverterState({ sourceRoundId: "", heroName: "" }));
+    const { result } = renderHook(() =>
+      useConverterState({ minimumVideoLengthMinutes: 0, sourceRoundId: "", heroName: "" })
+    );
 
     await waitFor(() => {
       expect(result.current.zoomPxPerSec).toBe(MIN_ZOOM_PX_PER_SEC);
@@ -1924,7 +2432,9 @@ describe("useConverterState", () => {
   });
 
   it("clears overlay, marks, then selection with escape", async () => {
-    const { result } = renderHook(() => useConverterState({ sourceRoundId: "", heroName: "" }));
+    const { result } = renderHook(() =>
+      useConverterState({ minimumVideoLengthMinutes: 0, sourceRoundId: "", heroName: "" })
+    );
 
     await waitFor(() => {
       expect(result.current.zoomPxPerSec).toBe(MIN_ZOOM_PX_PER_SEC);
@@ -1940,6 +2450,7 @@ describe("useConverterState", () => {
       result.current.addSegmentFromMarks();
     });
 
+    act(() => result.current.showHotkeysOverlay());
     expect(result.current.showHotkeys).toBe(true);
 
     act(() => {
@@ -1960,12 +2471,15 @@ describe("useConverterState", () => {
   });
 
   it("shows and hides the shortcut overlay explicitly and via the toggle shortcut", async () => {
-    const { result } = renderHook(() => useConverterState({ sourceRoundId: "", heroName: "" }));
+    const { result } = renderHook(() =>
+      useConverterState({ minimumVideoLengthMinutes: 0, sourceRoundId: "", heroName: "" })
+    );
 
     await waitFor(() => {
       expect(result.current.zoomPxPerSec).toBe(MIN_ZOOM_PX_PER_SEC);
     });
 
+    act(() => result.current.showHotkeysOverlay());
     expect(result.current.showHotkeys).toBe(true);
 
     act(() => {
@@ -1990,7 +2504,9 @@ describe("useConverterState", () => {
   });
 
   it("ignores shortcuts while an input is focused", async () => {
-    const { result } = renderHook(() => useConverterState({ sourceRoundId: "", heroName: "" }));
+    const { result } = renderHook(() =>
+      useConverterState({ minimumVideoLengthMinutes: 0, sourceRoundId: "", heroName: "" })
+    );
 
     await waitFor(() => {
       expect(result.current.zoomPxPerSec).toBe(MIN_ZOOM_PX_PER_SEC);
@@ -2020,7 +2536,9 @@ describe("useConverterState", () => {
       makeInstalledRound("two", { name: "Two", heroId: null }),
     ]);
 
-    const { result } = renderHook(() => useConverterState({ sourceRoundId: "", heroName: "" }));
+    const { result } = renderHook(() =>
+      useConverterState({ minimumVideoLengthMinutes: 0, sourceRoundId: "", heroName: "" })
+    );
 
     await waitFor(() => {
       expect(result.current.installedSourceOptions).toHaveLength(2);
@@ -2045,10 +2563,48 @@ describe("useConverterState", () => {
     expect(result.current.selectedSourceInfo?.name).toBe("One");
   });
 
+  it.each(["next", "previous"])(
+    "continues %s in the filtered queue after replacing its middle source",
+    async (direction) => {
+      const rounds = ["Lake 10", "Lake 1", "Lake 2", "Pine"].map((name) =>
+        makeInstalledRound(name, { name })
+      );
+      mocks.db.round.findInstalled.mockResolvedValue(rounds);
+      mocks.converterSaveSegments.mockResolvedValue({
+        removedSourceRound: true,
+        rounds: [{ id: "saved" }],
+        stats: { created: 1, updated: 0 },
+      });
+      const { result } = renderHook(() => useConverterState(options));
+      await waitFor(() => expect(result.current.installedSourceOptions.length).toBe(4));
+      act(() =>
+        result.current.setSourceFilters({ query: "lake", script: "missing", order: "match" })
+      );
+      await act(async () => result.current.selectRoundAndEdit("Lake 2"));
+      expect(result.current.unconvertedPositionLabel).toBe("Unconverted 2/3");
+      act(() => result.current.setDurationMs(1000));
+      mocks.db.round.findInstalled.mockResolvedValue(rounds.filter((row) => row.id !== "Lake 2"));
+      await act(async () => result.current.saveConvertedRounds());
+      expect(result.current.unconvertedSourceOptions.map((r) => r.id)).toEqual([
+        "Lake 1",
+        "Lake 10",
+      ]);
+      await act(async () =>
+        direction === "next"
+          ? result.current.loadNextUnconvertedRound()
+          : result.current.loadPreviousUnconvertedRound()
+      );
+      expect(result.current.selectedSourceInfo?.id).toBe(
+        direction === "next" ? "Lake 10" : "Lake 1"
+      );
+    }
+  );
   it("reports when no unconverted candidates exist", async () => {
     mocks.db.round.findInstalled.mockResolvedValue([]);
 
-    const { result } = renderHook(() => useConverterState({ sourceRoundId: "", heroName: "" }));
+    const { result } = renderHook(() =>
+      useConverterState({ minimumVideoLengthMinutes: 0, sourceRoundId: "", heroName: "" })
+    );
 
     await waitFor(() => {
       expect(result.current.zoomPxPerSec).toBe(MIN_ZOOM_PX_PER_SEC);
@@ -2061,8 +2617,65 @@ describe("useConverterState", () => {
     expect(result.current.error).toBe("No unconverted rounds are available.");
   });
 
+  it("releases stale button focus and blocks repeated or modified activation", () => {
+    renderHook(() =>
+      useConverterState({ minimumVideoLengthMinutes: 0, sourceRoundId: "", heroName: "" })
+    );
+    const button = document.createElement("button");
+    document.body.appendChild(button);
+    const press = (key: string, options: KeyboardEventInit = {}) =>
+      button.dispatchEvent(
+        new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...options })
+      );
+    try {
+      button.focus();
+      expect(press("Enter")).toBe(true);
+      expect(press("Enter", { repeat: true })).toBe(false);
+      expect(press("Enter", { shiftKey: true })).toBe(false);
+      act(() => {
+        expect(press(" ", { shiftKey: true })).toBe(false);
+      });
+      button.focus();
+      act(() => {
+        press("i");
+      });
+      expect(document.activeElement).not.toBe(button);
+    } finally {
+      button.remove();
+    }
+  });
+
+  it("leaves typing, composing and word navigation alone and lets Escape exit", () => {
+    const { result } = renderHook(() =>
+      useConverterState({ minimumVideoLengthMinutes: 0, sourceRoundId: "", heroName: "" })
+    );
+    const input = document.createElement("input");
+    document.body.appendChild(input);
+    input.focus();
+    try {
+      for (const options of [
+        { key: "ArrowLeft", altKey: true },
+        { key: "i" },
+        { key: "z", ctrlKey: true },
+        { key: "t", altKey: true, isComposing: true },
+      ]) {
+        expect(
+          input.dispatchEvent(
+            new KeyboardEvent("keydown", { ...options, bubbles: true, cancelable: true })
+          )
+        ).toBe(true);
+      }
+      expect(result.current.markInMs).toBeNull();
+      input.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      expect(document.activeElement).not.toBe(input);
+    } finally {
+      input.remove();
+    }
+  });
   it("focuses target count with Alt+T even when an input is focused", async () => {
-    const { result } = renderHook(() => useConverterState({ sourceRoundId: "", heroName: "" }));
+    const { result } = renderHook(() =>
+      useConverterState({ minimumVideoLengthMinutes: 0, sourceRoundId: "", heroName: "" })
+    );
 
     await waitFor(() => {
       expect(result.current.zoomPxPerSec).toBe(MIN_ZOOM_PX_PER_SEC);
@@ -2093,7 +2706,9 @@ describe("useConverterState", () => {
       makeInstalledRound("two", { name: "Two", heroId: null }),
     ]);
 
-    const { result } = renderHook(() => useConverterState({ sourceRoundId: "", heroName: "" }));
+    const { result } = renderHook(() =>
+      useConverterState({ minimumVideoLengthMinutes: 0, sourceRoundId: "", heroName: "" })
+    );
 
     await waitFor(() => {
       expect(result.current.installedSourceOptions).toHaveLength(2);
@@ -2152,7 +2767,9 @@ describe("useConverterState", () => {
       ],
     });
 
-    const { result } = renderHook(() => useConverterState({ sourceRoundId: "", heroName: "" }));
+    const { result } = renderHook(() =>
+      useConverterState({ minimumVideoLengthMinutes: 0, sourceRoundId: "", heroName: "" })
+    );
 
     await waitFor(() => {
       expect(result.current.zoomPxPerSec).toBe(MIN_ZOOM_PX_PER_SEC);
@@ -2207,7 +2824,9 @@ describe("useConverterState", () => {
       { startTimeMs: 65_000, endTimeMs: 130_000, type: "Normal" },
     ]);
 
-    const { result } = renderHook(() => useConverterState({ sourceRoundId: "", heroName: "" }));
+    const { result } = renderHook(() =>
+      useConverterState({ minimumVideoLengthMinutes: 0, sourceRoundId: "", heroName: "" })
+    );
 
     await waitFor(() => {
       expect(result.current.zoomPxPerSec).toBe(MIN_ZOOM_PX_PER_SEC);
@@ -2248,7 +2867,9 @@ describe("useConverterState", () => {
       ],
     });
 
-    const { result } = renderHook(() => useConverterState({ sourceRoundId: "", heroName: "" }));
+    const { result } = renderHook(() =>
+      useConverterState({ minimumVideoLengthMinutes: 0, sourceRoundId: "", heroName: "" })
+    );
 
     await waitFor(() => {
       expect(result.current.zoomPxPerSec).toBe(MIN_ZOOM_PX_PER_SEC);
@@ -2282,7 +2903,9 @@ describe("useConverterState", () => {
       segments: [{ startTimeMs: 0, endTimeMs: 10000, type: "Normal" }],
     });
 
-    const { result } = renderHook(() => useConverterState({ sourceRoundId: "", heroName: "" }));
+    const { result } = renderHook(() =>
+      useConverterState({ minimumVideoLengthMinutes: 0, sourceRoundId: "", heroName: "" })
+    );
 
     await waitFor(() => {
       expect(result.current.zoomPxPerSec).toBe(MIN_ZOOM_PX_PER_SEC);
@@ -2322,7 +2945,9 @@ describe("useConverterState", () => {
     mocks.db.round.findInstalled.mockImplementationOnce(
       () => new Promise((resolve) => (resolveSlow = resolve))
     );
-    const { result } = renderHook(() => useConverterState({ sourceRoundId: "", heroName: "" }));
+    const { result } = renderHook(() =>
+      useConverterState({ minimumVideoLengthMinutes: 0, sourceRoundId: "", heroName: "" })
+    );
 
     // Slow lookup for a missing round, then a newer hero selection fails fast.
     let slow: Promise<void> = Promise.resolve();
@@ -2353,7 +2978,9 @@ describe("useConverterState", () => {
     mocks.db.round.findInstalled.mockImplementationOnce(
       () => new Promise((resolve) => (resolveSlow = resolve))
     );
-    const { result } = renderHook(() => useConverterState({ sourceRoundId: "", heroName: "" }));
+    const { result } = renderHook(() =>
+      useConverterState({ minimumVideoLengthMinutes: 0, sourceRoundId: "", heroName: "" })
+    );
 
     let slow: Promise<void> = Promise.resolve();
     act(() => {

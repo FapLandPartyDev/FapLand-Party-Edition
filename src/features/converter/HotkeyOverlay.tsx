@@ -5,30 +5,46 @@ import { getConverterShortcutGroups } from "./shortcuts";
 
 type HotkeyOverlayProps = {
   visible: boolean;
+  filter?: string;
 };
 
-export const HotkeyOverlay: React.FC<HotkeyOverlayProps> = ({ visible }) => {
+export const HotkeyOverlay: React.FC<HotkeyOverlayProps> = ({ visible, filter = "" }) => {
   const sfwMode = useSfwMode();
   if (!visible) return null;
 
+  const words = filter.trim().toLowerCase().split(/\s+/);
+  const groups = getConverterShortcutGroups()
+    .map((group) => ({
+      ...group,
+      shortcuts: group.shortcuts.filter((item) => {
+        const text = [
+          item.category,
+          item.keysLabel,
+          item.keysLabel.replaceAll(" ", ""),
+          item.keysLabel.replace("Ctrl/Cmd", "Ctrl"),
+          item.keysLabel.replace("Ctrl/Cmd", "Cmd"),
+          abbreviateNsfwText(item.description, sfwMode),
+        ]
+          .join(" ")
+          .toLowerCase();
+        return words.every((word) =>
+          /\+[a-z0-9]$/.test(word) ? text.split(" ").includes(word) : text.includes(word)
+        );
+      }),
+    }))
+    .filter((group) => group.shortcuts.length);
+  if (!groups.length) return <p role="status">No matching shortcuts. Try “frame” or “cut”.</p>;
   return (
-    <section className="animate-entrance rounded-2xl border border-violet-300/40 bg-black/60 p-5 backdrop-blur-sm">
-      <p className="mb-3 font-[family-name:var(--font-jetbrains-mono)] text-xs uppercase tracking-[0.2em] text-violet-200">
-        Keyboard Shortcuts
-      </p>
-      <div className="grid gap-4 lg:grid-cols-2">
-        {getConverterShortcutGroups().map((group) => (
+    <section aria-label="Keyboard Shortcuts" className="cut-keys">
+      <div>
+        {groups.map((group) => (
           <div key={group.category}>
-            <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.18em] text-violet-100">
-              {group.category}
-            </p>
-            <div className="space-y-1.5">
+            <p>{group.category}</p>
+            <div>
               {group.shortcuts.map((shortcut) => (
-                <div key={shortcut.id} className="flex items-center gap-2 text-xs">
-                  <kbd className="converter-kbd min-w-[6rem] text-center">{shortcut.keysLabel}</kbd>
-                  <span className="text-zinc-300">
-                    {abbreviateNsfwText(shortcut.description, sfwMode)}
-                  </span>
+                <div key={shortcut.id}>
+                  <kbd>{shortcut.keysLabel}</kbd>
+                  <span>{abbreviateNsfwText(shortcut.description, sfwMode)}</span>
                 </div>
               ))}
             </div>

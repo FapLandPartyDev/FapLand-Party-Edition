@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="780" height="218" viewBox="0 0 780 218" font-family="system-ui,sans-serif" font-size="16" fill="#edeaff">
+  <title>Legacy folder creates playlist during import. Web rounds need a queue.</title>
+  <rect width="780" height="218" rx="14" fill="#19172b"/>
+  <g stroke-width="2" fill="none">
+    <path stroke="#87e7d4" d="M56 59H715m-9-7 9 7-9 7"/>
+    <path stroke="#bda8ff" d="M56 159H715m-9-7 9 7-9 7"/>
+  </g>
+  <g fill="#292443" stroke-width="2">
+    <g stroke="#87e7d4"><rect x="22" y="24" width="172" height="70" rx="10"/><rect x="237" y="24" width="260" height="70" rx="10"/><rect x="546" y="24" width="212" height="70" rx="10"/></g>
+    <g stroke="#bda8ff"><rect x="22" y="124" width="172" height="70" rx="10"/><rect x="237" y="124" width="260" height="70" rx="10"/><rect x="546" y="124" width="212" height="70" rx="10"/></g>
+  </g>
+  <g text-anchor="middle">
+    <text x="108" y="65" fill="#87e7d4">Legacy folder</text>
+    <text x="367" y="65">Import and Create Playlist</text>
+    <text x="652" y="65">Single Player</text>
+    <text x="108" y="165" fill="#bda8ff">Wicked pack</text>
+    <text x="367" y="165">Installed Rounds</text>
+    <text x="652" y="165">Build queue</text>
+  </g>
+</svg>

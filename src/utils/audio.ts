@@ -143,20 +143,22 @@ const playTone = (
   startFreq: number,
   endFreq: number,
   durationSec: number,
-  volume: number
+  volume: number,
+  delaySec = 0
 ) => {
   initAudio();
   if (!audioCtx) return;
 
+  const start = audioCtx.currentTime + delaySec;
   const osc = audioCtx.createOscillator();
   const gainNode = audioCtx.createGain();
   retainAudioNode();
 
   osc.type = type;
-  osc.frequency.setValueAtTime(startFreq, audioCtx.currentTime);
+  osc.frequency.setValueAtTime(startFreq, start);
   osc.frequency.exponentialRampToValueAtTime(
     Math.max(1, endFreq),
-    audioCtx.currentTime + durationSec
+    start + durationSec
   );
 
   osc.connect(gainNode);
@@ -168,11 +170,11 @@ const playTone = (
   };
 
   const finalVolume = volume * globalSfxVolume;
-  gainNode.gain.setValueAtTime(finalVolume, audioCtx.currentTime);
-  gainNode.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + durationSec);
+  gainNode.gain.setValueAtTime(finalVolume, start);
+  gainNode.gain.exponentialRampToValueAtTime(0.001, start + durationSec);
 
-  osc.start();
-  osc.stop(audioCtx.currentTime + durationSec);
+  osc.start(start);
+  osc.stop(start + durationSec);
 };
 
 const playSample = (src: string, volume: number, playbackRate = 1, onFail?: () => void) => {
@@ -309,6 +311,12 @@ export const playRoundRewardTickSound = () => {
   playSample(SOUND_ASSETS.select, 0.2, varyRate(1.22, 0.04), () => {
     playTone("square", 840, 980, 0.06, 0.035);
   });
+};
+
+export const playAntiPerkHitSound = () => {
+  if (globalSfxVolume <= 0) return;
+  playTone("triangle", 780, 360, 0.18, 0.16);
+  playTone("triangle", 510, 155, 0.36, 0.2, 0.125);
 };
 
 export const playAntiPerkBeatSound = () => {

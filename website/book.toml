@@ -1,0 +1,16 @@
+[book]
+title = "Fapland user guide"
+description = "Make playlists, play boards and connect tools."
+language = "en"
+
+[build]
+create-missing = false
+
+[output.html]
+default-theme = "navy"
+preferred-dark-theme = "navy"
+no-section-label = true
+additional-css = ["guide.css"]
+
+[output.html.search]
+limit-results = 24

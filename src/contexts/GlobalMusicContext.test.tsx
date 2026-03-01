@@ -292,6 +292,44 @@ describe("GlobalMusicContext", () => {
     });
   });
 
+  it.each(["track", "queue"] as const)(
+    "replays the same track in %s mode across pauses",
+    async (mode) => {
+      const tracks = [
+        { id: "t1", filePath: "/music/one.mp3", name: "one.mp3" },
+        { id: "t2", filePath: "/music/two.mp3", name: "two.mp3" },
+      ];
+      mocks.getQuery.mockImplementation(async ({ key }: { key: string }) => {
+        if (key === "music.queue") return mode === "queue" ? tracks.slice(0, 1) : tracks;
+        if (key === "music.loopMode") return mode;
+        return null;
+      });
+      renderProviders();
+      const audio = audioInstances[0]!;
+      await waitFor(() => expect(audio.play).toHaveBeenCalledTimes(1));
+
+      const finishTrack = async () => {
+        await act(async () => {
+          audio.currentTime = audio.duration;
+          audio.pause();
+          audio.dispatchEvent(new Event("ended"));
+        });
+        expect(audio.currentTime).toBe(0);
+        expect(audio.paused).toBe(false);
+        expect(screen.getByTestId("track").textContent).toBe("one.mp3");
+      };
+
+      await finishTrack();
+      audio.currentTime = 37;
+      act(() => screen.getByText("pause").click());
+      expect(audio.paused).toBe(true);
+      await act(async () => screen.getByText("play").click());
+      expect(audio.currentTime).toBe(37);
+      expect(audio.paused).toBe(false);
+      await finishTrack();
+    }
+  );
+
   it("advances and stops at the end when loop mode is off", async () => {
     renderProviders();
 

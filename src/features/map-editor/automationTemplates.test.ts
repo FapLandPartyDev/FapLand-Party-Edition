@@ -28,6 +28,9 @@ function makeConfig(): EditorGraphConfig {
     pathChoiceTimeoutMs: 6000,
     perkSelection: { optionsPerPick: 3, triggerChancePerCompletedRound: 0.35 },
     perkPool: { enabledPerkIds: [], enabledAntiPerkIds: [] },
+    intermediarySelection: { minPerTriggeredRound: 1, maxPerTriggeredRound: 1 },
+    resetIntermediaryProbabilityAfterTrigger: false,
+    resetAntiPerkProbabilityAfterTrigger: false,
     probabilityScaling: {
       initialIntermediaryProbability: 0,
       initialAntiPerkProbability: 0,

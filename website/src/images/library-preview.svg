@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 780 90" font-family="system-ui,sans-serif">
+  <title>Dawn preview with Close beside Haptics Menu</title>
+  <rect width="780" height="90" rx="14" fill="#19172b"/>
+  <text x="26" y="51" font-size="18" font-weight="600" fill="#edeaff">Dawn · Preview</text>
+  <g stroke-opacity=".7" fill-opacity=".15">
+    <rect x="368" y="24" width="166" height="42" rx="7" stroke="#67e8f9" fill="#06b6d4"/>
+    <rect x="546" y="24" width="98" height="42" rx="7" stroke="#fda4af" fill="#f43f5e"/>
+    <rect x="656" y="24" width="98" height="42" rx="7" stroke="#c4b5fd" fill="#a78bfa"/>
+  </g>
+  <g text-anchor="middle" font-size="16" font-weight="600">
+    <text x="451" y="51" fill="#cffafe">HAPTICS MENU</text>
+    <text x="595" y="51" fill="#fff1f2">CLOSE</text>
+    <text x="705" y="51" fill="#edeaff">MORE</text>
+  </g>
+</svg>

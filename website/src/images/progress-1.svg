@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="780" height="174" viewBox="0 0 780 174" font-family="system-ui,sans-serif"><title>Four completed rounds · success · two muted ranks — Base · 10 XP, Rounds · 16 XP, Success · 40 XP, Bonus · 6 XP, Total · 72 XP</title>
+<rect width="780" height="174" rx="14" fill="#19172b"/><text x="26" y="33" font-size="17" font-weight="600" fill="#edeaff">Four completed rounds · success · two muted ranks</text>
+<rect x="25" y="92" width="138" height="66" rx="9" fill="#87e7d4" fill-opacity=".09"/>
+<text x="94" y="119" text-anchor="middle" fill="#87e7d4" font-weight="700" font-size="18">Base</text>
+<text x="94" y="143" text-anchor="middle" fill="#ddd9ef" font-weight="400" font-size="15">10 XP</text>
+<path stroke="#756a99" stroke-width="3" d="M94,74 L242,74"/><rect x="173" y="92" width="138" height="66" rx="9" fill="#bda8ff" fill-opacity=".09"/>
+<text x="242" y="119" text-anchor="middle" fill="#bda8ff" font-weight="700" font-size="18">Rounds</text>
+<text x="242" y="143" text-anchor="middle" fill="#ddd9ef" font-weight="400" font-size="15">16 XP</text>
+<path stroke="#756a99" stroke-width="3" d="M242,74 L390,74"/><rect x="321" y="92" width="138" height="66" rx="9" fill="#ffc78b" fill-opacity=".09"/>
+<text x="390" y="119" text-anchor="middle" fill="#ffc78b" font-weight="700" font-size="18">Success</text>
+<text x="390" y="143" text-anchor="middle" fill="#ddd9ef" font-weight="400" font-size="15">40 XP</text>
+<path stroke="#756a99" stroke-width="3" d="M390,74 L538,74"/><rect x="469" y="92" width="138" height="66" rx="9" fill="#8bcaff" fill-opacity=".09"/>
+<text x="538" y="119" text-anchor="middle" fill="#8bcaff" font-weight="700" font-size="18">Bonus</text>
+<text x="538" y="143" text-anchor="middle" fill="#ddd9ef" font-weight="400" font-size="15">6 XP</text>
+<path stroke="#756a99" stroke-width="3" d="M538,74 L686,74"/><rect x="617" y="92" width="138" height="66" rx="9" fill="#f8aabd" fill-opacity=".09"/>
+<text x="686" y="119" text-anchor="middle" fill="#f8aabd" font-weight="700" font-size="18">Total</text>
+<text x="686" y="143" text-anchor="middle" fill="#ddd9ef" font-weight="400" font-size="15">72 XP</text>
+<circle cx="94" cy="74" r="13" fill="#292443" stroke="#bda8ff" stroke-width="2"/><text x="94" y="79" font-size="14" text-anchor="middle" fill="white">1</text>
+<circle cx="242" cy="74" r="13" fill="#292443" stroke="#bda8ff" stroke-width="2"/><text x="242" y="79" font-size="14" text-anchor="middle" fill="white">2</text>
+<circle cx="390" cy="74" r="13" fill="#292443" stroke="#bda8ff" stroke-width="2"/><text x="390" y="79" font-size="14" text-anchor="middle" fill="white">3</text>
+<circle cx="538" cy="74" r="13" fill="#292443" stroke="#bda8ff" stroke-width="2"/><text x="538" y="79" font-size="14" text-anchor="middle" fill="white">4</text>
+<circle cx="686" cy="74" r="13" fill="#292443" stroke="#bda8ff" stroke-width="2"/><text x="686" y="79" font-size="14" text-anchor="middle" fill="white">5</text>
+</svg>

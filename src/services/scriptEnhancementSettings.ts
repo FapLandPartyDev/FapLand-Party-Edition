@@ -10,7 +10,7 @@ import {
   type EnhancementPatterns,
 } from "./haptics/enhancementPatterns";
 
-const reads = new Map<string, Promise<ScriptEnhancement>>();
+const reads = new Map<string, Promise<ScriptEnhancement | undefined>>();
 const profiles = new Map<HapticsProviderId, Promise<EnhancementSpeedProfile>>();
 const profileKey = (provider: HapticsProviderId) => `game.funscript.enhancementSpeed.${provider}`;
 export function readEnhancementSpeedProfile(
@@ -151,12 +151,40 @@ function migrateScriptEnhancements(): Promise<void> {
   return migration;
 }
 
-export function readScriptEnhancement(uri: string): Promise<ScriptEnhancement> {
+const defaultsKey = "game.funscript.enhancementDefaults";
+let defaultsRead: Promise<ScriptEnhancement> | undefined;
+
+export function readScriptEnhancementDefaults(): Promise<ScriptEnhancement> {
+  defaultsRead ??= trpc.store.get
+    .query({ key: defaultsKey })
+    .then(normalizeScriptEnhancement)
+    .catch((error: unknown) => {
+      defaultsRead = undefined;
+      throw error;
+    });
+  return defaultsRead;
+}
+
+export async function saveScriptEnhancementDefaults(value: ScriptEnhancement) {
+  const normalized = normalizeScriptEnhancement(value);
+  await trpc.store.set.mutate({ key: defaultsKey, value: normalized });
+  defaultsRead = Promise.resolve(normalized);
+  return normalized;
+}
+
+export async function resetAllScriptEnhancements() {
+  await migrateScriptEnhancements();
+  await trpc.store.set.mutate({ key: SCRIPT_ENHANCEMENT_KEY, value: {} });
+  reads.clear();
+}
+
+// Cache only overrides so scripts without one follow the latest defaults.
+function readOverride(uri: string) {
   const existing = reads.get(uri);
   if (existing) return existing;
   const pending = migrateScriptEnhancements()
     .then(() => trpc.store.get.query({ key: keyFor(uri) }))
-    .then(normalizeScriptEnhancement)
+    .then((value) => (value == null ? undefined : normalizeScriptEnhancement(value)))
     .catch((error: unknown) => {
       reads.delete(uri);
       throw error;
@@ -174,4 +202,16 @@ export async function saveScriptEnhancement(
   await trpc.store.set.mutate({ key: keyFor(uri), value: normalized });
   reads.set(uri, Promise.resolve(normalized));
   return normalized;
+}
+
+export async function readScriptEnhancement(uri: string): Promise<ScriptEnhancement> {
+  return (await readOverride(uri)) ?? readScriptEnhancementDefaults();
+}
+
+export async function resetScriptEnhancement(uri: string) {
+  const defaults = await readScriptEnhancementDefaults();
+  await migrateScriptEnhancements();
+  await trpc.store.set.mutate({ key: keyFor(uri), value: null });
+  reads.set(uri, Promise.resolve(undefined));
+  return defaults;
 }

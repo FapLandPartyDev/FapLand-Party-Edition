@@ -286,6 +286,7 @@ function getCanvasNodePositions() {
 
 async function enterEditor() {
   fireEvent.click(await screen.findByRole("button", { name: "Edit map" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Design" }));
   await screen.findByPlaceholderText("Search tiles");
 }
 
@@ -649,6 +650,7 @@ describe("MapEditorRoute", () => {
   it("auto-opens tested playlist when returning from game", async () => {
     window.sessionStorage.setItem("mapEditor.testPlaylistId", "playlist-1");
     render(<Component />);
+    fireEvent.click(await screen.findByRole("button", { name: "Design" }));
     await screen.findByTestId("tool-value");
     expect(mocks.playlists.getById).toHaveBeenCalledWith("playlist-1");
     expect(screen.queryByText("Select Playlist")).toBeNull();
@@ -684,11 +686,106 @@ describe("MapEditorRoute", () => {
 
     render(<Component />);
 
+    fireEvent.click(await screen.findByRole("button", { name: "Design" }));
     await screen.findByTestId("tool-value");
     expect(mocks.playlists.getById).toHaveBeenCalledWith("playlist-1");
     await waitFor(() => {
       expect(screen.getByTestId("node-count").textContent).toBe("5");
     });
+  });
+
+  it("places pictured rounds repeatedly on the chosen gated branch and undoes just one", async () => {
+    mocks.loaderData.installedRounds = ["Iris", "Rowan"].map((author, i) => ({
+      name: "Dawn",
+      id: "r" + i,
+      author,
+      type: "Normal",
+      difficulty: i + 1,
+      resources: [],
+      previewImage: "data:image/gif;base64," + i,
+    }));
+    render(<Component />);
+    fireEvent.click(await screen.findByRole("button", { name: "Edit map" }));
+    fireEvent.click(screen.getAllByRole("button", { name: /Add step between/ })[1]);
+    fireEvent.click(screen.getByText("Other steps"));
+    fireEvent.click(screen.getByText("Add choice"));
+    fireEvent.change(screen.getAllByLabelText("Gate cost")[1], { target: { value: "50" } });
+    const destination = screen.getByLabelText("Choose a destination") as HTMLSelectElement;
+    fireEvent.change(destination, { target: { value: destination.options[2].value } });
+    const input = screen.getByRole("combobox", { name: "Search rounds" });
+    expect(document.activeElement).toBe(input);
+    fireEvent.change(input, { target: { value: "missing" } });
+    expect(screen.queryAllByRole("option")).toHaveLength(0);
+    fireEvent.change(input, { target: { value: "dawn" } });
+    const option = screen.getAllByRole("option")[1];
+    expect(option.querySelector("img")?.getAttribute("src")).toBe("data:image/gif;base64,1");
+    fireEvent.click(option);
+    expect(document.activeElement).toBe(input);
+    fireEvent.keyDown(input, { key: "Enter" });
+    const config = () =>
+      (
+        mocks.canvasProps as {
+          config: {
+            nodes: { id: string; name: string; roundRef?: { idHint: string } }[];
+            edges: { fromNodeId: string; toNodeId: string; gateCost: number }[];
+          };
+        }
+      ).config;
+    const placed = () => config().nodes.filter((n) => n.roundRef?.idHint === "r1");
+    expect(placed()).toHaveLength(2);
+    expect(config().edges.find((e) => e.gateCost === 50)?.toNodeId).toBe(placed()[0].id);
+    expect(config().edges.find((e) => e.fromNodeId === placed()[0].id)?.toNodeId).toBe(
+      placed()[1].id
+    );
+    fireEvent.keyDown(input, { key: "Escape" });
+    expect(screen.queryByRole("combobox", { name: "Search rounds" })).toBeNull();
+    fireEvent.click(screen.getByText("Undo"));
+    expect(placed()).toHaveLength(1);
+  });
+  it("builds a choice in one undo step, edits the gate and tests the same graph", async () => {
+    render(<Component />);
+    fireEvent.click(await screen.findByRole("button", { name: "Edit map" }));
+    expect(await screen.findByText("Route outline")).toBeDefined();
+    fireEvent.click(screen.getAllByRole("button", { name: /Add step between/ })[1]);
+    fireEvent.click(screen.getByText("Add choice"));
+    expect(screen.getAllByLabelText("Gate cost")).toHaveLength(2);
+    fireEvent.click(screen.getByText("Undo"));
+    expect(screen.queryByLabelText("Gate cost")).toBeNull();
+    fireEvent.click(screen.getByText("Redo"));
+    fireEvent.change(screen.getAllByLabelText("Gate cost")[1], { target: { value: "50" } });
+    fireEvent.click(screen.getByText("Route A"));
+    fireEvent.change(screen.getByLabelText("Step type"), { target: { value: "round" } });
+    const canvas = mocks.canvasProps as {
+      config: { nodes: unknown[]; edges: { gateCost: number }[] };
+    };
+    expect(canvas.config.nodes).toHaveLength(8);
+    expect(canvas.config.edges.some((e) => e.gateCost === 50)).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Test" }));
+    expect(screen.getByRole("button", { name: /Test from/ })).toBeDefined();
+    fireEvent.change(screen.getByLabelText("Starting step"), { target: { value: "" } });
+    expect(screen.getByText("Test Map")).toBeDefined();
+    fireEvent.click(screen.getByText("Design"));
+    expect(screen.getByTestId("node-count").textContent).toBe("8");
+  });
+
+  it("retains a collapsed fork, lets users correct tile types, and confirms deleting a choice", async () => {
+    render(<Component />);
+    fireEvent.click(await screen.findByRole("button", { name: "Edit map" }));
+    fireEvent.click(screen.getAllByRole("button", { name: /Add step between/ })[1]);
+    fireEvent.click(screen.getByText("Add choice"));
+    fireEvent.click(screen.getByRole("button", { name: "Routes at Choice" }));
+    fireEvent.click(screen.getByRole("button", { name: "Start" }));
+    expect(screen.queryByText("Route A")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Routes at Choice" }));
+    fireEvent.click(screen.getByText("Route A"));
+    fireEvent.change(screen.getByLabelText("Step type"), { target: { value: "round" } });
+    fireEvent.change(screen.getByLabelText("Step type"), { target: { value: "path" } });
+    fireEvent.click(screen.getByText("Choice"));
+    fireEvent.click(screen.getByText("Remove choice"));
+    fireEvent.click(screen.getByText("Remove all"));
+    expect(screen.queryByText("Choice")).toBeNull();
+    fireEvent.click(screen.getByText("Undo"));
+    expect(screen.getByText("Choice")).toBeDefined();
   });
 
   it("arms place mode and keeps sticky placement active", async () => {
@@ -995,6 +1092,7 @@ describe("MapEditorRoute", () => {
     render(<Component />);
     await enterEditor();
 
+    fireEvent.click(screen.getByRole("button", { name: "Test" }));
     fireEvent.click(screen.getByRole("button", { name: "Test Map" }));
 
     await waitFor(() => {
@@ -1061,7 +1159,7 @@ describe("MapEditorRoute", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Apply Layout" }));
     await waitFor(() => {
-      expect(screen.getByText(/unsaved/i)).toBeDefined();
+      expect(screen.getByText(/Autosave pending|Draft saved|Saving…/i)).toBeDefined();
     });
 
     fireEvent.click(screen.getByRole("button", { name: "Export Fplay" }));
@@ -1083,7 +1181,7 @@ describe("MapEditorRoute", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Apply Layout" }));
     await waitFor(() => {
-      expect(screen.getByText(/unsaved/i)).toBeDefined();
+      expect(screen.getByText(/Autosave pending|Draft saved|Saving…/i)).toBeDefined();
     });
 
     fireEvent.click(screen.getByRole("button", { name: "Export Pack" }));
@@ -1451,7 +1549,7 @@ describe("MapEditorRoute", () => {
       const field = screen.getByLabelText("Description") as HTMLTextAreaElement;
       expect(field.value).toBe("Existing description");
       fireEvent.change(field, { target: { value: description } });
-      expect(screen.getByText("• unsaved")).toBeDefined();
+      expect(screen.getByText(/Autosave pending|Draft saved|Saving…/i)).toBeDefined();
       await waitFor(
         () => {
           expect(mocks.playlists.saveEditorDraft).toHaveBeenCalledWith(

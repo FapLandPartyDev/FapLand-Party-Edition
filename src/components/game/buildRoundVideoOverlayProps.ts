@@ -35,11 +35,11 @@ type RoundVideoOverlaySessionConfig = Pick<
   | "onOptionsActionsChange"
   | "onDifficultyControlChange"
   | "allowDebugRoundControls"
+  | "allowTestSkip"
   | "extraModifiers"
   | "onFunscriptFrame"
   | "onUiVisibilityChange"
   | "onPreviewStateChange"
-  | "lastLogMessage"
   | "boardSequence"
   | "idleBoardSequence"
   | "onCompleteBoardSequence"
@@ -91,11 +91,11 @@ export function buildRoundVideoOverlayProps({
     onOptionsActionsChange: session?.onOptionsActionsChange,
     onDifficultyControlChange: session?.onDifficultyControlChange,
     allowDebugRoundControls: session?.allowDebugRoundControls,
+    allowTestSkip: session?.allowTestSkip,
     extraModifiers: session?.extraModifiers,
     onFunscriptFrame: session?.onFunscriptFrame,
     onUiVisibilityChange: session?.onUiVisibilityChange,
     onPreviewStateChange: session?.onPreviewStateChange,
-    lastLogMessage: session?.lastLogMessage,
     boardSequence: session?.boardSequence,
     idleBoardSequence: session?.idleBoardSequence,
     onCompleteBoardSequence: session?.onCompleteBoardSequence,
@@ -172,7 +172,7 @@ export type GameplayRoundVideoOverlayLaunchConfig = {
   initialShowAntiPerkBeatbar?: boolean;
   initialShowDisconnectedHapticsStatus?: boolean;
   allowDebugRoundControls?: boolean;
-  lastLogMessage?: string;
+  allowTestSkip?: boolean;
   boardSequence?: "milker" | "jackhammer" | null;
   idleBoardSequence?: "no-rest" | null;
   onCompleteBoardSequence?: (perkId: "milker" | "jackhammer") => void;
@@ -225,7 +225,7 @@ export function buildGameplayRoundVideoOverlayProps(
       onUiVisibilityChange: config.onUiVisibilityChange,
       onPreviewStateChange: config.onPreviewStateChange,
       allowDebugRoundControls: config.allowDebugRoundControls,
-      lastLogMessage: config.lastLogMessage,
+      allowTestSkip: config.allowTestSkip,
       boardSequence: config.boardSequence,
       idleBoardSequence: config.idleBoardSequence,
       onCompleteBoardSequence: config.onCompleteBoardSequence,

@@ -64,6 +64,26 @@ describe("converter segment helpers", () => {
     ]);
   });
 
+  it("keeps extracted invasions immediately below their source even with a competing overlap", () => {
+    const parent = makeSegment("lake", 0, 10000);
+    const other = makeSegment("ridge", 1000, 9000);
+    const invasion: SegmentDraft = {
+      ...makeSegment("gap", 2000, 3000),
+      type: "Interjection",
+      invasionOf: "lake",
+    };
+    const assigned = assignSegmentLanes([other, invasion, parent]);
+    expect(assigned.map(({ segment, lane }) => [segment.id, lane])).toEqual([
+      ["lake", 0],
+      ["ridge", 2],
+      ["gap", 1],
+    ]);
+    // Fresh installed IDs can be paired from the exclusion after publishing.
+    parent.cutRanges = [{ id: "cut", startTimeMs: 2000, endTimeMs: 3000 }];
+    expect(
+      assignSegmentLanes([other, { ...invasion, invasionOf: undefined }, parent]).map((r) => r.lane)
+    ).toEqual([0, 2, 1]);
+  });
   it("does not advance ordinals for excluded segments", () => {
     const first = makeSegment("one", 0, 1_000);
     const interjection = {

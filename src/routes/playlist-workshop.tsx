@@ -2004,6 +2004,7 @@ function PlaylistWorkshopPage() {
     await navigate({
       to: "/game",
       search: {
+        workshopTest: true,
         playlistId: activePlaylist.id,
         launchNonce: Date.now(),
       },

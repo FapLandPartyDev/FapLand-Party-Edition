@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="780" height="214" viewBox="0 0 780 214" font-family="system-ui, sans-serif">
+<title>One folder  ·  same base name</title>
+<desc>Primary · Summit.funscript → L0. Sibling · Summit.roll.funscript → Roll axis. Sibling · Summit.pitch.funscript → Pitch axis</desc>
+<rect x="0" y="0" width="780" height="214" rx="9" fill="#19172b"/>
+<text x="24" y="34" font-size="20" fill="#f2effc" font-weight="700">One folder  ·  same base name</text>
+<rect x="19" y="50" width="742" height="44" rx="9" fill="#233b41"/><text x="32" y="78" font-size="16" fill="#89ead4" font-weight="700">Primary</text><text x="249" y="78" font-size="17" fill="#f2effc" font-weight="500">Summit.funscript</text><path d="M474 72h27m-7 -7l7 7-7 7" stroke="#c4acff" stroke-width="2.5" fill="none"/><text x="520" y="78" font-size="16" fill="#f2effc" font-weight="500">L0</text>
+<rect x="19" y="101" width="742" height="44" rx="9" fill="#292541"/><text x="32" y="129" font-size="16" fill="#c4acff" font-weight="700">Sibling</text><text x="249" y="129" font-size="17" fill="#f2effc" font-weight="500">Summit.roll.funscript</text><path d="M474 123h27m-7 -7l7 7-7 7" stroke="#c4acff" stroke-width="2.5" fill="none"/><text x="520" y="129" font-size="16" fill="#f2effc" font-weight="500">Roll axis</text>
+<rect x="19" y="152" width="742" height="44" rx="9" fill="#292541"/><text x="32" y="180" font-size="16" fill="#c4acff" font-weight="700">Sibling</text><text x="249" y="180" font-size="17" fill="#f2effc" font-weight="500">Summit.pitch.funscript</text><path d="M474 174h27m-7 -7l7 7-7 7" stroke="#c4acff" stroke-width="2.5" fill="none"/><text x="520" y="180" font-size="16" fill="#f2effc" font-weight="500">Pitch axis</text>
+
+</svg>

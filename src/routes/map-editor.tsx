@@ -1,3 +1,16 @@
+import {
+  Map as MapIcon,
+  ListTree,
+  Palette,
+  Play,
+  Maximize,
+  Minus,
+  Plus,
+  Undo2,
+  Redo2,
+  Save,
+} from "lucide-react";
+import { BuildOutline } from "../features/map-editor/components/BuildOutline";
 import { grantsSkip } from "../game/roundControls";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { Trans, useLingui } from "@lingui/react/macro";
@@ -43,7 +56,6 @@ import {
   type EditorNode,
   type EditorSelectionState,
   type EditorTextAnnotation,
-  type GraphToLinearConversionResult,
   type HeroChainNodeInput,
   type MapEditorTool,
   type MapRoundBulkAction,
@@ -57,7 +69,11 @@ import {
   isTextInputElement,
   resolveStartNodeId,
 } from "../features/map-editor/editorInteractions";
-import { cloneNodeWithOffset, snapPointToGrid } from "../features/map-editor/editorGeometry";
+import {
+  computeNodeBounds,
+  cloneNodeWithOffset,
+  snapPointToGrid,
+} from "../features/map-editor/editorGeometry";
 import {
   loadTileCatalog,
   type TileCatalog,
@@ -603,8 +619,12 @@ function MapEditorPage() {
   const [discardImportDialogOpen, setDiscardImportDialogOpen] = useState(false);
   const [failedSaveExitTarget, setFailedSaveExitTarget] = useState<"home" | "picker" | null>(null);
   const [config, setConfig] = useState<EditorGraphConfig>(makeStartingConfig);
+  const [workspace, setWorkspace] = useState<"build" | "design" | "test">("build");
+  const [arrange, setArrange] = useState(false);
+  const design = workspace === "design";
+  const canvasHost = useRef<HTMLDivElement>(null);
+  const [previewView, setPreviewView] = useState(DEFAULT_EDITOR_VIEWPORT);
   const configRef = useRef(config);
-  configRef.current = config;
 
   const [selection, setSelection] = useState<EditorSelectionState>(EMPTY_EDITOR_SELECTION);
   const [connectFromNodeId, setConnectFromNodeId] = useState<string | null>(null);
@@ -644,16 +664,16 @@ function MapEditorPage() {
   const [helpOpen, setHelpOpen] = useState(false);
   const editorScopeRef = useRef<HTMLDivElement | null>(null);
   const selectedPlaylistIdRef = useRef<string | null>(selectedPlaylistId);
-  selectedPlaylistIdRef.current = selectedPlaylistId;
   const playlistPickerRevisionRef = useRef(0);
   const draftSaveWorkerRef = useRef<Promise<boolean> | null>(null);
   const draftSaveRequestedRef = useRef(false);
   const skipNextAutosaveRef = useRef(false);
 
-  const undoManagerRef = useRef(
-    new UndoManager<EditorGraphConfig>(makeStartingConfig(), {
-      isEqual: (left, right) => JSON.stringify(left) === JSON.stringify(right),
-    })
+  const [undoManager] = useState(
+    () =>
+      new UndoManager<EditorGraphConfig>(config, {
+        isEqual: (left, right) => JSON.stringify(left) === JSON.stringify(right),
+      })
   );
 
   const dragSessionRef = useRef<{ active: boolean; moved: boolean }>({
@@ -670,12 +690,11 @@ function MapEditorPage() {
   } = useCustomRoadPalettes();
 
   const syncHistoryState = useCallback(() => {
-    const manager = undoManagerRef.current;
     setHistoryState({
-      canUndo: manager.canUndo(),
-      canRedo: manager.canRedo(),
+      canUndo: undoManager.canUndo(),
+      canRedo: undoManager.canRedo(),
     });
-  }, []);
+  }, [undoManager]);
 
   const updateGraphConfig = useCallback(
     (updater: GraphUpdateFn, commit = true): boolean => {
@@ -687,13 +706,13 @@ function MapEditorPage() {
       setIsDirty(true);
       setSaveNotice(null);
       if (commit) {
-        undoManagerRef.current.push(next);
+        undoManager.push(next);
         syncHistoryState();
         setAutosaveRevision((revision) => revision + 1);
       }
       return true;
     },
-    [syncHistoryState]
+    [syncHistoryState, undoManager]
   );
 
   const flashPlacedNode = useCallback((nodeId: string) => {
@@ -787,25 +806,19 @@ function MapEditorPage() {
     };
   }, []);
 
-  useEffect(() => {
-    if (!connectFromNodeId) return;
-    if (!config.nodes.some((node) => node.id === connectFromNodeId)) {
-      setConnectFromNodeId(null);
-    }
-  }, [config.nodes, connectFromNodeId]);
-
-  useEffect(() => {
-    if (!selectedAutomationRuleId) return;
-    if (!(config.automations ?? []).some((rule) => rule.id === selectedAutomationRuleId)) {
-      setSelectedAutomationRuleId(null);
-    }
-  }, [config.automations, selectedAutomationRuleId]);
-
-  useEffect(() => {
-    if (tool !== "connect") {
-      setConnectFromNodeId(null);
-    }
-  }, [tool]);
+  // Clear stale targets before painting a changed graph or tool.
+  if (
+    connectFromNodeId &&
+    (tool !== "connect" || !config.nodes.some((node) => node.id === connectFromNodeId))
+  ) {
+    setConnectFromNodeId(null);
+  }
+  if (
+    selectedAutomationRuleId &&
+    !config.automations?.some((rule) => rule.id === selectedAutomationRuleId)
+  ) {
+    setSelectedAutomationRuleId(null);
+  }
 
   const selectedPlaylist = useMemo(
     () =>
@@ -975,7 +988,7 @@ function MapEditorPage() {
     (nextConfig: EditorGraphConfig) => {
       setConfig(nextConfig);
       configRef.current = nextConfig;
-      undoManagerRef.current.reset(nextConfig);
+      undoManager.reset(nextConfig);
       syncHistoryState();
       setSelection(EMPTY_EDITOR_SELECTION);
       setConnectFromNodeId(null);
@@ -986,7 +999,7 @@ function MapEditorPage() {
       setIsDirty(false);
       setSaveNotice(null);
     },
-    [syncHistoryState]
+    [syncHistoryState, undoManager]
   );
 
   const applyDraftSnapshot = useCallback(
@@ -1013,6 +1026,8 @@ function MapEditorPage() {
     async (playlist: StoredPlaylist) => {
       playSelectSound();
       skipNextAutosaveRef.current = true;
+      setWorkspace("build");
+      setArrange(false);
       setSelectedPlaylistId(playlist.id);
       selectedPlaylistIdRef.current = playlist.id;
       setPlaylistNameDraft(playlist.name);
@@ -1103,7 +1118,10 @@ function MapEditorPage() {
 
   useEffect(() => {
     if (selectedPlaylistId) return;
-    void refreshPlaylistPickerData();
+    // Let an automatically reopened test playlist take precedence.
+    queueMicrotask(() => {
+      if (!selectedPlaylistIdRef.current) void refreshPlaylistPickerData();
+    });
   }, [refreshPlaylistPickerData, selectedPlaylistId]);
 
   const perkOptions = useMemo(
@@ -1191,11 +1209,9 @@ function MapEditorPage() {
       : selectedImportReview
         ? "Review Auto-Resolve"
         : null;
-  const linearConversionPreview = useMemo<GraphToLinearConversionResult>(
-    () => convertEditorGraphToLinearBoardConfig(config),
-    [config]
-  );
   const linearConversionDialogMessage = useMemo(() => {
+    if (!linearConversionDialogOpen) return "";
+    const linearConversionPreview = convertEditorGraphToLinearBoardConfig(config);
     const droppedNodeCount = linearConversionPreview.droppedNodeIds.length;
     const droppedEdgeCount = linearConversionPreview.droppedEdgeIds.length;
     const base = t`This conversion follows the first path from Start. Branches, graph-only nodes, text, gates, labels, and map styling may be lost if the map is complicated.`;
@@ -1204,11 +1220,7 @@ function MapEditorPage() {
         ? t`This conversion would drop ${droppedNodeCount} nodes and ${droppedEdgeCount} edges.`
         : "";
     return counts ? `${base}\n\n${counts}` : base;
-  }, [
-    linearConversionPreview.droppedEdgeIds.length,
-    linearConversionPreview.droppedNodeIds.length,
-    t,
-  ]);
+  }, [config, linearConversionDialogOpen, t]);
 
   const selectedNode = useMemo(
     () =>
@@ -1299,15 +1311,25 @@ function MapEditorPage() {
     );
   }, [activePlacementKind, filteredTiles, tileCatalog.tiles]);
 
+  const displayNames = useMemo(
+    () =>
+      new Map(
+        config.nodes.map((n) => [n.id, n.kind === "round" ? n.roundRef?.name || n.name : n.name])
+      ),
+    [config.nodes]
+  );
   const selectedEdgeLabel = useMemo(() => {
     if (!selection.selectedEdgeId) return "None";
     const edge = config.edges.find((candidate) => candidate.id === selection.selectedEdgeId);
     if (!edge) return "None";
-    return `${edge.fromNodeId} → ${edge.toNodeId}`;
-  }, [config.edges, selection.selectedEdgeId]);
+    return `${displayNames.get(edge.fromNodeId) ?? edge.fromNodeId} → ${displayNames.get(edge.toNodeId) ?? edge.toNodeId}`;
+  }, [config.edges, selection.selectedEdgeId, displayNames]);
 
   const commitSelection = useCallback((next: EditorSelectionState) => {
     setSelection((previous) => (selectionsEqual(previous, next) ? previous : next));
+    if (next.selectedTextAnnotationId) setInspectorTab("text");
+    else if (next.selectedEdgeId) setInspectorTab("edge");
+    else if (next.primaryNodeId) setInspectorTab("node");
   }, []);
 
   const armTile = useCallback((tile: TileCatalogTile & { kind: EditorNode["kind"] }) => {
@@ -2634,13 +2656,13 @@ function MapEditorPage() {
       dragSessionRef.current.moved = false;
       moveNodes(selection.selectedNodeIds, deltaWorldX, deltaWorldY);
       if (dragSessionRef.current.moved) {
-        undoManagerRef.current.push(configRef.current);
+        undoManager.push(configRef.current);
         syncHistoryState();
         setAutosaveRevision((revision) => revision + 1);
         dragSessionRef.current.moved = false;
       }
     },
-    [moveNodes, selection.selectedNodeIds, syncHistoryState]
+    [moveNodes, selection.selectedNodeIds, syncHistoryState, undoManager]
   );
 
   const placeHeroChainAtWorld = useCallback(
@@ -2831,7 +2853,7 @@ function MapEditorPage() {
   }, [commitSelection, connectFromNodeId, selection, updateGraphConfig]);
 
   const handleUndo = useCallback(() => {
-    const nextState = undoManagerRef.current.undo();
+    const nextState = undoManager.undo();
     if (!nextState) {
       playMapInvalidActionSound();
       return;
@@ -2843,10 +2865,10 @@ function MapEditorPage() {
     setConnectFromNodeId(null);
     syncHistoryState();
     playMapUndoRedoSound();
-  }, [commitSelection, syncHistoryState]);
+  }, [commitSelection, syncHistoryState, undoManager]);
 
   const handleRedo = useCallback(() => {
-    const nextState = undoManagerRef.current.redo();
+    const nextState = undoManager.redo();
     if (!nextState) {
       playMapInvalidActionSound();
       return;
@@ -2858,7 +2880,7 @@ function MapEditorPage() {
     setConnectFromNodeId(null);
     syncHistoryState();
     playMapUndoRedoSound();
-  }, [commitSelection, syncHistoryState]);
+  }, [commitSelection, syncHistoryState, undoManager]);
 
   const handleRealignGraph = useCallback(() => {
     const result = realignGraph(configRef.current, alignmentStrategy);
@@ -2974,7 +2996,7 @@ function MapEditorPage() {
     setConfig(nextConfig);
     configRef.current = nextConfig;
     setAutosaveRevision((revision) => revision + 1);
-    undoManagerRef.current.reset(nextConfig);
+    undoManager.reset(nextConfig);
     syncHistoryState();
     commitSelection(EMPTY_EDITOR_SELECTION);
     setConnectFromNodeId(null);
@@ -2982,7 +3004,7 @@ function MapEditorPage() {
     resetView();
     setIsDirty(true);
     setSaveNotice(null);
-  }, [commitSelection, resetView, syncHistoryState]);
+  }, [commitSelection, resetView, syncHistoryState, undoManager]);
 
   const createUpdatedPlaylistConfig = useCallback((playlist: StoredPlaylist) => {
     return {
@@ -3088,6 +3110,7 @@ function MapEditorPage() {
       updatePlaylistListEntry(created);
       setNewPlaylistName("");
       openPlaylistForEditing(created);
+      setArrange(true);
     } catch (error) {
       console.error("Failed to create playlist from map editor", error);
       setSaveNotice(error instanceof Error ? error.message : "Failed to create playlist.");
@@ -3180,6 +3203,7 @@ function MapEditorPage() {
     setDiscardPlaylistDialogOpen(false);
     playSelectSound();
     setSelectedPlaylistId(null);
+    selectedPlaylistIdRef.current = null;
     setPlaylistNameDraft("");
     setPlaylistDescriptionDraft("");
     setSaveNotice(null);
@@ -3413,8 +3437,8 @@ function MapEditorPage() {
       dirty: isDirty,
       draftSaveStatus,
       saveNotice,
-      canUndo: undoManagerRef.current.canUndo(),
-      canRedo: undoManagerRef.current.canRedo(),
+      canUndo: undoManager.canUndo(),
+      canRedo: undoManager.canRedo(),
       tileCatalog,
     }),
     busy: () => dragSessionRef.current.active || importPending || savePending || testMapPending,
@@ -3495,7 +3519,7 @@ function MapEditorPage() {
       setSavePending(false);
     }
   }, [
-    importedPlaylistReview?.playlistId,
+    importedPlaylistReview,
     importPending,
     navigate,
     playlistNameDraft,
@@ -3591,7 +3615,7 @@ function MapEditorPage() {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       const isTyping = isTextInputElement(event.target);
-      if (event.code === "Space") {
+      if (event.code === "Space" && !(event.target instanceof HTMLButtonElement)) {
         if (!isTyping) {
           setSpacePanActive(true);
           event.preventDefault();
@@ -3626,6 +3650,7 @@ function MapEditorPage() {
         return;
       }
 
+      if (!design) return;
       if (!usesCommand && (key === "x" || event.key === "Delete" || event.key === "Backspace")) {
         event.preventDefault();
         event.stopImmediatePropagation();
@@ -3725,6 +3750,7 @@ function MapEditorPage() {
       window.removeEventListener("blur", onWindowBlur);
     };
   }, [
+    design,
     armTile,
     commitSelection,
     deleteSelection,
@@ -3739,30 +3765,6 @@ function MapEditorPage() {
     selectedPlaylist,
     sidebarTab,
     tileById,
-  ]);
-
-  // Auto-switch inspector tab based on selection
-  useEffect(() => {
-    if (selectedAutomationRuleId) {
-      setInspectorTab("automation");
-      return;
-    }
-    if (selection.selectedTextAnnotationId) {
-      setInspectorTab("text");
-      return;
-    }
-    if (selection.selectedEdgeId) {
-      setInspectorTab("edge");
-      return;
-    }
-    if (selection.primaryNodeId) {
-      setInspectorTab("node");
-    }
-  }, [
-    selectedAutomationRuleId,
-    selection.primaryNodeId,
-    selection.selectedEdgeId,
-    selection.selectedTextAnnotationId,
   ]);
 
   const categoryTabs = useMemo<Array<{ id: TileCatalogCategory["id"] | "all"; label: string }>>(
@@ -3852,6 +3854,186 @@ function MapEditorPage() {
     },
   });
 
+  const fitPreview = useCallback((overview = false) => {
+    const host = canvasHost.current;
+    const bounds = computeNodeBounds(configRef.current.nodes, configRef.current.textAnnotations);
+    if (!host || !bounds || !host.clientWidth || !host.clientHeight) return;
+    const zoom = Math.min(
+      1,
+      Math.max(
+        0.001,
+        Math.min(
+          (host.clientWidth - 64) / Math.max(1, bounds.maxX - bounds.minX),
+          (host.clientHeight - 64) / Math.max(1, bounds.maxY - bounds.minY)
+        )
+      )
+    );
+    if (!overview && zoom < 0.5) {
+      const start = configRef.current.nodes.find((n) => n.id === configRef.current.startNodeId);
+      const { x = 0, y = 0, width = 190, height = 84 } = start?.styleHint ?? {};
+      const scale = 0.82;
+      const clamp = (v: number, min: number, max: number) =>
+        min > max ? (min + max) / 2 : Math.max(min, Math.min(v, max));
+      setPreviewView({
+        zoom: scale,
+        x: clamp(
+          host.clientWidth / 2 - (x + width / 2) * scale,
+          host.clientWidth - 48 - bounds.maxX * scale,
+          48 - bounds.minX * scale
+        ),
+        y: clamp(
+          host.clientHeight / 2 - (y + height / 2) * scale,
+          host.clientHeight - 48 - bounds.maxY * scale,
+          48 - bounds.minY * scale
+        ),
+      });
+      return;
+    }
+    setPreviewView({
+      zoom,
+      x: (host.clientWidth - (bounds.minX + bounds.maxX) * zoom) / 2,
+      y: (host.clientHeight - (bounds.minY + bounds.maxY) * zoom) / 2,
+    });
+  }, []);
+  useLayoutEffect(() => {
+    if (design || !canvasHost.current) return;
+    fitPreview();
+    if (typeof ResizeObserver === "undefined") return;
+    let width = canvasHost.current.clientWidth,
+      height = canvasHost.current.clientHeight;
+    const observer = new ResizeObserver(([entry]) => {
+      if (!entry || (width === entry.contentRect.width && height === entry.contentRect.height))
+        return;
+      width = entry.contentRect.width;
+      height = entry.contentRect.height;
+      fitPreview();
+    });
+    observer.observe(canvasHost.current);
+    return () => observer.disconnect();
+  }, [design, fitPreview, selectedPlaylistId]);
+  useLayoutEffect(() => {
+    const host = canvasHost.current;
+    if (design || !host || !selectedNode?.styleHint || !host.clientWidth) return;
+    const { x = 0, y = 0, width = 190, height = 84 } = selectedNode.styleHint;
+    setPreviewView((view) => {
+      const cx = x + width / 2,
+        cy = y + height / 2;
+      const sx = view.x + cx * view.zoom,
+        sy = view.y + cy * view.zoom;
+      if (
+        view.zoom >= 0.35 &&
+        sx > 64 &&
+        sy > 48 &&
+        sx < host.clientWidth - 64 &&
+        sy < host.clientHeight - 48
+      )
+        return view;
+      const zoom = Math.max(view.zoom, 0.65);
+      return { zoom, x: host.clientWidth / 2 - cx * zoom, y: host.clientHeight / 2 - cy * zoom };
+    });
+  }, [selectedNode, design, config.nodes.length, config.edges.length]);
+  function zoomPreview(factor: number) {
+    const host = canvasHost.current;
+    if (!host) return;
+    const cx = host.clientWidth / 2,
+      cy = host.clientHeight / 2;
+    setPreviewView((view) => {
+      const zoom = Math.min(2, Math.max(0.001, view.zoom * factor));
+      return {
+        zoom,
+        x: cx - ((cx - view.x) * zoom) / view.zoom,
+        y: cy - ((cy - view.y) * zoom) / view.zoom,
+      };
+    });
+  }
+  const selectStep = useCallback(
+    (id: string | null) => {
+      setSelectedAutomationRuleId(null);
+      commitSelection({
+        ...EMPTY_EDITOR_SELECTION,
+        primaryNodeId: id,
+        selectedNodeIds: id ? [id] : [],
+      });
+    },
+    [commitSelection]
+  );
+  const showDesign = useCallback(
+    (id: string, ruleId?: string) => {
+      selectStep(id);
+      setWorkspace("design");
+      setInspectorCollapsed(false);
+      setInspectorTab(ruleId ? "automation" : "node");
+      if (ruleId) setSelectedAutomationRuleId(ruleId);
+      const node = config.nodes.find((n) => n.id === id);
+      if (node)
+        setViewport({
+          zoom: 0.85,
+          x: 80 - (node.styleHint?.x ?? 0) * 0.85,
+          y: 120 - (node.styleHint?.y ?? 0) * 0.85,
+        });
+    },
+    [config.nodes, selectStep]
+  );
+  // Camera movement should not rebuild a potentially long outline.
+  const outline = useMemo(
+    () => (
+      <BuildOutline
+        graph={config}
+        selected={selection.primaryNodeId}
+        selectedEdge={selection.selectedEdgeId}
+        rounds={installedRounds}
+        tiles={[...tilesByKind.values()]}
+        arrange={arrange}
+        onArrange={setArrange}
+        makeNode={(kind, existingNodes, x, y) =>
+          createNodeFromTile({
+            kind,
+            existingNodes,
+            x,
+            y,
+            tileDefinition: tilesByKind.get(kind),
+            defaultPerkId: perkOptions[0]?.id,
+          })
+        }
+        commit={(next, id) => {
+          updateGraphConfig(() => next);
+          selectStep(id);
+        }}
+        select={selectStep}
+        inspect={(id) => showDesign(id)}
+        automate={(id, ruleId) => {
+          showDesign(id, ruleId);
+          if (!ruleId) createAutomationForNode(id);
+        }}
+        patchNode={patchNode}
+        patchEdge={patchEdge}
+      />
+    ),
+    [
+      config,
+      selection.primaryNodeId,
+      selection.selectedEdgeId,
+      installedRounds,
+      tilesByKind,
+      arrange,
+      perkOptions,
+      updateGraphConfig,
+      selectStep,
+      showDesign,
+      createAutomationForNode,
+      patchNode,
+      patchEdge,
+    ]
+  );
+  const testStart =
+    selectedNode && selectedNode.kind !== "start" && selectedNode.kind !== "end"
+      ? selectedNode
+      : null;
+  const noticeError =
+    !!saveNotice && (/^(Cannot|Failed|Error)/i.test(saveNotice) || draftSaveStatus === "error");
+  const busy = savePending || testMapPending || importPending;
+  const actionClass =
+    "rounded-md border border-white/10 bg-white/5 px-3 py-1.5 text-xs font-medium text-zinc-200 hover:bg-white/10 disabled:opacity-40";
   const editorGuidance =
     config.nodes.length === 0
       ? {
@@ -3921,12 +4103,13 @@ function MapEditorPage() {
   return (
     <div ref={editorScopeRef} className="relative h-screen overflow-hidden">
       <AnimatedBackground videoUris={[]} />
-      <main className="relative z-10 flex h-full w-full flex-col">
+      <main className="map-studio relative z-10 flex h-full w-full flex-col">
         {/* ── Header bar ─────────────────── */}
         <header className="flex flex-shrink-0 items-center justify-between gap-3 border-b border-white/6 bg-black/40 px-4 py-2.5 backdrop-blur-md">
-          <div className="flex items-center gap-4">
-            <div>
-              <h1 className="text-lg font-bold tracking-tight text-white">
+          <div className="flex min-w-0 items-center gap-3">
+            <MapIcon size={28} className="shrink-0 text-cyan-300" />
+            <div className="flex min-w-0 flex-wrap items-center gap-x-3">
+              <h1 className="hidden text-sm font-semibold tracking-tight text-slate-300 xl:block">
                 <Trans>Map Editor</Trans>
               </h1>
               <p className="text-xs text-zinc-500">
@@ -3941,21 +4124,31 @@ function MapEditorPage() {
                     setPlaylistNameDraft(event.target.value);
                     setSaveNotice(null);
                   }}
-                  className="min-w-[14rem] rounded-md border border-cyan-500/20 bg-cyan-500/8 px-2.5 py-1 text-sm font-semibold text-cyan-200 outline-none transition focus:border-cyan-400/50 focus:bg-cyan-500/12 focus:text-cyan-100"
+                  className="w-[15vw] min-w-36 rounded-md border border-cyan-500/20 bg-cyan-500/8 px-2.5 py-1 text-sm font-semibold text-cyan-200 outline-none transition focus:border-cyan-400/50 focus:bg-cyan-500/12 focus:text-cyan-100"
                   placeholder={t`Map name`}
                   aria-label={t`Map name`}
                 />
-                {isEditorDirty && <span className="ml-1.5 text-amber-400">{t`• unsaved`}</span>}
                 <span
-                  className={`ml-2 ${draftSaveStatus === "error" ? "text-rose-400" : draftSaveStatus === "saved" ? "text-emerald-500" : "text-zinc-500"}`}
+                  className="ml-3 inline-flex items-center gap-2 text-xs text-slate-300"
+                  role="status"
                 >
-                  {draftSaveStatus === "saving"
-                    ? t`Saving…`
-                    : draftSaveStatus === "dirty"
-                      ? t`Autosave pending…`
-                      : draftSaveStatus === "error"
-                        ? t`Save failed — Retry`
-                        : t`Draft saved`}
+                  {draftSaveStatus === "error" ? (
+                    <button
+                      className="!text-rose-200"
+                      onClick={() => {
+                        setSaveNotice(null);
+                        void flushEditorDraft();
+                      }}
+                    >{t`Save failed — Retry`}</button>
+                  ) : draftSaveStatus === "saving" ? (
+                    t`Saving…`
+                  ) : draftSaveStatus === "dirty" ? (
+                    t`Autosave pending…`
+                  ) : isEditorDirty ? (
+                    t`Draft saved · Save to publish`
+                  ) : (
+                    t`Saved`
+                  )}
                 </span>
               </p>
             </div>
@@ -4029,12 +4222,12 @@ function MapEditorPage() {
         {saveNotice && (
           <div
             className={`flex-shrink-0 border-b px-4 py-1.5 text-xs ${
-              saveNotice.startsWith("Cannot continue")
+              noticeError
                 ? "border-rose-500/30 bg-rose-950/30 text-rose-200"
-                : "border-emerald-500/30 bg-emerald-950/30 text-emerald-200"
+                : "border-slate-500/30 bg-slate-900 text-slate-200"
             }`}
-            role={saveNotice.startsWith("Cannot continue") ? "alert" : "status"}
-            aria-live={saveNotice.startsWith("Cannot continue") ? "assertive" : "polite"}
+            role={noticeError ? "alert" : "status"}
+            aria-live={noticeError ? "assertive" : "polite"}
           >
             {saveNotice}
           </div>
@@ -4042,94 +4235,221 @@ function MapEditorPage() {
         {selectedResolutionActionLabel && selectedResolutionReview && (
           <div className="flex-shrink-0 border-b border-cyan-500/20 bg-cyan-950/20 px-4 py-1.5 text-xs text-cyan-200">
             {selectedResolutionReview.counts.missing > 0
-              ? `${selectedResolutionReview.counts.missing} playlist refs still need a manual match.`
-              : `${selectedResolutionReview.counts.suggested} refs were auto-resolved and can be reviewed.`}
+              ? t`Missing rounds: ${selectedResolutionReview.counts.missing}. Choose Resolve Missing to match them.`
+              : t`Suggested matches: ${selectedResolutionReview.counts.suggested}. Review them before saving.`}
           </div>
         )}
 
-        {/* ── 3-column editor layout ─────────────────── */}
-        <div className="flex min-h-0 flex-1 overflow-hidden">
-          {/* ── Left: Tile sidebar ─────────────────── */}
-          <div className="h-full min-h-0 flex-shrink-0" data-controller-skip="true">
-            <TileSidebar
-              activeTab={sidebarTab}
-              categoryTabs={categoryTabs}
-              activeCategory={activeCategory}
-              tileSearch={tileSearch}
-              roundSearch={roundSearch}
-              roundTypeFilter={roundTypeFilter}
-              roundSort={roundSort}
-              heroSearch={heroSearch}
-              heroSort={heroSort}
-              filteredTiles={filteredTiles}
-              activePlacementKind={activePlacementKind}
-              heroGroups={heroGroups}
-              armedHeroId={heroPlacementData?.heroId ?? null}
-              isHeroPlacementActive={heroPlacementData !== null}
-              rounds={paletteRounds}
-              armedRoundId={roundPlacementData?.roundId ?? null}
-              isRoundPlacementActive={roundPlacementData !== null}
-              onTabChange={setSidebarTab}
-              onCategoryChange={setActiveCategory}
-              onTileSearchChange={setTileSearch}
-              onRoundSearchChange={setRoundSearch}
-              onRoundTypeFilterChange={setRoundTypeFilter}
-              onRoundSortChange={setRoundSort}
-              onHeroSearchChange={setHeroSearch}
-              onHeroSortChange={setHeroSort}
-              onArmTile={armTile}
-              onArmHero={armHero}
-              onArmRound={armRound}
+        <nav className="flex flex-wrap items-center gap-2 border-b border-white/10 bg-zinc-950/80 px-4 py-2">
+          {(
+            [
+              ["build", t`Build`],
+              ["design", t`Design`],
+              ["test", t`Test`],
+            ] as const
+          ).map(([id, label]) => (
+            <button
+              key={id}
+              aria-pressed={workspace === id}
+              className={
+                workspace === id
+                  ? "rounded-md bg-cyan-300 px-4 py-1.5 text-xs font-semibold text-zinc-950"
+                  : actionClass
+              }
+              onClick={() => {
+                if (id === "design" && !design && selection.primaryNodeId)
+                  showDesign(selection.primaryNodeId);
+                else setWorkspace(id);
+                setTool("select");
+                setConnectFromNodeId(null);
+                setNodeContextMenu(null);
+                setHelpOpen(false);
+              }}
+            >
+              {id === "build" ? (
+                <ListTree size={16} />
+              ) : id === "design" ? (
+                <Palette size={16} />
+              ) : (
+                <Play size={15} />
+              )}{" "}
+              {label}
+              {id === "test" && validation.errors.length > 0 && (
+                <span aria-hidden> · {validation.errors.length}</span>
+              )}
+            </button>
+          ))}
+          <span className="flex-1" />
+
+          <button className={actionClass} disabled={!historyState.canUndo} onClick={handleUndo}>
+            <Undo2 size={16} />
+            {t`Undo`}
+          </button>
+          <button className={actionClass} disabled={!historyState.canRedo} onClick={handleRedo}>
+            <Redo2 size={16} />
+            {t`Redo`}
+          </button>
+          <button
+            data-controller-focus-id="map-editor-toolbar-save"
+            className="publish-map"
+            disabled={busy}
+            onClick={() => void handleSavePlaylist()}
+          >
+            <Save size={16} />
+            {t`Save`}
+          </button>
+        </nav>
+        {design && (
+          <div className="relative z-30 flex-shrink-0 overflow-visible border-b border-white/6 px-2 py-1.5">
+            <EditorToolbar
+              tool={tool}
+              alignmentStrategy={alignmentStrategy}
+              canRealign={config.nodes.length >= 2}
+              showGrid={showGrid}
+              snapToGrid={snapToGrid}
+              savePending={savePending || importPending}
+              testMapPending={testMapPending}
+              canBulkEditRounds={canBulkEditRounds}
+              selectionCount={
+                selection.selectedNodeIds.length +
+                (selection.selectedEdgeId ? 1 : 0) +
+                (selection.selectedTextAnnotationId ? 1 : 0)
+              }
+              helpOpen={helpOpen}
+              onSetTool={setTool}
+              onAlignmentStrategyChange={setAlignmentStrategy}
+              onRealignGraph={handleRealignGraph}
+              onRequestRoundBulkAction={requestRoundBulkAction}
+              onToggleGrid={handleToggleGrid}
+              onToggleSnapToGrid={handleToggleSnapToGrid}
+              onResetView={resetView}
+              onDelete={deleteSelection}
+              onResetGraph={resetGraph}
+              onConvertToLinear={() => setLinearConversionDialogOpen(true)}
+
+              onHelpOpenChange={setHelpOpen}
             />
           </div>
+        )}
+
+        <div className="flex min-h-0 flex-1 overflow-hidden">
+          {workspace === "build" && outline}
+          {workspace === "test" && (
+            <aside className="test-map w-80 overflow-auto border-r border-white/10 bg-zinc-950/80">
+              <div className="space-y-3 p-4 text-xs text-zinc-300">
+                <h2 className="text-base font-semibold text-white">{t`Test this draft`}</h2>
+                <p>{t`Try the current route without publishing changes.`}</p>
+                <label className="block border-t border-white/10 pt-4">
+                  {t`Starting step`}
+                  <select
+                    value={testStart?.id ?? ""}
+                    onChange={(event) => selectStep(event.target.value || null)}
+                    className="mt-2 block w-full rounded-md border border-white/20 bg-slate-950 p-2 text-sm text-white"
+                  >
+                    <option value="">{t`Start`}</option>
+                    {config.nodes
+                      .filter((n) => n.kind !== "start" && n.kind !== "end")
+                      .map((n) => (
+                        <option key={n.id} value={n.id}>
+                          {displayNames.get(n.id)}
+                        </option>
+                      ))}
+                  </select>
+                </label>
+                <button
+                  className={actionClass + " w-full"}
+                  disabled={busy}
+                  onClick={() => void handleTestMap(testStart?.id)}
+                >
+                  <Play size={16} />
+                  <span className="truncate">
+                    {testStart ? t`Test from ${displayNames.get(testStart.id)}` : t`Test Map`}
+                  </span>
+                </button>
+                <p>{t`Select a step on the map to start there.`}</p>
+                {(validation.errors.length > 0 || validation.warnings.length > 0) && (
+                  <p>{t`Select an issue to edit it in Design.`}</p>
+                )}
+              </div>
+              <ValidationPanel
+                validation={validation}
+                onSelectIssue={(issue) => {
+                  setWorkspace("design");
+                  setSelectedAutomationRuleId(null);
+                  setInspectorCollapsed(false);
+                  handleSelectValidationIssue(issue);
+                  if (issue.nodeId) showDesign(issue.nodeId);
+                }}
+              />
+            </aside>
+          )}
+          {design && (
+            <div
+              className={
+                inspectorTab === "automation" && !inspectorCollapsed
+                  ? "hidden 2xl:block"
+                  : "h-full min-h-0 flex-shrink-0"
+              }
+              data-controller-skip="true"
+            >
+              <TileSidebar
+                activeTab={sidebarTab}
+                categoryTabs={categoryTabs}
+                activeCategory={activeCategory}
+                tileSearch={tileSearch}
+                roundSearch={roundSearch}
+                roundTypeFilter={roundTypeFilter}
+                roundSort={roundSort}
+                heroSearch={heroSearch}
+                heroSort={heroSort}
+                filteredTiles={filteredTiles}
+                activePlacementKind={activePlacementKind}
+                heroGroups={heroGroups}
+                armedHeroId={heroPlacementData?.heroId ?? null}
+                isHeroPlacementActive={heroPlacementData !== null}
+                rounds={paletteRounds}
+                armedRoundId={roundPlacementData?.roundId ?? null}
+                isRoundPlacementActive={roundPlacementData !== null}
+                onTabChange={setSidebarTab}
+                onCategoryChange={setActiveCategory}
+                onTileSearchChange={setTileSearch}
+                onRoundSearchChange={setRoundSearch}
+                onRoundTypeFilterChange={setRoundTypeFilter}
+                onRoundSortChange={setRoundSort}
+                onHeroSearchChange={setHeroSearch}
+                onHeroSortChange={setHeroSort}
+                onArmTile={armTile}
+                onArmHero={armHero}
+                onArmRound={armRound}
+              />
+            </div>
+          )}
 
           {/* ── Center: Toolbar + Canvas + Status bar ─────────────────── */}
           <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-            <div className="relative z-30 flex-shrink-0 overflow-visible border-b border-white/6 px-2 py-1.5">
-              <EditorToolbar
-                tool={tool}
-                alignmentStrategy={alignmentStrategy}
-                canRealign={config.nodes.length >= 2}
-                showGrid={showGrid}
-                snapToGrid={snapToGrid}
-                isDirty={isEditorDirty}
-                savePending={savePending || importPending}
-                testMapPending={testMapPending}
-                canUndo={historyState.canUndo}
-                canRedo={historyState.canRedo}
-                canBulkEditRounds={canBulkEditRounds}
-                selectionCount={
-                  selection.selectedNodeIds.length +
-                  (selection.selectedEdgeId ? 1 : 0) +
-                  (selection.selectedTextAnnotationId ? 1 : 0)
-                }
-                validationErrorCount={validation.errors.length}
-                draftSaveStatus={draftSaveStatus}
-                helpOpen={helpOpen}
-                onSetTool={setTool}
-                onAlignmentStrategyChange={setAlignmentStrategy}
-                onRealignGraph={handleRealignGraph}
-                onRequestRoundBulkAction={requestRoundBulkAction}
-                onToggleGrid={handleToggleGrid}
-                onToggleSnapToGrid={handleToggleSnapToGrid}
-                onResetView={resetView}
-                onDelete={deleteSelection}
-                onUndo={handleUndo}
-                onRedo={handleRedo}
-                onResetGraph={resetGraph}
-                onConvertToLinear={() => setLinearConversionDialogOpen(true)}
-                onSave={() => {
-                  void handleSavePlaylist();
-                }}
-                onTestMap={() => {
-                  void handleTestMap();
-                }}
-                onHelpOpenChange={setHelpOpen}
-              />
-            </div>
-
-            <div className="relative min-h-0 flex-1 bg-black/20" data-controller-skip="true">
-              {editorGuidance && (
+            <div
+              ref={canvasHost}
+              className="relative min-h-0 flex-1 bg-black/20"
+              data-controller-skip="true"
+            >
+              {!design && (
+                <div className="map-camera">
+                  <button aria-label={t`Zoom out`} onClick={() => zoomPreview(0.8)}>
+                    <Minus size={16} />
+                  </button>
+                  <button title={t`Reset zoom`} onClick={() => zoomPreview(1 / previewView.zoom)}>
+                    {Math.round(previewView.zoom * 1000) / 10}%
+                  </button>
+                  <button aria-label={t`Zoom in`} onClick={() => zoomPreview(1.25)}>
+                    <Plus size={16} />
+                  </button>
+                  <button onClick={() => fitPreview(true)}>
+                    <Maximize size={15} />
+                    {t`Fit map`}
+                  </button>
+                </div>
+              )}
+              {design && editorGuidance && (
                 <div
                   className="pointer-events-auto absolute left-3 top-3 z-20 max-w-sm rounded-xl border border-cyan-300/35 bg-zinc-950/85 px-4 py-3 text-xs text-cyan-100 shadow-2xl backdrop-blur-xl"
                   role="status"
@@ -4151,20 +4471,26 @@ function MapEditorPage() {
                 </div>
               )}
               <EditorCanvas
+                key={workspace}
+                preview={!design}
+                enableMinimap={design || (config.nodes.length > 12 && previewView.zoom >= 0.35)}
                 config={config}
                 selection={selection}
                 connectFromNodeId={connectFromNodeId}
-                tool={tool}
+                tool={design ? tool : "select"}
                 activePlacementKind={activePlacementKind}
-                viewport={viewport}
+                viewport={design ? viewport : previewView}
                 showGrid={showGrid}
                 snapToGrid={snapToGrid}
                 spacePanActive={spacePanActive}
                 recentlyPlacedNodeIds={recentlyPlacedNodeIds}
                 recentlyTouchedEdgeIds={recentlyTouchedEdgeIds}
                 quickAddTileOptions={quickAddTileOptions}
-                onViewportChange={setViewport}
-                onSelectionChange={commitSelection}
+                onViewportChange={design ? setViewport : setPreviewView}
+                onSelectionChange={(next) => {
+                  setSelectedAutomationRuleId(null);
+                  commitSelection(next);
+                }}
                 onSetConnectFrom={setConnectFromNodeId}
                 onMoveNodes={moveNodes}
                 onMoveTextAnnotation={moveTextAnnotation}
@@ -4179,7 +4505,7 @@ function MapEditorPage() {
                 onDropRoundAtWorld={dropRoundAtWorld}
                 isRoundPlacementActive={roundPlacementData !== null}
                 onPlaceTextAtWorld={placeTextAtWorld}
-                onQuickAddConnectedNode={quickAddConnectedNode}
+                onQuickAddConnectedNode={design ? quickAddConnectedNode : undefined}
                 onDuplicateNode={duplicateNode}
                 onNudgeSelection={nudgeSelection}
                 onBeginNodeDrag={() => {
@@ -4188,16 +4514,17 @@ function MapEditorPage() {
                 }}
                 onEndNodeDrag={() => {
                   if (dragSessionRef.current.active && dragSessionRef.current.moved) {
-                    undoManagerRef.current.push(configRef.current);
+                    setArrange(false);
+                    undoManager.push(configRef.current);
                     syncHistoryState();
                     setAutosaveRevision((revision) => revision + 1);
                   }
                   dragSessionRef.current.active = false;
                   dragSessionRef.current.moved = false;
                 }}
-                onContextMenu={handleEditorContextMenu}
+                onContextMenu={design ? handleEditorContextMenu : undefined}
               />
-              {nodeContextMenu && (
+              {design && nodeContextMenu && (
                 <div
                   role="menu"
                   tabIndex={-1}
@@ -4226,238 +4553,244 @@ function MapEditorPage() {
               )}
             </div>
 
-            <div className="flex-shrink-0 border-t border-white/6">
-              <EditorStatusBar
-                tool={tool}
-                nodeCount={config.nodes.length}
-                selectedCount={
-                  selection.selectedNodeIds.length + (selection.selectedTextAnnotationId ? 1 : 0)
-                }
-                activeTileLabel={
-                  heroPlacementData
-                    ? `${heroPlacementData.heroName} (hero chain)`
-                    : (roundPlacementData?.displayName ?? activeTile?.label ?? null)
-                }
-                selectedEdgeLabel={selectedEdgeLabel}
-              />
-            </div>
+            {design && (
+              <div className="flex-shrink-0 border-t border-white/6">
+                <EditorStatusBar
+                  tool={tool}
+                  nodeCount={config.nodes.length}
+                  selectedCount={
+                    selection.selectedNodeIds.length + (selection.selectedTextAnnotationId ? 1 : 0)
+                  }
+                  activeTileLabel={
+                    heroPlacementData
+                      ? `${heroPlacementData.heroName} (hero chain)`
+                      : (roundPlacementData?.displayName ?? activeTile?.label ?? null)
+                  }
+                  selectedEdgeLabel={selectedEdgeLabel}
+                />
+              </div>
+            )}
           </div>
 
           {/* ── Right: Collapsible inspector ─────────────────── */}
-          <div
-            data-controller-skip="true"
-            className={`editor-inspector flex flex-shrink-0 flex-col border-l border-white/6 bg-black/30 transition-all duration-200 ${inspectorCollapsed ? "w-10" : inspectorTab === "automation" ? "w-[680px]" : "w-80"}`}
-          >
-            {/* ── Collapse toggle ─────────────────── */}
-            <button
-              type="button"
-              className="flex flex-shrink-0 items-center justify-center border-b border-white/6 py-2 text-zinc-600 transition-colors hover:text-zinc-300"
-              onClick={() => setInspectorCollapsed((previous) => !previous)}
-              title={inspectorCollapsed ? "Expand inspector" : "Collapse inspector"}
+          {design && (
+            <div
+              data-controller-skip="true"
+              className={`editor-inspector flex flex-shrink-0 flex-col border-l border-white/6 bg-black/30 transition-all duration-200 ${inspectorCollapsed ? "w-10" : inspectorTab === "automation" ? "w-[680px]" : "w-80"}`}
             >
-              <span className="text-xs">{inspectorCollapsed ? "◀" : "▶"}</span>
-            </button>
+              {/* ── Collapse toggle ─────────────────── */}
+              <button
+                type="button"
+                className="flex flex-shrink-0 items-center justify-center border-b border-white/6 py-2 text-zinc-600 transition-colors hover:text-zinc-300"
+                onClick={() => setInspectorCollapsed((previous) => !previous)}
+                title={inspectorCollapsed ? "Expand inspector" : "Collapse inspector"}
+              >
+                <span className="text-xs">{inspectorCollapsed ? "◀" : "▶"}</span>
+              </button>
 
-            {!inspectorCollapsed && (
-              <>
-                {/* ── Tab bar ─────────────────── */}
-                <div className="flex flex-shrink-0 border-b border-white/6">
-                  {inspectorTabs.map((tab) => {
-                    const isActive = inspectorTab === tab.id;
-                    const hasIssue =
-                      tab.id === "validation" &&
-                      (validation.errors.length > 0 || validation.warnings.length > 0);
-                    return (
-                      <button
-                        key={tab.id}
-                        type="button"
-                        className={`editor-tab relative flex-1 px-2 py-2 text-[11px] font-medium transition-colors ${
-                          isActive ? "text-cyan-300" : "text-zinc-600 hover:text-zinc-400"
-                        }`}
-                        onClick={() => setInspectorTab(tab.id)}
-                      >
-                        {tab.label}
-                        {hasIssue && (
-                          <span className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-rose-500" />
-                        )}
-                        {isActive && (
-                          <span className="absolute bottom-0 inset-x-1 h-px bg-cyan-400/60" />
-                        )}
-                      </button>
-                    );
-                  })}
-                </div>
+              {!inspectorCollapsed && (
+                <>
+                  {/* ── Tab bar ─────────────────── */}
+                  <div className="grid grid-cols-3 flex-shrink-0 border-b border-white/6">
+                    {inspectorTabs.map((tab) => {
+                      const isActive = inspectorTab === tab.id;
+                      const hasIssue =
+                        tab.id === "validation" &&
+                        (validation.errors.length > 0 || validation.warnings.length > 0);
+                      return (
+                        <button
+                          key={tab.id}
+                          type="button"
+                          className={`editor-tab relative flex-1 px-2 py-2 text-[11px] font-medium transition-colors ${
+                            isActive ? "text-cyan-300" : "text-zinc-600 hover:text-zinc-400"
+                          }`}
+                          onClick={() => setInspectorTab(tab.id)}
+                        >
+                          {tab.label}
+                          {hasIssue && (
+                            <span className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-rose-500" />
+                          )}
+                          {isActive && (
+                            <span className="absolute bottom-0 inset-x-1 h-px bg-cyan-400/60" />
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
 
-                {/* ── Tab content ─────────────────── */}
-                <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden">
-                  {inspectorTab === "node" && (
-                    <NodeInspectorPanel
-                      selectedNode={selectedNode}
-                      outgoingEdges={outgoingEdgesForSelectedNode}
-                      installedRounds={installedRounds}
-                      randomPoolIds={config.randomRoundPools.map((pool) => pool.id)}
-                      perkOptions={perkOptions}
-                      antiPerkOptions={antiPerkOptions}
-                      customPalettes={customPalettes}
-                      saveMode={config.saveMode}
-                      onPatchNode={patchNode}
-                      onCommitSelection={commitSelection}
-                      onSetTool={handleSetConnectTool}
-                      onSetConnectFrom={handleSetConnectFromNode}
-                      onCreateAutomationForNode={createAutomationForNode}
-                    />
-                  )}
-                  {inspectorTab === "edge" && (
-                    <EdgeInspectorPanel
-                      selectedEdge={selectedEdge}
-                      allEdges={config.edges}
-                      onPatchEdge={patchEdge}
-                      onDeleteEdge={deleteEdgeById}
-                    />
-                  )}
-                  {inspectorTab === "text" && (
-                    <TextInspectorPanel
-                      selectedTextAnnotation={selectedTextAnnotation}
-                      onPatchTextAnnotation={patchTextAnnotation}
-                    />
-                  )}
-                  {inspectorTab === "settings" && (
-                    <>
-                      <label
-                        htmlFor="map-editor-description"
-                        className="mb-4 block text-xs text-zinc-300"
-                      >
-                        <span className="mb-2 block">{t`Description`}</span>
-                        <textarea
-                          id="map-editor-description"
-                          value={playlistDescriptionDraft}
-                          onChange={(event) => {
-                            setPlaylistDescriptionDraft(event.target.value);
-                            setSaveNotice(null);
-                          }}
-                          rows={3}
-                          className="w-full resize-y rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-sm text-zinc-100 outline-none focus:border-cyan-400/50"
-                        />
-                      </label>
-                      <GraphSettingsPanel
-                        perkSelection={config.perkSelection}
-                        perkPool={config.perkPool}
-                        probabilityScaling={config.probabilityScaling}
-                        intermediarySelection={config.intermediarySelection}
-                        disableInterjectionsDuringCumRounds={
-                          config.disableInterjectionsDuringCumRounds ?? true
-                        }
-                        allowPausingDuringFinalCumRound={config.allowPausingDuringFinalCumRound}
-                        resetIntermediaryProbabilityAfterTrigger={
-                          config.resetIntermediaryProbabilityAfterTrigger
-                        }
-                        resetAntiPerkProbabilityAfterTrigger={
-                          config.resetAntiPerkProbabilityAfterTrigger
-                        }
-                        economy={config.economy}
-                        dice={config.dice}
-                        disableDiceAnimation={config.disableDiceAnimation}
-                        saveMode={config.saveMode}
-                        requiredLevel={config.requiredLevel ?? 1}
-                        style={config.style}
+                  {/* ── Tab content ─────────────────── */}
+                  <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden">
+                    {inspectorTab === "node" && (
+                      <NodeInspectorPanel
+                        displayNames={displayNames}
+                        selectedNode={selectedNode}
+                        outgoingEdges={outgoingEdgesForSelectedNode}
+                        installedRounds={installedRounds}
+                        randomPoolIds={config.randomRoundPools.map((pool) => pool.id)}
                         perkOptions={perkOptions}
                         antiPerkOptions={antiPerkOptions}
-                        pauseOverflow={config.pauseOverflow}
-                        excludeCumRounds={config.excludeCumRounds}
-                        onChangeRules={(patch) =>
-                          updateGraphConfig((prev) => ({ ...prev, ...patch }))
-                        }
-                        cumRoundRefs={config.cumRoundRefs}
-                        cumRounds={cumRounds}
-                        installedRounds={installedRounds}
-                        selectedCumRoundIdSet={selectedCumRoundIdSet}
-                        onSetPerkTriggerChance={setPerkTriggerChance}
-                        onSetProbabilityScaling={setProbabilityScaling}
-                        onSetIntermediaryCount={setIntermediaryCount}
-                        onSetDisableInterjectionsDuringCumRounds={
-                          setDisableInterjectionsDuringCumRounds
-                        }
-                        onSetAllowPausingDuringFinalCumRound={setAllowPausingDuringFinalCumRound}
-                        onSetResetIntermediaryProbabilityAfterTrigger={
-                          setResetIntermediaryProbabilityAfterTrigger
-                        }
-                        onSetResetAntiPerkProbabilityAfterTrigger={
-                          setResetAntiPerkProbabilityAfterTrigger
-                        }
-                        onSetDiceLimit={setDiceLimit}
-                        onSetDisableDiceAnimation={setDisableDiceAnimation}
-                        onSetSaveMode={setSaveMode}
-                        onSetRequiredLevel={setRequiredLevel}
-                        onSetStartingMoney={setStartingMoney}
-                        onSetCumRoundBonusScore={setCumRoundBonusScore}
-                        onChooseMapBackground={chooseMapBackground}
-                        onSetMapBackground={setMapBackground}
-                        onPatchMapBackground={patchMapBackground}
-                        onSetRoadPalette={setRoadPalette}
-                        onPatchRoadPalette={patchRoadPalette}
-                        onResetRoadPalette={resetRoadPalette}
                         customPalettes={customPalettes}
-                        isLoadingCustomPalettes={isLoadingCustomPalettes}
-                        onSaveCustomPalette={saveCustomPalette}
-                        onUpdateCustomPalette={updateCustomPalette}
-                        onDeleteCustomPalette={deleteCustomPalette}
-                        onTogglePerk={togglePerkEnabled}
-                        onToggleAntiPerk={toggleAntiPerkEnabled}
-                        onSetAllPerksEnabled={setAllPerksEnabled}
-                        onSetAllAntiPerksEnabled={setAllAntiPerksEnabled}
-                        onToggleCumRound={toggleCumRound}
-                        onMoveCumRound={moveCumRound}
-                        onRemoveCumRoundByIndex={removeCumRoundByIndex}
-                        music={config.music}
-                        onChoosePlaylistMusicFiles={choosePlaylistMusicFiles}
-                        onAddPlaylistMusicFromUrl={addPlaylistMusicFromUrl}
-                        onRemovePlaylistMusicTrack={removePlaylistMusicTrack}
-                        onMovePlaylistMusicTrack={movePlaylistMusicTrack}
-                        onClearPlaylistMusicTracks={clearPlaylistMusicTracks}
-                        onSetPlaylistMusicLoop={setPlaylistMusicLoop}
+                        saveMode={config.saveMode}
+                        onPatchNode={patchNode}
+                        onCommitSelection={commitSelection}
+                        onSetTool={handleSetConnectTool}
+                        onSetConnectFrom={handleSetConnectFromNode}
+                        onCreateAutomationForNode={createAutomationForNode}
                       />
-                    </>
-                  )}
-                  {inspectorTab === "automation" && (
-                    <AutomationPanel
-                      config={config}
-                      selectedRuleId={selectedAutomationRuleId}
-                      validationMessages={[...validation.errors, ...validation.warnings]}
-                      onSelectRule={setSelectedAutomationRuleId}
-                      onCreateRule={() => addAutomationRule(createAutomationRule())}
-                      onCreateRuleFromTemplate={(templateId) =>
-                        addAutomationRule(
-                          createAutomationTemplate(templateId, configRef.current, perkOptions)
-                        )
-                      }
-                      onDuplicateRule={duplicateAutomationRule}
-                      onDisableAllRules={disableAllAutomationRules}
-                      onDeleteRule={deleteAutomationRule}
-                      onPatchRule={patchAutomationRule}
-                      onPatchRuleTrigger={patchAutomationTrigger}
-                      onPatchRuleConditionsOperator={patchAutomationConditionsOperator}
-                      onAddCondition={addAutomationCondition}
-                      onPatchCondition={patchAutomationCondition}
-                      onReplaceCondition={replaceAutomationConditionKind}
-                      onRemoveCondition={removeAutomationCondition}
-                      onAddConditionGroup={addAutomationConditionGroup}
-                      onPatchConditionGroupOperator={patchAutomationConditionsOperator}
-                      onAddAction={addAutomationAction}
-                      onPatchAction={patchAutomationAction}
-                      onPatchActionKind={patchAutomationActionKind}
-                      onRemoveAction={removeAutomationAction}
-                    />
-                  )}
-                  {inspectorTab === "validation" && (
-                    <ValidationPanel
-                      validation={validation}
-                      onSelectIssue={handleSelectValidationIssue}
-                    />
-                  )}
-                </div>
-              </>
-            )}
-          </div>
+                    )}
+                    {inspectorTab === "edge" && (
+                      <EdgeInspectorPanel
+                        displayNames={displayNames}
+                        selectedEdge={selectedEdge}
+                        allEdges={config.edges}
+                        onPatchEdge={patchEdge}
+                        onDeleteEdge={deleteEdgeById}
+                      />
+                    )}
+                    {inspectorTab === "text" && (
+                      <TextInspectorPanel
+                        selectedTextAnnotation={selectedTextAnnotation}
+                        onPatchTextAnnotation={patchTextAnnotation}
+                      />
+                    )}
+                    {inspectorTab === "settings" && (
+                      <>
+                        <label
+                          htmlFor="map-editor-description"
+                          className="mb-4 block text-xs text-zinc-300"
+                        >
+                          <span className="mb-2 block">{t`Description`}</span>
+                          <textarea
+                            id="map-editor-description"
+                            value={playlistDescriptionDraft}
+                            onChange={(event) => {
+                              setPlaylistDescriptionDraft(event.target.value);
+                              setSaveNotice(null);
+                            }}
+                            rows={3}
+                            className="w-full resize-y rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-sm text-zinc-100 outline-none focus:border-cyan-400/50"
+                          />
+                        </label>
+                        <GraphSettingsPanel
+                          perkSelection={config.perkSelection}
+                          perkPool={config.perkPool}
+                          probabilityScaling={config.probabilityScaling}
+                          intermediarySelection={config.intermediarySelection}
+                          disableInterjectionsDuringCumRounds={
+                            config.disableInterjectionsDuringCumRounds ?? true
+                          }
+                          allowPausingDuringFinalCumRound={config.allowPausingDuringFinalCumRound}
+                          resetIntermediaryProbabilityAfterTrigger={
+                            config.resetIntermediaryProbabilityAfterTrigger
+                          }
+                          resetAntiPerkProbabilityAfterTrigger={
+                            config.resetAntiPerkProbabilityAfterTrigger
+                          }
+                          economy={config.economy}
+                          dice={config.dice}
+                          disableDiceAnimation={config.disableDiceAnimation}
+                          saveMode={config.saveMode}
+                          requiredLevel={config.requiredLevel ?? 1}
+                          style={config.style}
+                          perkOptions={perkOptions}
+                          antiPerkOptions={antiPerkOptions}
+                          pauseOverflow={config.pauseOverflow}
+                          excludeCumRounds={config.excludeCumRounds}
+                          onChangeRules={(patch) =>
+                            updateGraphConfig((prev) => ({ ...prev, ...patch }))
+                          }
+                          cumRoundRefs={config.cumRoundRefs}
+                          cumRounds={cumRounds}
+                          installedRounds={installedRounds}
+                          selectedCumRoundIdSet={selectedCumRoundIdSet}
+                          onSetPerkTriggerChance={setPerkTriggerChance}
+                          onSetProbabilityScaling={setProbabilityScaling}
+                          onSetIntermediaryCount={setIntermediaryCount}
+                          onSetDisableInterjectionsDuringCumRounds={
+                            setDisableInterjectionsDuringCumRounds
+                          }
+                          onSetAllowPausingDuringFinalCumRound={setAllowPausingDuringFinalCumRound}
+                          onSetResetIntermediaryProbabilityAfterTrigger={
+                            setResetIntermediaryProbabilityAfterTrigger
+                          }
+                          onSetResetAntiPerkProbabilityAfterTrigger={
+                            setResetAntiPerkProbabilityAfterTrigger
+                          }
+                          onSetDiceLimit={setDiceLimit}
+                          onSetDisableDiceAnimation={setDisableDiceAnimation}
+                          onSetSaveMode={setSaveMode}
+                          onSetRequiredLevel={setRequiredLevel}
+                          onSetStartingMoney={setStartingMoney}
+                          onSetCumRoundBonusScore={setCumRoundBonusScore}
+                          onChooseMapBackground={chooseMapBackground}
+                          onSetMapBackground={setMapBackground}
+                          onPatchMapBackground={patchMapBackground}
+                          onSetRoadPalette={setRoadPalette}
+                          onPatchRoadPalette={patchRoadPalette}
+                          onResetRoadPalette={resetRoadPalette}
+                          customPalettes={customPalettes}
+                          isLoadingCustomPalettes={isLoadingCustomPalettes}
+                          onSaveCustomPalette={saveCustomPalette}
+                          onUpdateCustomPalette={updateCustomPalette}
+                          onDeleteCustomPalette={deleteCustomPalette}
+                          onTogglePerk={togglePerkEnabled}
+                          onToggleAntiPerk={toggleAntiPerkEnabled}
+                          onSetAllPerksEnabled={setAllPerksEnabled}
+                          onSetAllAntiPerksEnabled={setAllAntiPerksEnabled}
+                          onToggleCumRound={toggleCumRound}
+                          onMoveCumRound={moveCumRound}
+                          onRemoveCumRoundByIndex={removeCumRoundByIndex}
+                          music={config.music}
+                          onChoosePlaylistMusicFiles={choosePlaylistMusicFiles}
+                          onAddPlaylistMusicFromUrl={addPlaylistMusicFromUrl}
+                          onRemovePlaylistMusicTrack={removePlaylistMusicTrack}
+                          onMovePlaylistMusicTrack={movePlaylistMusicTrack}
+                          onClearPlaylistMusicTracks={clearPlaylistMusicTracks}
+                          onSetPlaylistMusicLoop={setPlaylistMusicLoop}
+                        />
+                      </>
+                    )}
+                    {inspectorTab === "automation" && (
+                      <AutomationPanel
+                        config={config}
+                        selectedRuleId={selectedAutomationRuleId}
+                        validationMessages={[...validation.errors, ...validation.warnings]}
+                        onSelectRule={setSelectedAutomationRuleId}
+                        onCreateRule={() => addAutomationRule(createAutomationRule())}
+                        onCreateRuleFromTemplate={(templateId) =>
+                          addAutomationRule(
+                            createAutomationTemplate(templateId, configRef.current, perkOptions)
+                          )
+                        }
+                        onDuplicateRule={duplicateAutomationRule}
+                        onDisableAllRules={disableAllAutomationRules}
+                        onDeleteRule={deleteAutomationRule}
+                        onPatchRule={patchAutomationRule}
+                        onPatchRuleTrigger={patchAutomationTrigger}
+                        onPatchRuleConditionsOperator={patchAutomationConditionsOperator}
+                        onAddCondition={addAutomationCondition}
+                        onPatchCondition={patchAutomationCondition}
+                        onReplaceCondition={replaceAutomationConditionKind}
+                        onRemoveCondition={removeAutomationCondition}
+                        onAddConditionGroup={addAutomationConditionGroup}
+                        onPatchConditionGroupOperator={patchAutomationConditionsOperator}
+                        onAddAction={addAutomationAction}
+                        onPatchAction={patchAutomationAction}
+                        onPatchActionKind={patchAutomationActionKind}
+                        onRemoveAction={removeAutomationAction}
+                      />
+                    )}
+                    {inspectorTab === "validation" && (
+                      <ValidationPanel
+                        validation={validation}
+                        onSelectIssue={handleSelectValidationIssue}
+                      />
+                    )}
+                  </div>
+                </>
+              )}
+            </div>
+          )}
         </div>
       </main>
 

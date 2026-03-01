@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="780" height="207" viewBox="0 0 780 207" font-family="system-ui,sans-serif" font-size="16" fill="#edeaff">
+  <title>Center detector on flashing target and compare script timing</title>
+  <rect width="780" height="207" rx="14" fill="#19172b"/>
+  <rect x="22" y="20" width="325" height="136" rx="8" fill="#0c0b17"/>
+  <path d="M40 107H329" stroke="#81779c" stroke-width="4"/>
+  <g fill="#bda8ff"><circle cx="58" cy="107" r="7"/><circle cx="113" cy="107" r="7"/><circle cx="168" cy="107" r="7"/></g>
+  <circle cx="223" cy="107" r="12" fill="#fff"/><path d="M199 83h48v48h-48zM223 83V51h-49" fill="none" stroke="#87e7d4" stroke-width="3"/>
+  <text x="42" y="55">Detector box</text><text x="22" y="185">Center on hit point</text>
+  <path stroke="#82769c" stroke-dasharray="4" d="M524 30V153m132-123V153"/>
+  <path d="M380 120h110l34-75 34 75h181" stroke="#87e7d4" stroke-width="3" fill="none"/>
+  <path d="M380 142h242l34-75 34 75h49" stroke="#ffc78b" stroke-width="3" fill="none"/>
+  <text x="380" y="49" fill="#87e7d4">Video</text><text x="681" y="68" fill="#ffc78b">Script</text>
+  <text x="490" y="185">1.00 s</text><text x="625" y="185">1.08 s</text>
+</svg>

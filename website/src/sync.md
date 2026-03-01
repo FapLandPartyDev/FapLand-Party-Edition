@@ -1,0 +1,29 @@
+# Fix beat timing and motion
+
+## One clip drifts
+Open scripted video. **More › Sync to beat indicator**. Drag detector square onto hit target. Fine-tune with arrows. Adjust box size and search range. Choose Auto, Low point, High point or Every action. Start live sync. Keep playing while detector collects beats.
+
+![Target inside detection box and timing comparison](images/beat.svg)
+
+No flashes? Recenter on flashing point. Several timings fit? Collect more beats. Unreadable stream? Try local copy. Scan failure? Check FFmpeg. Live correction affects current video only.
+
+## Save correction
+**Installed Rounds › Edit Round** — compare beat timing on local video. Adjust detector. Analyze timing. Compare original and corrected sections near start, middle and end. Save corrected copy. Keep original. Use **Restore previous script** to undo supported replacements.
+
+Uniform error? Adjust round offset in ms. Shared hero error? Apply offset to all cuts. All clips wrong? Check global sync and external player offsets. **R** resyncs active Handy.
+
+![Script 80 ms late · OFS example — Video hit · 1000 ms, Script action · 1080 ms, Advance +80 ms · 1000 ms](images/sync-1.svg)
+
+## Tune motion
+- Attach, replace or detach script. Save round. Invert flips positions. Convert legacy script to Hard Mode only after preview. Restore previous script if needed.
+- Hardware defaults — enable autofix for broken range metadata. Limit fast scripts. Maximum movement rate limits travel per second. Simplification tolerance reduces small path changes.
+- Auto-enhance — compare original and enhanced preview. Tune beat punch, variation and phrase length (4, 8 or 16 strokes). Delimited expands narrow strokes within speed limit. 0% retains range. 100% targets full range.
+- Check settings for range expansion, soft landing, rebound, double rebound and stair-step rise. Change one at a time. Playback enhancements leave original file intact.
+
+**Script defaults** apply until individual customization. **Apply defaults to all scripts** removes every individual enhancement override. Check preview before confirming. Enable **Auto enhance scripts** for playback.
+
+**Use script defaults** resets one script. Device speed profile saves per connection type. Automatic follows provider. Balanced uses 400 units/s, Responsive 800, Powerful 1600. Custom accepts 1–2000. Existing device limits still apply. Handy global offset spans −2000 to +2000 ms.
+
+**Playback status** — missing script means video only. Empty script means zero usable actions. Check script attachment and preview graph. Manual pause blocks resync until pause ends. Hard Mode conversion can recalculate difficulty for affected rounds. Recheck source stages after changing ratings.
+
+![Auto-Enhance Scripts showing thresholds and motion presets.](images/motion.png)

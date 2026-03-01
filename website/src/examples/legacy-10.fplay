@@ -1,0 +1,101 @@
+{
+  "format": "f-land.playlist",
+  "version": 1,
+  "metadata": {
+    "name": "Legacy 103 · First ten"
+  },
+  "config": {
+    "playlistVersion": 4,
+    "requiredLevel": 1,
+    "boardConfig": {
+      "mode": "linear",
+      "totalIndices": 10,
+      "safePointIndices": [],
+      "safePointRestMsByIndex": {},
+      "normalRoundRefsByIndex": {},
+      "normalRoundOrder": [
+        {
+          "name": "1 [AV1]",
+          "type": "Normal"
+        },
+        {
+          "name": "2 [AV1]",
+          "type": "Normal"
+        },
+        {
+          "name": "3 [AV1]",
+          "type": "Normal"
+        },
+        {
+          "name": "4 [AV1]",
+          "type": "Normal"
+        },
+        {
+          "name": "5 [AV1]",
+          "type": "Normal"
+        },
+        {
+          "name": "6",
+          "type": "Normal"
+        },
+        {
+          "name": "7 [AV1]",
+          "type": "Normal"
+        },
+        {
+          "name": "8 [AV1]",
+          "type": "Normal"
+        },
+        {
+          "name": "9 [AV1]",
+          "type": "Normal"
+        },
+        {
+          "name": "10 [AV1]",
+          "type": "Normal"
+        }
+      ],
+      "cumRoundRefs": []
+    },
+    "saveMode": "everywhere",
+    "roundStartDelayMs": 0,
+    "disableDiceAnimation": false,
+    "disableInterjectionsDuringCumRounds": true,
+    "allowPausingDuringFinalCumRound": false,
+    "dice": {
+      "min": 1,
+      "max": 1
+    },
+    "perkSelection": {
+      "optionsPerPick": 3,
+      "triggerChancePerCompletedRound": 0
+    },
+    "perkPool": {
+      "enabledPerkIds": [],
+      "enabledAntiPerkIds": []
+    },
+    "intermediarySelection": {
+      "minPerTriggeredRound": 1,
+      "maxPerTriggeredRound": 1
+    },
+    "probabilityScaling": {
+      "initialIntermediaryProbability": 0,
+      "initialAntiPerkProbability": 0,
+      "intermediaryIncreasePerRound": 0,
+      "antiPerkIncreasePerRound": 0,
+      "maxIntermediaryProbability": 1,
+      "maxAntiPerkProbability": 0.75,
+      "resetIntermediaryProbabilityAfterTrigger": false,
+      "resetAntiPerkProbabilityAfterTrigger": false
+    },
+    "economy": {
+      "startingMoney": 120,
+      "moneyPerCompletedRound": 50,
+      "startingScore": 0,
+      "scorePerCompletedRound": 100,
+      "scorePerIntermediary": 30,
+      "scorePerActiveAntiPerk": 25,
+      "scorePerCumRoundSuccess": 420
+    }
+  }
+}

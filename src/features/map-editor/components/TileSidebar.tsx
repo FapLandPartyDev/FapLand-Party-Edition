@@ -1,3 +1,4 @@
+import { useVisibleRoundAssets } from "../../rounds/useVisibleRoundAssets";
 import React from "react";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { SfwGuard } from "../../../components/SfwGuard";
@@ -122,7 +123,8 @@ export const TileSidebar: React.FC<TileSidebarProps> = React.memo((props) => {
         .toLocaleLowerCase()
         .includes(query);
     });
-    return [...result].sort((a, b) => {
+    const collator = new Intl.Collator(undefined, { sensitivity: "base", numeric: true });
+    return result.sort((a, b) => {
       if (props.roundSort === "difficulty") {
         return (
           (a.difficulty ?? Number.MAX_SAFE_INTEGER) - (b.difficulty ?? Number.MAX_SAFE_INTEGER)
@@ -133,10 +135,34 @@ export const TileSidebar: React.FC<TileSidebarProps> = React.memo((props) => {
           (a.durationSec ?? Number.MAX_SAFE_INTEGER) - (b.durationSec ?? Number.MAX_SAFE_INTEGER)
         );
       }
-      return a.name.localeCompare(b.name, undefined, { sensitivity: "base", numeric: true });
+      return collator.compare(a.name, b.name);
     });
   }, [props.roundSearch, props.roundSort, props.roundTypeFilter, props.rounds]);
 
+  const [roundPage, setRoundPage] = React.useState(0);
+  const [previousResults, setPreviousResults] = React.useState(filteredRounds);
+  if (previousResults !== filteredRounds) {
+    setRoundPage(0);
+    setPreviousResults(filteredRounds);
+  }
+  const pageSize = 12;
+  const page = React.useMemo(
+    () => filteredRounds.slice(roundPage * pageSize, (roundPage + 1) * pageSize),
+    [filteredRounds, roundPage]
+  );
+  const visibleRoundIds = React.useMemo(
+    () =>
+      props.activeTab === "rounds" && !sfwMode
+        ? page.filter((r) => !r.previewImage).map((r) => r.roundId)
+        : [],
+    [page, props.activeTab, sfwMode]
+  );
+  const { cardAssetsByRoundId } = useVisibleRoundAssets({
+    visibleRoundIds,
+    selectedRoundId: null,
+    includeDisabled: false,
+    isScrolling: false,
+  });
   const filteredHeroes = React.useMemo(() => {
     const query = props.heroSearch.trim().toLocaleLowerCase();
     const result = props.heroGroups.filter((hero) => {
@@ -322,13 +348,34 @@ export const TileSidebar: React.FC<TileSidebarProps> = React.memo((props) => {
               ]}
             />
           </div>
-          <div className="min-h-0 flex-1 space-y-1 overflow-y-auto p-2">
-            {filteredRounds.map((round) => {
+          {filteredRounds.length > pageSize && (
+            <div className="flex items-center justify-between px-3 text-xs text-slate-300">
+              <button
+                className="p-2 disabled:opacity-40"
+                disabled={!roundPage}
+                onClick={() => setRoundPage(roundPage - 1)}
+              >{t`Previous`}</button>
+              {roundPage + 1} / {Math.ceil(filteredRounds.length / pageSize)}
+              <button
+                className="p-2 disabled:opacity-40"
+                disabled={(roundPage + 1) * pageSize >= filteredRounds.length}
+                onClick={() => setRoundPage(roundPage + 1)}
+              >{t`Next`}</button>
+            </div>
+          )}
+          <div key={roundPage} className="min-h-0 flex-1 space-y-1 overflow-y-auto p-2">
+            {page.map((round) => {
               const active = props.isRoundPlacementActive && props.armedRoundId === round.roundId;
               return (
                 <RoundLibraryItem
                   key={round.roundId}
-                  round={round}
+                  round={{
+                    ...round,
+                    previewImage:
+                      round.previewImage ??
+                      cardAssetsByRoundId.get(round.roundId)?.previewImage ??
+                      null,
+                  }}
                   active={active}
                   sfwMode={sfwMode}
                   unknownAuthorLabel={t`Unknown author`}

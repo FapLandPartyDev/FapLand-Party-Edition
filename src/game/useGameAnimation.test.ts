@@ -150,6 +150,47 @@ function withPendingPerkSelection(state: GameState): GameState {
 }
 
 describe("useGameAnimation", () => {
+  it("reports computer hits even after later log entries and keeps them out of saves", () => {
+    const config = makeConfig();
+    config.perkPool.enabledAntiPerkIds = ["cement-boots"];
+    config.probabilityScaling.initialAntiPerkProbability = 1;
+    config.probabilityScaling.maxAntiPerkProbability = 1;
+    const base = withQueuedRound(createInitialGameState(config), "normal");
+    const initial = { ...base, activeRound: base.queuedRound, queuedRound: null };
+    const { result } = renderHook(() => useGameAnimation(initial, []));
+    act(() => result.current.handleCompleteRound());
+    expect(result.current.state.log[0]).not.toContain("applied anti-perk");
+    expect(result.current.recentAntiPerkHits).toMatchObject([
+      {
+        source: "computer",
+        perkId: "cement-boots",
+        change: { stat: "diceMax", before: 6, after: 4 },
+      },
+    ]);
+    expect(result.current.stateRef.current.pendingAntiPerkHits).toBeUndefined();
+  });
+
+  it("keeps the last five repeated multiplayer hits and ignores blocked hits", () => {
+    const initial = createInitialGameState(makeConfig());
+    const player = initial.players[0]!;
+    player.shieldRoundsRemaining = 2;
+    const { result } = renderHook(() => useGameAnimation(initial, []));
+    const hit = () =>
+      result.current.handleApplyExternalPerk({
+        targetPlayerId: player.id,
+        perkId: "score-leech",
+        sourceLabel: "Nova",
+      });
+    act(hit);
+    expect(result.current.recentAntiPerkHits).toEqual([]);
+    result.current.stateRef.current.players[0]!.shieldRoundsRemaining = 0;
+    act(() => {
+      for (let index = 0; index < 6; index++) hit();
+    });
+    expect(result.current.recentAntiPerkHits.map((hit) => hit.sequence)).toEqual([2, 3, 4, 5, 6]);
+    expect(result.current.recentAntiPerkHits[0]?.source).toEqual({ name: "Nova" });
+  });
+
   it("uses base rest time when a safe point has no extra rest", () => {
     const config = makeConfig();
     const state = createInitialGameState({
@@ -169,6 +210,8 @@ describe("useGameAnimation", () => {
       },
     });
 
+    state.players[0]!.currentNodeId = "safe-1";
+    state.players[0]!.position = 1;
     expect(resolveEffectiveRestPauseMs(state)).toBe(20_000);
   });
 
@@ -191,6 +234,8 @@ describe("useGameAnimation", () => {
       },
     });
 
+    state.players[0]!.currentNodeId = "safe-1";
+    state.players[0]!.position = 1;
     expect(resolveEffectiveRestPauseMs(state)).toBe(24_500);
   });
 
@@ -213,6 +258,8 @@ describe("useGameAnimation", () => {
       },
     });
 
+    state.players[0]!.currentNodeId = "camp-1";
+    state.players[0]!.position = 1;
     expect(resolveEffectiveRestPauseMs(state)).toBe(21_500);
   });
 

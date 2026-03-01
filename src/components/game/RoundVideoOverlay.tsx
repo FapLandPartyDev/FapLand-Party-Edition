@@ -200,6 +200,7 @@ export type RoundVideoOverlayProps = {
   onOptionsActionsChange?: (actions: RoundOverlayOptionsAction[]) => void;
   onDifficultyControlChange?: (control: RoundOverlayDifficultyControl | null) => void;
   allowDebugRoundControls?: boolean;
+  allowTestSkip?: boolean;
   extraModifiers?: PlaybackModifier[];
   onFunscriptFrame?: (payload: { timeMs: number; position: number | null }) => void;
   onUiVisibilityChange?: (visible: boolean) => void;
@@ -207,7 +208,6 @@ export type RoundVideoOverlayProps = {
   initialShowProgressBarAlways?: boolean;
   initialShowAntiPerkBeatbar?: boolean;
   initialShowDisconnectedHapticsStatus?: boolean;
-  lastLogMessage?: string;
   roadPalette?: RoadPalette;
   onPlaybackTelemetry?: (event: RoundPlaybackTelemetryEvent) => void;
 };
@@ -386,6 +386,14 @@ function isStreamVideoSrc(uri: string): boolean {
   return /^https?:\/\//i.test(uri) || uri.startsWith("app://external/") || uri === "remote-stream";
 }
 
+function withRoundReadAhead(src: string | undefined, durationMs?: number | null): string | undefined {
+  if (!src?.startsWith("app://media/") || !isDirectLocalVideoSrc(src)) return src;
+  const url = new URL(src);
+  url.searchParams.set("readAhead", "1");
+  if (durationMs && durationMs > 0) url.searchParams.set("durationMs", String(durationMs));
+  return url.href;
+}
+
 /** The original local file played directly (not a live transcode), so it can be seeked freely. */
 function isDirectLocalVideoSrc(src: string | null | undefined): boolean {
   if (typeof src !== "string") return false;
@@ -542,6 +550,7 @@ function RoundVideoOverlayBody({
   onOptionsActionsChange,
   onDifficultyControlChange,
   allowDebugRoundControls = false,
+  allowTestSkip = false,
   extraModifiers = EMPTY_EXTRA_MODIFIERS,
   onFunscriptFrame,
   onUiVisibilityChange,
@@ -549,7 +558,6 @@ function RoundVideoOverlayBody({
   initialShowProgressBarAlways = DEFAULT_ROUND_PROGRESS_BAR_ALWAYS_VISIBLE,
   initialShowAntiPerkBeatbar = DEFAULT_ANTI_PERK_BEATBAR_ENABLED,
   initialShowDisconnectedHapticsStatus = DEFAULT_HAPTICS_DISCONNECTED_STATUS_VISIBLE,
-  lastLogMessage,
   roadPalette,
   onPlaybackTelemetry,
 }: RoundVideoOverlayProps) {
@@ -848,9 +856,6 @@ function RoundVideoOverlayBody({
   const [activeAntiPerkSequence, setActiveAntiPerkSequence] =
     useState<ActiveAntiPerkSequenceUi | null>(null);
   const activeAntiPerkSequenceRef = useRef<ActiveAntiPerkSequenceUi | null>(null);
-  const [antiPerkAlert, setAntiPerkAlert] = useState<{ text: string; startTime: number } | null>(
-    null
-  );
   const overlayRef = useRef<HTMLDivElement | null>(null);
   const cumOutcomeRef = useRef<HTMLDivElement | null>(null);
   // True when the cum-outcome dialog was opened by a report during playback (it can be
@@ -927,7 +932,6 @@ function RoundVideoOverlayBody({
       .querySelector<HTMLElement>("#round-cum-outcome-title")
       ?.focus({ preventScroll: true });
   }, [cumOutcomeDismissible, pendingCumRoundSummary]);
-  const lastShownAntiPerkAlertRef = useRef<string | null>(null);
 
   const [timeline, setTimeline] = useState<Awaited<ReturnType<typeof loadFunscriptTimeline>>>(null);
   const [hardModeFunscriptUri, setHardModeFunscriptUri] = useState<string | null>(null);
@@ -1222,6 +1226,7 @@ function RoundVideoOverlayBody({
       id: resource.id,
       roundId: resolvedRound.id,
       videoUri: resource.videoUri,
+      durationMs: resource.durationMs,
       funscriptUri: hardModeFunscriptUri ?? resource.funscriptUri,
       funscriptOffsetMs: resource.funscriptOffsetMs,
       invertFunscript: overrideInvertFunscript ?? resource.invertFunscript,
@@ -1265,6 +1270,7 @@ function RoundVideoOverlayBody({
           id: resource.id,
           roundId: round.id,
           videoUri: resource.videoUri,
+          durationMs: resource.durationMs,
           funscriptUri: resource.funscriptUri,
           funscriptOffsetMs: resource.funscriptOffsetMs,
           startTime: round.startTime,
@@ -2832,29 +2838,35 @@ function RoundVideoOverlayBody({
     }
   }, [awaitingPlaybackUnmute, segment.kind, tryPlayVideo]);
 
-  const finishWithSummary = useCallback(() => {
-    if (finishRequestedRef.current) return;
-    finishRequestedRef.current = true;
-    playDiceResultSound();
-    const summary: CompletedRoundSummary = {
-      intermediaryCount: firedTriggersRef.current.size,
-      activeAntiPerkCount: antiPerkCountAtRoundStartRef.current,
-    };
-    if (activeRound?.phaseKind === "cum" || activeRound?.phaseKind === "cumPoint") {
-      // If a report dialog is already open it becomes mandatory: say so right away (its
-      // Cancel button disappears; focus moves to the heading).
-      const reportDialogWasOpen = Boolean(pendingCumRoundSummary);
-      if (!reportDialogWasOpen) cumOutcomeOpenedAtRef.current = performance.now();
-      setCumOutcomeDismissible(false);
-      setCumOutcomeRequiredHint(reportDialogWasOpen);
-      setPendingCumRoundSummary(summary);
-      void stopHandyIfNeeded();
-      return;
-    }
-    void stopHandyIfNeeded().finally(() => {
-      onFinishRound(summary);
-    });
-  }, [activeRound?.phaseKind, onFinishRound, pendingCumRoundSummary, stopHandyIfNeeded]);
+  const finishWithSummary = useCallback(
+    (reason?: "test-skip") => {
+      if (finishRequestedRef.current) return;
+      finishRequestedRef.current = true;
+      playDiceResultSound();
+      const summary: CompletedRoundSummary = {
+        intermediaryCount: firedTriggersRef.current.size,
+        activeAntiPerkCount: antiPerkCountAtRoundStartRef.current,
+      };
+      if (
+        reason !== "test-skip" &&
+        (activeRound?.phaseKind === "cum" || activeRound?.phaseKind === "cumPoint")
+      ) {
+        // If a report dialog is already open it becomes mandatory: say so right away (its
+        // Cancel button disappears; focus moves to the heading).
+        const reportDialogWasOpen = Boolean(pendingCumRoundSummary);
+        if (!reportDialogWasOpen) cumOutcomeOpenedAtRef.current = performance.now();
+        setCumOutcomeDismissible(false);
+        setCumOutcomeRequiredHint(reportDialogWasOpen);
+        setPendingCumRoundSummary(summary);
+        void stopHandyIfNeeded();
+        return;
+      }
+      void stopHandyIfNeeded().finally(() => {
+        onFinishRound(summary);
+      });
+    },
+    [activeRound?.phaseKind, onFinishRound, pendingCumRoundSummary, stopHandyIfNeeded]
+  );
 
   const advancePlaylistOrFinish = useCallback(() => {
     if (hasNextPlaylistVideo) {
@@ -4240,25 +4252,6 @@ function RoundVideoOverlayBody({
   ]);
 
   useEffect(() => {
-    if (!lastLogMessage) return;
-    if (!lastLogMessage.includes("applied anti-perk:")) return;
-    if (lastShownAntiPerkAlertRef.current === lastLogMessage) return;
-
-    lastShownAntiPerkAlertRef.current = lastLogMessage;
-    const alertText = lastLogMessage.replace(/.*applied anti-perk:/, "ANTI-PERK APPLIED:");
-    setAntiPerkAlert({ text: alertText, startTime: Date.now() });
-  }, [lastLogMessage]);
-
-  useEffect(() => {
-    if (!antiPerkAlert) return;
-    const timer = setTimeout(() => {
-      setAntiPerkAlert(null);
-    }, 4500);
-
-    return () => clearTimeout(timer);
-  }, [antiPerkAlert]);
-
-  useEffect(() => {
     if (!activeRound) return;
 
     const uris = new Set<string>();
@@ -5359,6 +5352,12 @@ function RoundVideoOverlayBody({
         return;
       }
 
+      if (allowTestSkip && key === "k") {
+        if (event.ctrlKey || event.metaKey || event.altKey) return;
+        event.preventDefault();
+        finishWithSummary("test-skip");
+        return;
+      }
       if (!canUseDebugRoundControls) return;
 
       if (key === "i") {
@@ -5389,6 +5388,7 @@ function RoundVideoOverlayBody({
     finishWithSummary,
     handleSaveOffsetToRound,
     canUseDebugRoundControls,
+    allowTestSkip,
     resyncHandyTiming,
     triggerTestIntermediary,
   ]);
@@ -5551,8 +5551,11 @@ function RoundVideoOverlayBody({
           return true;
         }
       }
-      return Boolean(pendingCumRoundSummary) && action === "PRIMARY" &&
-        performance.now() - cumOutcomeOpenedAtRef.current < CUM_OUTCOME_INPUT_GRACE_MS;
+      return (
+        Boolean(pendingCumRoundSummary) &&
+        action === "PRIMARY" &&
+        performance.now() - cumOutcomeOpenedAtRef.current < CUM_OUTCOME_INPUT_GRACE_MS
+      );
     },
     onBack: pendingCumRoundSummary
       ? () => {
@@ -6005,17 +6008,6 @@ function RoundVideoOverlayBody({
             0%, 100% { transform: translate(0, 0) scale(1); }
             50% { transform: translate(10%, -15%) scale(1.2); }
           }
-          @keyframes antiPerkAlertSlide {
-            0% { transform: translateY(-20px) scale(0.95); opacity: 0; filter: blur(8px); }
-            15% { transform: translateY(0) scale(1.05); opacity: 1; filter: blur(0); }
-            25% { transform: translateY(0) scale(1.0); }
-            85% { transform: translateY(0) scale(1.0); opacity: 1; filter: blur(0); }
-            100% { transform: translateY(-15px) scale(0.98); opacity: 0; filter: blur(12px); }
-          }
-          @keyframes antiPerkAlertPulse {
-            0%, 100% { box-shadow: 0 0 25px rgba(244,63,94,0.35); border-color: rgba(251,113,133,0.5); }
-            50% { box-shadow: 0 0 45px rgba(244,63,94,0.65); border-color: rgba(251,113,133,0.95); }
-          }
           @keyframes counterGlow {
             0%, 100% {
               text-shadow: 0 0 20px rgba(236,72,153,0.6), 0 0 40px rgba(168,85,247,0.4), 0 0 60px rgba(56,189,248,0.2);
@@ -6048,6 +6040,17 @@ function RoundVideoOverlayBody({
           data-testid="round-overlay-bottom-shade"
         />
 
+        {allowTestSkip && activeRound && !pendingCumRoundSummary && (
+          <button
+            type="button"
+            data-controller-focus-id="round-overlay-skip"
+            className="pointer-events-auto absolute bottom-6 left-1/2 z-[70] -translate-x-1/2 cursor-pointer rounded-md border border-cyan-300/50 bg-black/80 px-3 py-2 text-xs font-semibold text-cyan-100 hover:bg-cyan-950"
+            onClick={() => finishWithSummary("test-skip")}
+          >
+            <Trans>Skip round</Trans> · K
+          </button>
+        )}
+
         <div
           ref={toolbarRef}
           data-fades-with-ui="true"
@@ -6058,7 +6061,10 @@ function RoundVideoOverlayBody({
         >
           <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
             <div className="flex min-w-0 flex-1 items-baseline gap-2">
-              <span className="truncate font-semibold">
+              <span
+                className="line-clamp-2 min-w-0 text-base font-bold text-white [overflow-wrap:anywhere] [text-shadow:0_1px_4px_#000]"
+                title={resolvedRound?.name ?? activeRound?.roundName}
+              >
                 {resolvedRound?.name ?? activeRound?.roundName ?? t`Round`}
               </span>
               {onPlaybackTelemetry && displayedRoundId && (
@@ -6099,7 +6105,7 @@ function RoundVideoOverlayBody({
                   )}
                 </button>
               )}
-              {canUseSkipControl && (
+              {!allowTestSkip && canUseSkipControl && (
                 <button
                   className={`pointer-events-auto rounded-md border px-2 py-1 text-[10px] font-semibold uppercase tracking-wide transition-colors ${
                     (roundControl?.skipCharges ?? 0) > 0
@@ -6146,6 +6152,22 @@ function RoundVideoOverlayBody({
               >
                 {t`Haptics Menu`}
               </button>
+              {showCloseButton && onClose && (
+                <button
+                  className="pointer-events-auto rounded-md border border-rose-300/70 bg-rose-500/25 px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-rose-50 transition-colors hover:bg-rose-500/40"
+                  onClick={() => {
+                    playSelectSound();
+                    void stopHandyIfNeeded();
+                    onClose();
+                  }}
+                  onMouseEnter={() => playHoverSound()}
+                  type="button"
+                  data-controller-focus-id="round-overlay-close"
+                  data-controller-back="true"
+                >
+                  {t`Close`}
+                </button>
+              )}
               {handyConnected && (
                 <button
                   className={`pointer-events-auto rounded-md border px-2 py-1 text-[10px] font-semibold uppercase tracking-wide transition-colors ${
@@ -6292,22 +6314,6 @@ function RoundVideoOverlayBody({
                 >
                   {t`Bar ${showProgressBarAlways ? "Pinned" : "Auto"}`}
                 </button>
-                {showCloseButton && onClose && (
-                  <button
-                    className="pointer-events-auto rounded-md border border-rose-300/70 bg-rose-500/25 px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-rose-50 transition-colors hover:bg-rose-500/40"
-                    onClick={() => {
-                      playSelectSound();
-                      void stopHandyIfNeeded();
-                      onClose();
-                    }}
-                    onMouseEnter={() => playHoverSound()}
-                    type="button"
-                    data-controller-focus-id="round-overlay-close"
-                    data-controller-back="true"
-                  >
-                    {t`Close`}
-                  </button>
-                )}
                 {canUseDebugRoundControls && (
                   <>
                     <button
@@ -6396,9 +6402,11 @@ function RoundVideoOverlayBody({
               preload="auto"
               tabIndex={-1}
               crossOrigin={isResolvedMainVideoRemote ? "anonymous" : undefined}
-              src={resolvedMainVideoSrc && /^https?:\/\//i.test(resolvedMainVideoSrc)
-                ? "app://external/web-url?target=" + encodeURIComponent(resolvedMainVideoSrc)
-                : resolvedMainVideoSrc}
+              src={
+                resolvedMainVideoSrc && /^https?:\/\//i.test(resolvedMainVideoSrc)
+                  ? "app://external/web-url?target=" + encodeURIComponent(resolvedMainVideoSrc)
+                  : withRoundReadAhead(resolvedMainVideoSrc, resolvedMainResource?.durationMs)
+              }
               onContextMenu={(event) => event.preventDefault()}
               onError={() => {
                 recordVideoDiagnosticEvent("error", {
@@ -6600,7 +6608,10 @@ function RoundVideoOverlayBody({
               playsInline
               preload="auto"
               tabIndex={-1}
-              src={resolvedIntermediaryVideoSrc}
+              src={withRoundReadAhead(
+                resolvedIntermediaryVideoSrc,
+                segment.trigger.resource.durationMs
+              )}
               onContextMenu={(event) => event.preventDefault()}
               onError={() => {
                 finishPlaybackTelemetry("intermediary", "abandoned");
@@ -7286,29 +7297,6 @@ function RoundVideoOverlayBody({
                   {t`Intermediary queue`}: {fullIntermediaryQueue.length}
                 </div>
               )}
-            </div>
-          )}
-
-          {antiPerkAlert && (
-            <div className="pointer-events-none absolute inset-x-0 top-16 z-[100] flex justify-center px-4">
-              <div
-                className="flex w-full max-w-sm flex-col items-center gap-1.5 rounded-2xl border-2 border-rose-400/60 bg-black/85 px-6 py-4 backdrop-blur-2xl sm:max-w-max sm:px-8 sm:py-5"
-                style={{
-                  animation:
-                    "antiPerkAlertSlide 4.5s cubic-bezier(0.19, 1, 0.22, 1) forwards, antiPerkAlertPulse 1.8s ease-in-out infinite",
-                }}
-              >
-                <div className="flex items-center gap-3">
-                  <div className="h-2 w-2 animate-pulse rounded-full bg-rose-500 shadow-[0_0_12px_rgba(244,63,94,0.8)]" />
-                  <span className="text-[10px] font-black uppercase tracking-[0.4em] text-rose-200/90 [text-shadow:0_0_15px_rgba(251,113,133,0.4)]">
-                    {t`System Warning`}
-                  </span>
-                  <div className="h-2 w-2 animate-pulse rounded-full bg-rose-500 shadow-[0_0_12px_rgba(244,63,94,0.8)]" />
-                </div>
-                <div className="bg-gradient-to-b from-white via-rose-50 to-rose-200 bg-clip-text text-center text-lg font-black tracking-tight text-transparent sm:text-2xl">
-                  {antiPerkAlert.text}
-                </div>
-              </div>
             </div>
           )}
 

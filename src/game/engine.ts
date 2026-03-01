@@ -5,6 +5,7 @@ import { resolvePerkRarity } from "./data/perkRarity";
 import { appendAutomationEvent, createInitialAutomationState } from "./automation/state";
 import type {
   ActivePerkEffect,
+  AntiPerkHit,
   BoardField,
   BoardFieldKind,
   CompletedRoundSummary,
@@ -544,7 +545,8 @@ function applyEffect(state: GameState, effect: GameEffect, sourcePlayerId: strin
 function applyPerkToPlayer(
   state: GameState,
   sourcePlayerId: string,
-  perk: PerkDefinition
+  perk: PerkDefinition,
+  source: AntiPerkHit["source"] = "self"
 ): GameState {
   if (perk.kind === "antiPerk") {
     const target = state.players.find((player) => player.id === sourcePlayerId);
@@ -602,6 +604,25 @@ function applyPerkToPlayer(
     })),
   };
 
+  if (kind === "antiPerk") {
+    const before = state.players.find((player) => player.id === sourcePlayerId);
+    const after = finalState.players.find((player) => player.id === sourcePlayerId);
+    let change: AntiPerkHit["change"];
+    if (before && after) {
+      for (const stat of ["score", "diceMax", "diceMin"] as const) {
+        const from = stat === "score" ? before.score : before.stats[stat];
+        const to = stat === "score" ? after.score : after.stats[stat];
+        if (from !== to) {
+          change = { stat, before: from, after: to };
+          break;
+        }
+      }
+    }
+    finalState.pendingAntiPerkHits = [
+      ...(nextState.pendingAntiPerkHits ?? []),
+      { playerId: sourcePlayerId, perkId: perk.id, turn: state.turn, source, change },
+    ];
+  }
   return finalState;
 }
 
@@ -793,7 +814,7 @@ export function triggerAutomaticAntiPerk(
     };
   }
 
-  const next = applyPerkToPlayer(state, playerId, selectedAntiPerk);
+  const next = applyPerkToPlayer(state, playerId, selectedAntiPerk, "computer");
   const description = selectedAntiPerk.description.trim();
   return {
     state: {
@@ -875,7 +896,16 @@ function resolveRandomInstalledRound(
     selectionMode === "pool" && field?.randomPoolId
       ? state.config.runtimeGraph.randomRoundPoolsById[field.randomPoolId]
       : state.config.runtimeGraph.randomRoundPoolsById["__installed-rounds__"];
-  const candidates = (pool?.candidates ?? []).filter((candidate) => {
+  // Older saves can predate the synthetic installed-round pool. Preserve authored
+  // pools (including empty ones) and apply the same filters to the legacy fallback.
+  const sourceCandidates =
+    pool?.candidates ??
+    (selectionMode === "installed"
+      ? installedRounds
+          .filter((round) => !round.isDisabled)
+          .map((round) => ({ roundId: round.id, weight: 1 }))
+      : []);
+  const candidates = sourceCandidates.filter((candidate) => {
     const round = getRoundById([...installedRounds], candidate.roundId);
     if (!round) return false;
     if ((round.type ?? "Normal") !== "Normal" || round.excludeFromRandom) return false;
@@ -1195,7 +1225,7 @@ function resolveFinalNodeLanding(
       const isAntiPerk = configuredPerk.kind === "antiPerk";
       const applied = field.giftGuaranteedPerk
         ? grantPerkToInventory(state, player.id, configuredPerk)
-        : applyPerkToPlayer(state, player.id, configuredPerk);
+        : applyPerkToPlayer(state, player.id, configuredPerk, "board");
       return {
         ...applied,
         log: [
@@ -2446,8 +2476,13 @@ export function applyPerkByIdToPlayer(
     };
   }
 
-  const next = applyPerkToPlayer(state, targetPlayer.id, perk);
   const source = input.sourceLabel?.trim();
+  const next = applyPerkToPlayer(
+    state,
+    targetPlayer.id,
+    perk,
+    source ? { name: source } : "computer"
+  );
   const actor = source && source.length > 0 ? source : "Computer";
   const kindLabel = perk.kind === "antiPerk" ? "anti-perk" : "perk";
 

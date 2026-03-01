@@ -12,6 +12,8 @@ export type SegmentCutMarkDraft = {
 };
 
 export type SegmentDraft = {
+  /** Editor-only link for keeping extracted footage directly below its source. */
+  invasionOf?: string;
   id: string;
   startTimeMs: number;
   endTimeMs: number;
@@ -156,17 +158,44 @@ export function segmentsOverlap(
 export function assignSegmentLanes(
   segments: SegmentDraft[]
 ): Array<{ segment: SegmentDraft; lane: number }> {
-  const laneEnds: number[] = [];
-
-  return sortSegments(segments).map((segment) => {
-    let lane = laneEnds.findIndex((endTimeMs) => endTimeMs <= segment.startTimeMs);
-    if (lane < 0) {
-      lane = laneEnds.length;
-    }
-
-    laneEnds[lane] = segment.endTimeMs;
-    return { segment, lane };
+  const sorted = sortSegments(segments);
+  const owners = new Map<string, SegmentDraft>();
+  const byGap = new Map<string, string>();
+  for (const row of sorted) {
+    if (row.type === "Interjection") continue;
+    owners.set(row.id, row);
+    for (const cut of row.cutRanges) byGap.set(cut.startTimeMs + ":" + cut.endTimeMs, row.id);
+  }
+  // Published rounds have fresh IDs. A matching exclusion restores the association.
+  const children = new Map<string, string>();
+  for (const row of sorted) {
+    if (row.type !== "Interjection") continue;
+    const owner = row.invasionOf ?? byGap.get(row.startTimeMs + ":" + row.endTimeMs);
+    if (owner && owners.has(owner)) children.set(row.id, owner);
+  }
+  const ends: number[] = [];
+  const primary = new Map<string, number>();
+  function place(row: SegmentDraft, lanes: number[]) {
+    let lane = lanes.findIndex((end) => end <= row.startTimeMs);
+    if (lane < 0) lane = lanes.length;
+    lanes[lane] = row.endTimeMs;
+    return lane;
+  }
+  for (const row of sorted) if (!children.has(row.id)) primary.set(row.id, place(row, ends));
+  // Insert lanes only where needed. Keep chronological order for numbering and export.
+  const below = ends.map(() => [] as number[]);
+  const placements = sorted.map((segment) => {
+    const parent = children.get(segment.id);
+    const lane = primary.get(parent ?? segment.id)!;
+    return { segment, lane, offset: parent ? 1 + place(segment, below[lane]) : 0 };
   });
+  let extra = 0;
+  const base = below.map((rows, i) => {
+    const index = i + extra;
+    extra += rows.length;
+    return index;
+  });
+  return placements.map(({ segment, lane, offset }) => ({ segment, lane: base[lane] + offset }));
 }
 
 export function validateSegments(

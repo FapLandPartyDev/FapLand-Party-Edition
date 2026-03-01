@@ -7,6 +7,8 @@ function makeConfig(): GameConfig {
     board: [{ id: "start", name: "Start", kind: "start" }],
     runtimeGraph: {
       startNodeId: "start",
+      pathChoiceTimeoutMs: 6000,
+      randomRoundPoolsById: {},
       edges: [],
       edgesById: {},
       outgoingEdgeIdsByNodeId: {},

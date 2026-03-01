@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="780" height="214" viewBox="0 0 780 214" font-family="system-ui, sans-serif">
+<title>MCP connection check</title>
+<desc>Desktop · Server running → Port 32123. Local client · Streamable HTTP → Same port + /mcp. Remote client · Loopback only → Cannot reach desktop</desc>
+<rect x="0" y="0" width="780" height="214" rx="9" fill="#19172b"/>
+<text x="24" y="34" font-size="20" fill="#f2effc" font-weight="700">MCP connection check</text>
+<rect x="19" y="50" width="742" height="44" rx="9" fill="#233b41"/><text x="32" y="78" font-size="16" fill="#89ead4" font-weight="700">Desktop</text><text x="249" y="78" font-size="17" fill="#f2effc" font-weight="500">Server running</text><path d="M474 72h27m-7 -7l7 7-7 7" stroke="#c4acff" stroke-width="2.5" fill="none"/><text x="520" y="78" font-size="16" fill="#f2effc" font-weight="500">Port 32123</text>
+<rect x="19" y="101" width="742" height="44" rx="9" fill="#292541"/><text x="32" y="129" font-size="16" fill="#c4acff" font-weight="700">Local client</text><text x="249" y="129" font-size="17" fill="#f2effc" font-weight="500">Streamable HTTP</text><path d="M474 123h27m-7 -7l7 7-7 7" stroke="#c4acff" stroke-width="2.5" fill="none"/><text x="520" y="129" font-size="16" fill="#f2effc" font-weight="500">Same port + /mcp</text>
+<rect x="19" y="152" width="742" height="44" rx="9" fill="#292541"/><text x="32" y="180" font-size="16" fill="#c4acff" font-weight="700">Remote client</text><text x="249" y="180" font-size="17" fill="#f2effc" font-weight="500">Loopback only</text><path d="M474 174h27m-7 -7l7 7-7 7" stroke="#c4acff" stroke-width="2.5" fill="none"/><text x="520" y="180" font-size="16" fill="#f2effc" font-weight="500">Cannot reach desktop</text>
+
+</svg>

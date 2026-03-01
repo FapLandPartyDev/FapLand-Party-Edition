@@ -27,8 +27,6 @@ const makeEditorConfig = (): EditorGraphConfig => ({
     antiPerkIncreasePerRound: 0.02,
     maxIntermediaryProbability: 1,
     maxAntiPerkProbability: 1,
-    resetIntermediaryProbabilityAfterTrigger: false,
-    resetAntiPerkProbabilityAfterTrigger: false,
   },
   resetIntermediaryProbabilityAfterTrigger: false,
   resetAntiPerkProbabilityAfterTrigger: false,
@@ -62,7 +60,11 @@ const makePlaylistConfig = (editor: EditorGraphConfig): PlaylistConfig => ({
   perkSelection: editor.perkSelection,
   perkPool: editor.perkPool,
   intermediarySelection: editor.intermediarySelection,
-  probabilityScaling: editor.probabilityScaling,
+  probabilityScaling: {
+    ...editor.probabilityScaling,
+    resetIntermediaryProbabilityAfterTrigger: editor.resetIntermediaryProbabilityAfterTrigger,
+    resetAntiPerkProbabilityAfterTrigger: editor.resetAntiPerkProbabilityAfterTrigger,
+  },
   economy: {
     startingMoney: 0,
     moneyPerCompletedRound: 0,

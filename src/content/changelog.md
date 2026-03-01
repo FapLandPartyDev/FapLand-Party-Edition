@@ -1,5 +1,31 @@
 # What's New
 
+## v0.7.00-beta
+
+### Try the new boards
+
+- Open Options during a game to switch between Astral ruins and Orbital. Follow your piece, keep the camera steady or zoom out to see the whole route.
+- Missed an anti-perk? Open Recent anti-perks in Options to see who sent it and what changed.
+
+### Build and test a map
+
+- Search for rounds by name, author or tag and compare thumbnails before adding them to a route.
+- Use the Map Editor’s Build outline to add paths, drag steps and create branching choices. Select a step to find it on the map, then switch to Design for precise placement.
+- Start a test from a selected tile. Press K to skip a test round without spending a skip.
+
+### Cut rounds and tune playback
+
+- Press Shift+C to cut a marked section out of a round and reuse it as an Interjection on the next lane.
+- Press Ctrl/Cmd+F in Cut to find unconverted rounds, heroes or rounds in your current edit. Hover over the timeline to check the duration of a round or cut.
+- In Round Converter, select overlapping rounds on separate timeline lanes, compare frames around a cut and loop the join before saving. Recover earlier edits from draft history.
+- Preview script enhancements, set defaults for your library and keep custom settings for individual scripts.
+- Adjust local video read-ahead and the memory limit per stream in Settings.
+- Looping a single music track now restarts playback when it ends.
+
+The new illustrated Fapland user guide includes practice playlists, a board walkthrough and a step-by-step editing example.
+
+---
+
 ## v0.6.44
 
 ### Added

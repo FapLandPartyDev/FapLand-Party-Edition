@@ -278,6 +278,18 @@ describe("playlistResolution", () => {
     expect(graphResolved.boardConfig.cumRoundRefs[0]?.idHint).toBe("graph-cum");
   });
 
+  it("keeps the selected duplicate while respecting conflicting fingerprints", () => {
+    const items = [
+      makeRound({ id: "one", name: "Dawn", phash: "match" }),
+      makeRound({ id: "two", name: "Dawn" }),
+    ];
+    const ref = { name: "Dawn", idHint: "two" };
+    const resolver = createPortableRoundRefResolver(items);
+    expect(resolvePortableRoundRefExact(ref, items)).toBe(items[1]);
+    expect(resolver.resolve(ref)).toBe(items[1]);
+    expect(resolvePortableRoundRefExact({ ...ref, phash: "match" }, items)).toBe(items[0]);
+    expect(resolver.resolve({ ...ref, phash: "match" })).toBe(items[0]);
+  });
   it("creates a reusable resolver that keeps exact match precedence", () => {
     const installedRounds = [
       makeRound({ id: "id-only", name: "Target", author: "Other", phash: "other-phash" }),

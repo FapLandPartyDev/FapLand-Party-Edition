@@ -1,0 +1,60 @@
+# Contents
+
+[Fapland user guide](index.md)
+
+# Tutorials
+
+- [First launch and local library](setup.md)
+- [Build and play a five-space playlist](first.md)
+- [Make a different draw each run](remix.md)
+
+# How-to guides · Playlist Workshop
+
+- [EroScripts playlists and packs](community.md)
+- [Build a fixed queue](queue.md)
+- [Mix heroes, single rounds and stages](sources.md)
+- [Tune session, events and finale](rules.md)
+- [Export and share a playlist](share.md)
+
+# How-to guides · AI and MCP
+
+- [Connect an AI client](ai.md)
+- [Create and verify playlists with AI](ai-playlist.md)
+- [Edit maps and visible controls with AI](ai-map.md)
+- [Inspect, cut and repair media with AI](ai-media.md)
+
+# How-to guides · Library and integrations
+
+- [Import and organize rounds](library.md)
+- [Cut video into playable rounds](converter.md)
+- [Cut one round and keep the overlap](cut-workflow.md)
+- [Install web rounds and scripts](web.md)
+- [Sync Stash and prepare fallbacks](stash.md)
+- [Manage torrent, MEGA and PixelDrain sources](downloads.md)
+- [Connect Handy or Intiface](devices.md)
+- [Connect RustyFunPlayer or MultiFunPlayer](bridge.md)
+- [Fix beat timing and motion](sync.md)
+
+# How-to guides · Boards and play
+
+- [Build a branching map](maps.md)
+- [Automate board events](automation.md)
+- [Play, pause and resume](play.md)
+- [Earn XP and read results](progress.md)
+- [Host or join multiplayer](multiplayer.md)
+- [Adjust settings and protect data](maintain.md)
+- [Fix missing rounds and playback](repair.md)
+
+# Reference
+
+- [Software and file compatibility](compatibility.md)
+- [MCP tool directory](tools.md)
+- [Playlist fields and defaults](limits.md)
+- [Keyboard and controller shortcuts](keys.md)
+- [Perks and anti-perks](perks.md)
+- [Skill tree by branch](skills.md)
+
+# Explanation
+
+- [Why two runs differ](draws.md)
+- [Why playlists need matching media](content.md)

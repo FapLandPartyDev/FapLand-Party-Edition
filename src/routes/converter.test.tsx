@@ -2,7 +2,9 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
+  useBlocker: vi.fn(),
   navigate: vi.fn(),
+  saveSegments: vi.fn(),
   search: {
     sourceRoundId: "",
     heroName: "",
@@ -27,6 +29,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("@tanstack/react-router", () => ({
+  useBlocker: mocks.useBlocker,
   createFileRoute: () => (config: Record<string, unknown>) => ({
     ...config,
     useSearch: () => mocks.search,
@@ -89,7 +92,7 @@ vi.mock("../components/MenuButton", () => ({
 
 vi.mock("../services/converter", () => ({
   converter: {
-    saveSegments: vi.fn(),
+    saveSegments: mocks.saveSegments,
   },
 }));
 
@@ -132,18 +135,9 @@ vi.mock("../features/converter/HeroPanel", () => ({
   pickHeroPanelProps: (state: unknown) => state,
 }));
 
-vi.mock("../features/converter/VideoPreview", () => ({
-  VideoPreview: ({ videoUri }: { videoUri: string }) => (
-    <div data-testid="video-preview" data-video-uri={videoUri} />
-  ),
-  pickVideoPreviewProps: (state: unknown) => state,
+vi.mock("../hooks/useForegroundVideoRegistration", () => ({
+  useForegroundVideoRegistration: () => ({}),
 }));
-
-vi.mock("../features/converter/Timeline", () => ({
-  Timeline: () => <div data-testid="timeline" />,
-  pickTimelineProps: (state: unknown) => state,
-}));
-
 vi.mock("../features/converter/AutoDetectionPanel", () => ({
   AutoDetectionPanel: ({ funscriptUri }: { funscriptUri: string | null }) => (
     <div data-testid="auto-detection-panel" data-funscript-uri={funscriptUri ?? ""} />
@@ -151,93 +145,9 @@ vi.mock("../features/converter/AutoDetectionPanel", () => ({
   pickAutoDetectionPanelProps: (state: unknown) => state,
 }));
 
-vi.mock("../features/converter/SegmentList", () => ({
-  SegmentList: ({
-    sortedSegments,
-    onSetSegmentCutMarkIn,
-    onAddCutToSegmentFromLocalMarks,
-  }: {
-    sortedSegments: Array<{ id: string; customName?: string }>;
-    onSetSegmentCutMarkIn?: (segmentId: string) => void;
-    onAddCutToSegmentFromLocalMarks?: (segmentId: string) => void;
-  }) => (
-    <div data-testid="segment-list">
-      <span data-testid="segment-list-local-cut-ready">
-        {typeof onSetSegmentCutMarkIn === "function" &&
-        typeof onAddCutToSegmentFromLocalMarks === "function"
-          ? "yes"
-          : "no"}
-      </span>
-      {sortedSegments.map((seg, i) => (
-        <span key={seg.id}>{seg.customName ?? `Round ${i + 1}`}</span>
-      ))}
-    </div>
-  ),
-  pickSegmentListProps: (state: {
-    sortedSegments?: unknown[];
-    setSegmentCutMarkIn?: (segmentId: string) => void;
-    addCutToSegmentFromLocalMarks?: (segmentId: string) => void;
-  }) => ({
-    ...state,
-    onSetSegmentCutMarkIn: state.setSegmentCutMarkIn,
-    onAddCutToSegmentFromLocalMarks: state.addCutToSegmentFromLocalMarks,
-  }),
-}));
-
-vi.mock("../features/converter/StatusBar", () => ({
-  StatusBar: ({ message, error }: { message: string | null; error: string | null }) => (
-    <div data-testid="status-bar">
-      {message && <span data-testid="status-message">{message}</span>}
-      {error && <span data-testid="status-error">{error}</span>}
-    </div>
-  ),
-}));
-
 vi.mock("../features/converter/HotkeyOverlay", () => ({
   HotkeyOverlay: ({ visible }: { visible: boolean }) =>
     visible ? <div data-testid="hotkey-overlay" /> : null,
-}));
-
-vi.mock("../features/converter/ConverterHeader", () => ({
-  ConverterHeader: ({
-    selectedSourceInfo,
-    onGoToSelect,
-    onSearchEroScripts,
-    onLoadPreviousUnconverted,
-    onLoadNextUnconverted,
-    unconvertedPositionLabel,
-  }: {
-    selectedSourceInfo: { kind: string; id: string; name: string } | null;
-    onGoToSelect: () => void;
-    onSearchEroScripts: () => void;
-    onLoadPreviousUnconverted: () => void;
-    onLoadNextUnconverted: () => void;
-    unconvertedPositionLabel?: string | null;
-  }) => (
-    <div data-testid="converter-header">
-      <span>{selectedSourceInfo?.name}</span>
-      <button type="button" onClick={onGoToSelect}>
-        Change Source
-      </button>
-      <button type="button" onClick={onSearchEroScripts}>
-        Search EroScripts
-      </button>
-      <button type="button" onClick={onLoadPreviousUnconverted}>
-        Prev
-      </button>
-      <button type="button" onClick={onLoadNextUnconverted}>
-        Next
-      </button>
-      {unconvertedPositionLabel ? <span>{unconvertedPositionLabel}</span> : null}
-    </div>
-  ),
-  pickConverterHeaderProps: (state: {
-    selectedSourceInfo?: { kind: string; id: string; name: string } | null;
-    unconvertedPositionLabel?: string | null;
-  }) => ({
-    selectedSourceInfo: state.selectedSourceInfo ?? null,
-    unconvertedPositionLabel: state.unconvertedPositionLabel ?? null,
-  }),
 }));
 
 vi.mock("../components/EroScriptsFunscriptSearchDialog", () => ({
@@ -332,6 +242,15 @@ function createDeferredPromise<T>() {
 }
 
 beforeEach(() => {
+  localStorage.clear();
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe() {}
+      disconnect() {}
+    }
+  );
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
   mocks.search.sourceRoundId = "";
   mocks.search.heroName = "";
   window.electronAPI = {
@@ -359,6 +278,8 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
   cleanup();
   vi.clearAllMocks();
 });
@@ -384,6 +305,36 @@ describe("ConverterPage", () => {
       expect(mocks.navigate).toHaveBeenCalledWith({ to: "/" });
     });
 
+    it("shares source filters with the editor and restores them on return", async () => {
+      mocks.db.round.findInstalled.mockResolvedValue([
+        makeRound("first", "Laké 2", { videoUri: "file:///blue%20water.mp4", funscriptUri: null }),
+        makeRound("second", "Lake 10", {
+          videoUri: "file:///blue-water.mp4",
+          funscriptUri: "file:///sound.funscript",
+        }),
+        makeRound("third", "Pine"),
+      ]);
+      const Component = (Route as unknown as { component: React.FC }).component;
+      render(<Component />);
+      await screen.findByRole("button", { name: /Laké 2/ });
+      const field = screen.getByLabelText("Find standalone rounds");
+      fireEvent.change(field, { target: { value: "water lake" } });
+      fireEvent.change(screen.getByLabelText("Script availability"), { target: { value: "with" } });
+      expect(screen.queryByRole("button", { name: /Laké 2/ })).toBeNull();
+      expect(screen.getByRole("button", { name: /Lake 10/ })).toBeDefined();
+      fireEvent.keyDown(field, { key: "Enter" });
+      const next = await screen.findByRole("button", { name: "Next unconverted round" });
+      expect((next as HTMLButtonElement).disabled).toBe(true);
+      fireEvent.click(screen.getByRole("button", { name: "Sources" }));
+      expect(
+        ((await screen.findByLabelText("Find standalone rounds")) as HTMLInputElement).value
+      ).toBe("water lake");
+      expect((screen.getByLabelText("Script availability") as HTMLSelectElement).value).toBe(
+        "with"
+      );
+      fireEvent.click(screen.getByText("Reset filters"));
+      await screen.findByRole("button", { name: /Pine/ });
+    });
     it("shows round selection cards when on 'From Round' section", async () => {
       mocks.db.round.findInstalled.mockResolvedValue([
         makeRound("round-standalone", "Standalone Source"),
@@ -522,6 +473,31 @@ describe("ConverterPage", () => {
   });
 
   describe("Edit Step - Round Selection", () => {
+    it("blocks route changes until a failed draft write is recovered", async () => {
+      mocks.search.sourceRoundId = "quota";
+      mocks.db.round.findInstalled.mockResolvedValue([makeRound("quota", "Original")]);
+      const Component = (Route as unknown as { component: React.FC }).component;
+      render(<Component />);
+      await screen.findByText("Original", { selector: ".cut-title" });
+      fireEvent.click(screen.getByRole("button", { name: "Hero" }));
+      const write = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+        throw Error("Storage full");
+      });
+      try {
+        fireEvent.click(screen.getByLabelText("Allow overlapping rounds"));
+        const guard = mocks.useBlocker.mock.calls.at(-1)?.[0];
+        expect(guard.disabled).toBe(false);
+        expect(guard.shouldBlockFn()).toBe(true);
+      } finally {
+        write.mockRestore();
+      }
+      fireEvent.click(screen.getByRole("button", { name: /Draft failed/ }));
+      expect(mocks.useBlocker.mock.calls.at(-1)?.[0].disabled).toBe(true);
+      expect((screen.getByLabelText("Allow overlapping rounds") as HTMLInputElement).checked).toBe(
+        false
+      );
+    });
+
     it("loads a preselected website-backed round from search params", async () => {
       mocks.search.sourceRoundId = "web-round";
       mocks.search.heroName = "Website Round";
@@ -535,15 +511,16 @@ describe("ConverterPage", () => {
       render(<Component />);
 
       await waitFor(() => {
-        expect(screen.getByRole("button", { name: "Change Source" })).toBeDefined();
+        expect(screen.getByRole("button", { name: "Sources" })).toBeDefined();
       });
 
       await waitFor(() => {
-        expect(screen.getByTestId("video-preview").getAttribute("data-video-uri")).toBe(
+        expect(document.querySelector(".cut-screen video")?.getAttribute("src")).toBe(
           "app://external/web-url?target=https%3A%2F%2Fexample.com%2Fwatch%3Fv%3D123"
         );
       });
 
+      fireEvent.click(screen.getByRole("button", { name: "Hero" }));
       expect(screen.getByDisplayValue("Website Round")).toBeDefined();
     });
 
@@ -565,12 +542,45 @@ describe("ConverterPage", () => {
       fireEvent.click(screen.getByRole("button", { name: /Standalone Source/ }));
 
       await waitFor(() => {
-        expect(screen.getByRole("button", { name: "Change Source" })).toBeDefined();
+        expect(screen.getByRole("button", { name: "Sources" })).toBeDefined();
       });
 
+      fireEvent.click(screen.getByRole("button", { name: "Hero" }));
       expect(screen.getByDisplayValue("Standalone Source")).toBeDefined();
     });
 
+    it("owns seek and play keys and requires confirmation for a keyboard replacement", async () => {
+      mocks.db.round.findInstalled.mockResolvedValue([
+        makeRound("round-1", "Standalone Source", { startTime: 1000, endTime: 9000 }),
+      ]);
+      const Component = (Route as unknown as { component: React.FC }).component;
+      render(<Component />);
+      fireEvent.click(await screen.findByRole("button", { name: /Standalone Source/ }));
+      const button = await screen.findByRole("button", { name: "Sources" });
+      const video = document.querySelector(".cut-screen video") as HTMLVideoElement;
+      Object.defineProperties(video, {
+        duration: { value: 60 },
+        readyState: { value: 4 },
+        videoWidth: { value: 640 },
+      });
+      const play = vi.spyOn(video, "play").mockResolvedValue(undefined);
+      fireEvent.loadedMetadata(video);
+      const pageKey = vi.fn();
+      window.addEventListener("keydown", pageKey);
+      try {
+        button.focus();
+        fireEvent.keyDown(button, { key: "ArrowRight", shiftKey: true });
+        expect(video.currentTime).toBe(5);
+        fireEvent.keyDown(document.body, { key: " " });
+        expect(play).toHaveBeenCalledTimes(1);
+        fireEvent.keyDown(document.body, { key: "s", ctrlKey: true });
+        expect(mocks.saveSegments).not.toHaveBeenCalled();
+        expect(screen.getByText("Confirm replacement")).toBeDefined();
+        expect(pageKey).not.toHaveBeenCalled();
+      } finally {
+        window.removeEventListener("keydown", pageKey);
+      }
+    });
     it("attaches an EroScripts funscript without replacing the active source", async () => {
       mocks.db.round.findInstalled.mockResolvedValue([
         makeRound("round-1", "Standalone Source", {
@@ -590,11 +600,12 @@ describe("ConverterPage", () => {
       fireEvent.click(screen.getByRole("button", { name: /Standalone Source/ }));
 
       await waitFor(() => {
-        expect(screen.getByTestId("video-preview").getAttribute("data-video-uri")).toBe(
+        expect(document.querySelector(".cut-screen video")?.getAttribute("src")).toBe(
           "file:///tmp/source.mp4"
         );
       });
 
+      fireEvent.click(screen.getByRole("button", { name: "Source" }));
       fireEvent.click(screen.getByRole("button", { name: "Search EroScripts" }));
       expect(screen.getByTestId("eroscripts-dialog")).toBeDefined();
       fireEvent.click(
@@ -602,19 +613,18 @@ describe("ConverterPage", () => {
       );
 
       await waitFor(() => {
+        fireEvent.click(screen.getAllByRole("button", { name: "Detect" })[0]);
         expect(screen.getByTestId("auto-detection-panel").getAttribute("data-funscript-uri")).toBe(
           "app://media/eroscripts/downloaded.funscript"
         );
       });
-      expect(screen.getByTestId("video-preview").getAttribute("data-video-uri")).toBe(
+      expect(document.querySelector(".cut-screen video")?.getAttribute("src")).toBe(
         "file:///tmp/source.mp4"
       );
-      expect(screen.getByTestId("status-message").textContent).toContain(
-        "EroScripts funscript attached."
-      );
+      expect(screen.getByRole("status").textContent).toContain("EroScripts funscript attached.");
     });
 
-    it("passes local segment cutting controls into the edit-step segment list", async () => {
+    it("exposes timing and cut controls in the workspace", async () => {
       mocks.db.round.findInstalled.mockResolvedValue([
         makeRound("round-1", "Standalone Source", {
           startTime: 1000,
@@ -632,7 +642,8 @@ describe("ConverterPage", () => {
       fireEvent.click(screen.getByRole("button", { name: /Standalone Source/ }));
 
       await waitFor(() => {
-        expect(screen.getByTestId("segment-list-local-cut-ready").textContent).toContain("yes");
+        expect(screen.getByRole("button", { name: /Cut out/ })).toBeDefined();
+        expect(screen.getByLabelText("Round start")).toBeDefined();
       });
     });
 
@@ -654,10 +665,10 @@ describe("ConverterPage", () => {
       fireEvent.click(screen.getByRole("button", { name: /Test Round/ }));
 
       await waitFor(() => {
-        expect(screen.getByRole("button", { name: "Change Source" })).toBeDefined();
+        expect(screen.getByRole("button", { name: "Sources" })).toBeDefined();
       });
 
-      fireEvent.click(screen.getByRole("button", { name: "Change Source" }));
+      fireEvent.click(screen.getByRole("button", { name: "Sources" }));
 
       await waitFor(() => {
         expect(screen.getByRole("button", { name: /From Round/ })).toBeDefined();
@@ -695,13 +706,14 @@ describe("ConverterPage", () => {
       fireEvent.click(screen.getByRole("button", { name: /Existing Hero/ }));
 
       await waitFor(() => {
+        fireEvent.click(screen.getByRole("button", { name: "Hero" }));
         expect(screen.getByDisplayValue("Existing Hero")).toBeDefined();
         expect(screen.getByDisplayValue("Author A")).toBeDefined();
         expect(screen.getByDisplayValue("Loaded from library")).toBeDefined();
       });
     });
 
-    it("loads all attached rounds as segments when selecting a hero", async () => {
+    it("keeps rounds from other videos out of the selected timeline", async () => {
       mocks.db.round.findInstalled.mockResolvedValue([
         makeRound("round-early", "Earlier Source", {
           heroId: "hero-1",
@@ -743,11 +755,11 @@ describe("ConverterPage", () => {
       fireEvent.click(screen.getByRole("button", { name: /Existing Hero/ }));
 
       await waitFor(() => {
-        expect(screen.getByTestId("video-preview").getAttribute("data-video-uri")).toBe(
+        expect(document.querySelector(".cut-screen video")?.getAttribute("src")).toBe(
           "file:///tmp/earlier.mp4"
         );
-        expect(screen.getByText("Earlier Source")).toBeDefined();
-        expect(screen.getByText("Later Source")).toBeDefined();
+        expect(screen.getByDisplayValue("Earlier Source")).toBeDefined();
+        expect(screen.queryByText(/Later Source/)).toBeNull();
       });
     });
 
@@ -776,7 +788,7 @@ describe("ConverterPage", () => {
       fireEvent.click(screen.getByRole("button", { name: "Select Video File" }));
 
       await waitFor(() => {
-        expect(screen.getByRole("button", { name: "Change Source" })).toBeDefined();
+        expect(screen.getByRole("button", { name: "Sources" })).toBeDefined();
       });
 
       expect(screen.getByText("local-video.mp4")).toBeDefined();
@@ -799,13 +811,14 @@ describe("ConverterPage", () => {
       fireEvent.click(screen.getByRole("button", { name: "Select Video File" }));
 
       await waitFor(() => {
-        expect(screen.getByRole("button", { name: "Change Source" })).toBeDefined();
+        expect(screen.getByRole("button", { name: "Sources" })).toBeDefined();
       });
 
+      fireEvent.click(screen.getAllByRole("button", { name: "Detect" })[0]);
       expect(screen.getByTestId("auto-detection-panel").getAttribute("data-funscript-uri")).toBe(
         "app://media/%2Fpath%2Fto%2Flocal-video.funscript"
       );
-      expect(screen.getByTestId("video-preview").getAttribute("data-video-uri")).toBe(
+      expect(document.querySelector(".cut-screen video")?.getAttribute("src")).toBe(
         "app://media/%2Fpath%2Fto%2Flocal-video.mp4"
       );
     });
@@ -828,11 +841,11 @@ describe("ConverterPage", () => {
       fireEvent.click(screen.getByRole("button", { name: "Use Website Source" }));
 
       await waitFor(() => {
-        expect(screen.getByRole("button", { name: "Change Source" })).toBeDefined();
+        expect(screen.getByRole("button", { name: "Sources" })).toBeDefined();
       });
 
       expect(screen.getByText("xhamster.com")).toBeDefined();
-      expect(screen.getByTestId("status-message").textContent).toContain("Website source loaded");
+      expect(screen.getByRole("status").textContent).toContain("Website source loaded");
     });
   });
 });

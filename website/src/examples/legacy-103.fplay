@@ -1,0 +1,473 @@
+{
+  "format": "f-land.playlist",
+  "version": 1,
+  "metadata": {
+    "name": "Legacy 103 · Full order"
+  },
+  "config": {
+    "playlistVersion": 4,
+    "requiredLevel": 1,
+    "boardConfig": {
+      "mode": "linear",
+      "totalIndices": 103,
+      "safePointIndices": [],
+      "safePointRestMsByIndex": {},
+      "normalRoundRefsByIndex": {},
+      "normalRoundOrder": [
+        {
+          "name": "1 [AV1]",
+          "type": "Normal"
+        },
+        {
+          "name": "2 [AV1]",
+          "type": "Normal"
+        },
+        {
+          "name": "3 [AV1]",
+          "type": "Normal"
+        },
+        {
+          "name": "4 [AV1]",
+          "type": "Normal"
+        },
+        {
+          "name": "5 [AV1]",
+          "type": "Normal"
+        },
+        {
+          "name": "6",
+          "type": "Normal"
+        },
+        {
+          "name": "7 [AV1]",
+          "type": "Normal"
+        },
+        {
+          "name": "8 [AV1]",
+          "type": "Normal"
+        },
+        {
+          "name": "9 [AV1]",
+          "type": "Normal"
+        },
+        {
+          "name": "10 [AV1]",
+          "type": "Normal"
+        },
+        {
+          "name": "11 [AV1]",
+          "type": "Normal"
+        },
+        {
+          "name": "12 [AV1]",
+          "type": "Normal"
+        },
+        {
+          "name": "13 [AV1]",
+          "type": "Normal"
+        },
+        {
+          "name": "14 [AV1]",
+          "type": "Normal"
+        },
+        {
+          "name": "15 [AV1]",
+          "type": "Normal"
+        },
+        {
+          "name": "16 [AV1]",
+          "type": "Normal"
+        },
+        {
+          "name": "17",
+          "type": "Normal"
+        },
+        {
+          "name": "18 [AV1]",
+          "type": "Normal"
+        },
+        {
+          "name": "19 [AV1]",
+          "type": "Normal"
+        },
+        {
+          "name": "20 [AV1]",
+          "type": "Normal"
+        },
+        {
+          "name": "21 [AV1]",
+          "type": "Normal"
+        },
+        {
+          "name": "22 [AV1]",
+          "type": "Normal"
+        },
+        {
+          "name": "23 [AV1]",
+          "type": "Normal"
+        },
+        {
+          "name": "24 [AV1]",
+          "type": "Normal"
+        },
+        {
+          "name": "25 [AV1]",
+          "type": "Normal"
+        },
+        {
+          "name": "26 [AV1]",
+          "type": "Normal"
+        },
+        {
+          "name": "27 [AV1]",
+          "type": "Normal"
+        },
+        {
+          "name": "28 [AV1]",
+          "type": "Normal"
+        },
+        {
+          "name": "29 [AV1]",
+          "type": "Normal"
+        },
+        {
+          "name": "30 [AV1]",
+          "type": "Normal"
+        },
+        {
+          "name": "31 [AV1]",
+          "type": "Normal"
+        },
+        {
+          "name": "32 [AV1]",
+          "type": "Normal"
+        },
+        {
+          "name": "33 [AV1]",
+          "type": "Normal"
+        },
+        {
+          "name": "34 [AV1]",
+          "type": "Normal"
+        },
+        {
+          "name": "35 [AV1]",
+          "type": "Normal"
+        },
+        {
+          "name": "36 [AV1]",
+          "type": "Normal"
+        },
+        {
+          "name": "37 [AV1]",
+          "type": "Normal"
+        },
+        {
+          "name": "38 [AV1]",
+          "type": "Normal"
+        },
+        {
+          "name": "39",
+          "type": "Normal"
+        },
+        {
+          "name": "40 [AV1]",
+          "type": "Normal"
+        },
+        {
+          "name": "41 [AV1]",
+          "type": "Normal"
+        },
+        {
+          "name": "42",
+          "type": "Normal"
+        },
+        {
+          "name": "43 [AV1]",
+          "type": "Normal"
+        },
+        {
+          "name": "44 [AV1]",
+          "type": "Normal"
+        },
+        {
+          "name": "45 [AV1]",
+          "type": "Normal"
+        },
+        {
+          "name": "46 [AV1]",
+          "type": "Normal"
+        },
+        {
+          "name": "47 [AV1]",
+          "type": "Normal"
+        },
+        {
+          "name": "48 [AV1]",
+          "type": "Normal"
+        },
+        {
+          "name": "49 [AV1]",
+          "type": "Normal"
+        },
+        {
+          "name": "50 [AV1]",
+          "type": "Normal"
+        },
+        {
+          "name": "51 [AV1]",
+          "type": "Normal"
+        },
+        {
+          "name": "52 [AV1]",
+          "type": "Normal"
+        },
+        {
+          "name": "53 [AV1]",
+          "type": "Normal"
+        },
+        {
+          "name": "54",
+          "type": "Normal"
+        },
+        {
+          "name": "55 [AV1]",
+          "type": "Normal"
+        },
+        {
+          "name": "56 [AV1]",
+          "type": "Normal"
+        },
+        {
+          "name": "57",
+          "type": "Normal"
+        },
+        {
+          "name": "58 [AV1]",
+          "type": "Normal"
+        },
+        {
+          "name": "59 [AV1]",
+          "type": "Normal"
+        },
+        {
+          "name": "60 [AV1]",
+          "type": "Normal"
+        },
+        {
+          "name": "61 [AV1]",
+          "type": "Normal"
+        },
+        {
+          "name": "62 [AV1]",
+          "type": "Normal"
+        },
+        {
+          "name": "63 [AV1]",
+          "type": "Normal"
+        },
+        {
+          "name": "64 [AV1]",
+          "type": "Normal"
+        },
+        {
+          "name": "65 [AV1]",
+          "type": "Normal"
+        },
+        {
+          "name": "66 [AV1]",
+          "type": "Normal"
+        },
+        {
+          "name": "67 [AV1]",
+          "type": "Normal"
+        },
+        {
+          "name": "68 [AV1]",
+          "type": "Normal"
+        },
+        {
+          "name": "69 [AV1]",
+          "type": "Normal"
+        },
+        {
+          "name": "70 [AV1]",
+          "type": "Normal"
+        },
+        {
+          "name": "71 [AV1]",
+          "type": "Normal"
+        },
+        {
+          "name": "72 [AV1]",
+          "type": "Normal"
+        },
+        {
+          "name": "73 [AV1]",
+          "type": "Normal"
+        },
+        {
+          "name": "74 [AV1]",
+          "type": "Normal"
+        },
+        {
+          "name": "75 [AV1]",
+          "type": "Normal"
+        },
+        {
+          "name": "76 [AV1]",
+          "type": "Normal"
+        },
+        {
+          "name": "77 [AV1]",
+          "type": "Normal"
+        },
+        {
+          "name": "78 [AV1]",
+          "type": "Normal"
+        },
+        {
+          "name": "79",
+          "type": "Normal"
+        },
+        {
+          "name": "80 [AV1]",
+          "type": "Normal"
+        },
+        {
+          "name": "81 [AV1]",
+          "type": "Normal"
+        },
+        {
+          "name": "82 [AV1]",
+          "type": "Normal"
+        },
+        {
+          "name": "83 [AV1]",
+          "type": "Normal"
+        },
+        {
+          "name": "84 [AV1]",
+          "type": "Normal"
+        },
+        {
+          "name": "85 [AV1]",
+          "type": "Normal"
+        },
+        {
+          "name": "86 [AV1]",
+          "type": "Normal"
+        },
+        {
+          "name": "87 [AV1]",
+          "type": "Normal"
+        },
+        {
+          "name": "88 [AV1]",
+          "type": "Normal"
+        },
+        {
+          "name": "89 [AV1]",
+          "type": "Normal"
+        },
+        {
+          "name": "90 [AV1]",
+          "type": "Normal"
+        },
+        {
+          "name": "91 [AV1]",
+          "type": "Normal"
+        },
+        {
+          "name": "92 [AV1]",
+          "type": "Normal"
+        },
+        {
+          "name": "93 [AV1]",
+          "type": "Normal"
+        },
+        {
+          "name": "94 [AV1]",
+          "type": "Normal"
+        },
+        {
+          "name": "95 [AV1]",
+          "type": "Normal"
+        },
+        {
+          "name": "96 [AV1]",
+          "type": "Normal"
+        },
+        {
+          "name": "97 [AV1]",
+          "type": "Normal"
+        },
+        {
+          "name": "98 [AV1]",
+          "type": "Normal"
+        },
+        {
+          "name": "99 [AV1]",
+          "type": "Normal"
+        },
+        {
+          "name": "100 [AV1]",
+          "type": "Normal"
+        },
+        {
+          "name": "101 [AV1]",
+          "type": "Normal"
+        },
+        {
+          "name": "102 [AV1]",
+          "type": "Normal"
+        },
+        {
+          "name": "103 [AV1]",
+          "type": "Normal"
+        }
+      ],
+      "cumRoundRefs": []
+    },
+    "saveMode": "everywhere",
+    "roundStartDelayMs": 0,
+    "disableDiceAnimation": false,
+    "disableInterjectionsDuringCumRounds": true,
+    "allowPausingDuringFinalCumRound": false,
+    "dice": {
+      "min": 1,
+      "max": 1
+    },
+    "perkSelection": {
+      "optionsPerPick": 3,
+      "triggerChancePerCompletedRound": 0
+    },
+    "perkPool": {
+      "enabledPerkIds": [],
+      "enabledAntiPerkIds": []
+    },
+    "intermediarySelection": {
+      "minPerTriggeredRound": 1,
+      "maxPerTriggeredRound": 1
+    },
+    "probabilityScaling": {
+      "initialIntermediaryProbability": 0,
+      "initialAntiPerkProbability": 0,
+      "intermediaryIncreasePerRound": 0,
+      "antiPerkIncreasePerRound": 0,
+      "maxIntermediaryProbability": 1,
+      "maxAntiPerkProbability": 0.75,
+      "resetIntermediaryProbabilityAfterTrigger": false,
+      "resetAntiPerkProbabilityAfterTrigger": false
+    },
+    "economy": {
+      "startingMoney": 120,
+      "moneyPerCompletedRound": 50,
+      "startingScore": 0,
+      "scorePerCompletedRound": 100,
+      "scorePerIntermediary": 30,
+      "scorePerActiveAntiPerk": 25,
+      "scorePerCumRoundSuccess": 420
+    }
+  }
+}

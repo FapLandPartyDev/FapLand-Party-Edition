@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="780" height="174" viewBox="0 0 780 174" font-family="system-ui,sans-serif"><title>One interruption · main clip resumes — Dawn · 0:35, Loading · Countdown, Break · Interjection, Dawn · Resume</title>
+<rect width="780" height="174" rx="14" fill="#19172b"/><text x="26" y="33" font-size="17" font-weight="600" fill="#edeaff">One interruption · main clip resumes</text>
+<rect x="25" y="92" width="175" height="66" rx="9" fill="#87e7d4" fill-opacity=".09"/>
+<text x="112.5" y="119" text-anchor="middle" fill="#87e7d4" font-weight="700" font-size="18">Dawn</text>
+<text x="112.5" y="143" text-anchor="middle" fill="#ddd9ef" font-weight="400" font-size="15">0:35</text>
+<path stroke="#756a99" stroke-width="3" d="M112.5,74 L297.5,74"/><rect x="210" y="92" width="175" height="66" rx="9" fill="#bda8ff" fill-opacity=".09"/>
+<text x="297.5" y="119" text-anchor="middle" fill="#bda8ff" font-weight="700" font-size="18">Loading</text>
+<text x="297.5" y="143" text-anchor="middle" fill="#ddd9ef" font-weight="400" font-size="15">Countdown</text>
+<path stroke="#756a99" stroke-width="3" d="M297.5,74 L482.5,74"/><rect x="395" y="92" width="175" height="66" rx="9" fill="#ffc78b" fill-opacity=".09"/>
+<text x="482.5" y="119" text-anchor="middle" fill="#ffc78b" font-weight="700" font-size="18">Break</text>
+<text x="482.5" y="143" text-anchor="middle" fill="#ddd9ef" font-weight="400" font-size="15">Interjection</text>
+<path stroke="#756a99" stroke-width="3" d="M482.5,74 L667.5,74"/><rect x="580" y="92" width="175" height="66" rx="9" fill="#8bcaff" fill-opacity=".09"/>
+<text x="667.5" y="119" text-anchor="middle" fill="#8bcaff" font-weight="700" font-size="18">Dawn</text>
+<text x="667.5" y="143" text-anchor="middle" fill="#ddd9ef" font-weight="400" font-size="15">Resume</text>
+<circle cx="112.5" cy="74" r="13" fill="#292443" stroke="#bda8ff" stroke-width="2"/><text x="112.5" y="79" font-size="14" text-anchor="middle" fill="white">1</text>
+<circle cx="297.5" cy="74" r="13" fill="#292443" stroke="#bda8ff" stroke-width="2"/><text x="297.5" y="79" font-size="14" text-anchor="middle" fill="white">2</text>
+<circle cx="482.5" cy="74" r="13" fill="#292443" stroke="#bda8ff" stroke-width="2"/><text x="482.5" y="79" font-size="14" text-anchor="middle" fill="white">3</text>
+<circle cx="667.5" cy="74" r="13" fill="#292443" stroke="#bda8ff" stroke-width="2"/><text x="667.5" y="79" font-size="14" text-anchor="middle" fill="white">4</text>
+</svg>

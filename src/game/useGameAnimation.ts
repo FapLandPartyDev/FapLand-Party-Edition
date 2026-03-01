@@ -30,7 +30,7 @@ import {
   playTokenLandingSound,
   playTokenStepSound,
 } from "../utils/audio";
-import type { CompletedRoundSummary, GameConfig, GameState } from "./types";
+import type { AntiPerkHit, CompletedRoundSummary, GameConfig, GameState } from "./types";
 import type { InstalledRound } from "../services/db";
 import { resolveEffectiveRestPauseMs as getEffectiveRestPauseMs } from "./restPause";
 import {
@@ -63,7 +63,10 @@ export type AnimPhase =
   | { kind: "roundCountdown"; elapsed: number; remaining: number; duration: number }
   | { kind: "perkReveal"; elapsed: number };
 
+export type AntiPerkNotice = AntiPerkHit & { sequence: number };
+
 export interface UseGameAnimationReturn {
+  recentAntiPerkHits: AntiPerkNotice[];
   /**
    * Last published game state. Changes only on game events: automation-clock ticks that
    * change nothing rendered are not published (read `stateRef` for the live state).
@@ -176,6 +179,7 @@ export function useGameAnimation(
   initialState: GameState,
   installedRounds: InstalledRound[]
 ): UseGameAnimationReturn {
+  const [recentAntiPerkHits, setRecentAntiPerkHits] = useState<AntiPerkNotice[]>([]);
   const [state, setState] = useState<GameState>(initialState);
   const stateRef = useRef(state);
   // The state last handed to React; per-frame automation-only updates are not published.
@@ -238,7 +242,24 @@ export function useGameAnimation(
 
   const commitState = useCallback(
     (nextState: GameState, options?: { syncPathChoice?: boolean }): GameState => {
-      const processedState = runAutomationPass(nextState);
+      let processedState = runAutomationPass(nextState);
+      // A single transition can apply several effects and then prepend unrelated log
+      // lines. Keep their order, including repeated hits, outside gameplay and saves.
+      if (processedState.pendingAntiPerkHits) {
+        const { pendingAntiPerkHits, ...game } = processedState;
+        processedState = game;
+        const hits = pendingAntiPerkHits.filter(
+          (hit) => hit.playerId === game.players[game.currentPlayerIndex]?.id
+        );
+        if (hits.length)
+          setRecentAntiPerkHits((previous) => {
+            const last = previous.at(-1)?.sequence ?? 0;
+            return [
+              ...previous,
+              ...hits.map((hit, index) => ({ ...hit, sequence: last + index + 1 })),
+            ].slice(-5);
+          });
+      }
       stateRef.current = processedState;
       if (hasPublicGameStateChange(publishedStateRef.current, processedState)) {
         publishedStateRef.current = processedState;
@@ -998,6 +1019,7 @@ export function useGameAnimation(
   );
 
   return {
+    recentAntiPerkHits,
     state,
     stateRef,
     animPhase,

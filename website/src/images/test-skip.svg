@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 160" font-family="system-ui,sans-serif" text-anchor="middle" fill="#edeaff">
+  <title>Summit Web test · Skip Dawn and continue to the rest before Lake</title>
+  <rect width="720" height="160" rx="14" fill="#19172b"/>
+  <rect x="20" y="16" width="290" height="128" rx="10" fill="#302946"/>
+  <text x="165" y="58" font-size="21">Dawn · playing</text>
+  <rect x="80" y="81" width="170" height="41" rx="6" fill="#101321" stroke="#67e8f9"/>
+  <text x="165" y="108" font-size="18" fill="#cffafe">Skip round · K</text>
+  <path d="M325 80h48l-9 -9m9 9-9 9M520 80h48l-9 -9m9 9-9 9" fill="none" stroke="#bda8ff" stroke-width="3"/>
+  <g font-size="21">
+    <text x="446" y="87" fill="#87e7d4">Rest</text>
+    <text x="636" y="87">Lake</text>
+  </g>
+</svg>

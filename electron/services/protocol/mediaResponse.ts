@@ -7,6 +7,13 @@ import {
   getVideoContentTypeByExtension,
   isVideoExtension,
 } from "../../../src/constants/videoFormats";
+import {
+  normalizeVideoBufferLimit,
+  VIDEO_BUFFER_LIMIT_KEY,
+  normalizeVideoReadAhead,
+  VIDEO_READ_AHEAD_KEY,
+} from "../../../src/constants/videoReadAhead";
+import { safeStoreGet } from "../store";
 import { resolvePhashBinaries } from "../phash/binaries";
 import { debugLog } from "../debugLogging";
 import { playbackEncoders, type PlaybackEncoder } from "../playbackTranscode";
@@ -64,6 +71,37 @@ function parseRangeHeader(rangeHeader: string | null, totalSize: number): Parsed
 
   const end = Math.min(parsedEnd, totalSize - 1);
   return { start, end };
+}
+
+// Small reads allow quick starts and seeks while the web queue fills independently.
+const ROUND_READ_BYTES = 512 * 1024;
+const FALLBACK_BYTES_PER_SECOND = 10_000_000 / 8;
+
+function roundBufferBytes(totalSize: number, durationMs: number): number {
+  const seconds = normalizeVideoReadAhead(safeStoreGet(VIDEO_READ_AHEAD_KEY));
+  if (!seconds) return 0;
+  const limitMiB = normalizeVideoBufferLimit(safeStoreGet(VIDEO_BUFFER_LIMIT_KEY));
+  const bytesPerSecond =
+    Number.isFinite(durationMs) && durationMs > 0
+      ? (totalSize * 1000) / durationMs
+      : FALLBACK_BYTES_PER_SECOND;
+  return Math.min(limitMiB * 1024 * 1024, Math.ceil(seconds * bytesPerSecond));
+}
+
+function fileBody(
+  filePath: string,
+  range: Exclude<ParsedByteRange, "invalid">,
+  bufferBytes: number
+) {
+  const stream = createReadStream(filePath, {
+    ...range,
+    highWaterMark: bufferBytes ? ROUND_READ_BYTES : 4 * 1024 * 1024,
+  });
+  return Readable.toWeb(stream, {
+    strategy: new ByteLengthQueuingStrategy({
+      highWaterMark: bufferBytes || stream.readableHighWaterMark,
+    }),
+  }) as ReadableStream;
 }
 
 export async function createMediaResponse(
@@ -330,6 +368,12 @@ export async function createMediaResponse(
     });
   }
 
+  const bufferBytes =
+    request.method !== "HEAD" &&
+    searchParams?.get("readAhead") === "1" &&
+    contentType.startsWith("video/")
+      ? roundBufferBytes(totalSize, Number(searchParams.get("durationMs")))
+      : 0;
   if (!range) {
     debugLog.debug("media-response", "Serving full file (non-range request)", {
       filePath,
@@ -347,8 +391,7 @@ export async function createMediaResponse(
       return new Response(null, { status: 200, headers });
     }
 
-    const stream = createReadStream(filePath, { highWaterMark: 4 * 1024 * 1024 });
-    return new Response(Readable.toWeb(stream) as ReadableStream, {
+    return new Response(fileBody(filePath, range, bufferBytes), {
       status: 200,
       headers,
     });
@@ -375,13 +418,7 @@ export async function createMediaResponse(
     return new Response(null, { status: 206, headers });
   }
 
-  const stream = createReadStream(filePath, {
-    start: range.start,
-    end: range.end,
-    highWaterMark: 4 * 1024 * 1024,
-  });
-
-  return new Response(Readable.toWeb(stream) as ReadableStream, {
+  return new Response(fileBody(filePath, range, bufferBytes), {
     status: 206,
     headers,
   });

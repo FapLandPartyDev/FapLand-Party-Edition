@@ -3,6 +3,7 @@ import type { KeyboardEvent as ReactKeyboardEvent } from "react";
 import type { SegmentType } from "./types";
 
 export type ConverterShortcutCategory =
+  | "Workspace"
   | "Playback"
   | "Marking"
   | "Segment Navigation"
@@ -17,6 +18,7 @@ export type ConverterShortcutDisplay = {
 };
 
 export type ConverterShortcutContext = {
+  runDeskCommand: (id: DeskCommand) => void;
   showHotkeys: boolean;
   toggleHotkeys: () => void;
   clearTransientEditorState: () => void;
@@ -25,6 +27,7 @@ export type ConverterShortcutContext = {
   setMarkOutAtPlayhead: () => void;
   addSegmentFromMarks: () => void;
   addCutFromMarks: () => void;
+  extractInvasion: () => void;
   deleteSelectedSegment: () => void;
   setSelectedSegmentType: (type: SegmentType) => void;
   seekByMs: (amountMs: number) => void;
@@ -62,7 +65,14 @@ function keyMatch(
   key: string,
   options?: { shiftKey?: boolean; ctrlOrMeta?: boolean; altKey?: boolean }
 ): boolean {
-  if (event.key !== key) return false;
+  if (event.ctrlKey && event.metaKey) return false;
+  const altLetter =
+    options?.altKey && /^[a-z]$/i.test(key) && event.code === "Key" + key.toUpperCase();
+  const punctuation =
+    options?.shiftKey &&
+    ((key === "," && (event.key === "<" || event.code === "Comma")) ||
+      (key === "." && (event.key === ">" || event.code === "Period")));
+  if (!altLetter && !punctuation && event.key.toLowerCase() !== key.toLowerCase()) return false;
   if ((options?.shiftKey ?? false) !== event.shiftKey) return false;
   if ((options?.altKey ?? false) !== event.altKey) return false;
   if ((options?.ctrlOrMeta ?? false) !== (event.ctrlKey || event.metaKey)) return false;
@@ -70,13 +80,150 @@ function keyMatch(
   return true;
 }
 
+const commands = [
+  [
+    "findSources",
+    "f",
+    "Ctrl/Cmd+F",
+    t`Search unconverted rounds and heroes.`,
+    "Workspace",
+    { ctrlOrMeta: true },
+  ],
+  [
+    "findRounds",
+    "f",
+    "Ctrl/Cmd+Shift+F",
+    t`Find a round in this edit.`,
+    "Workspace",
+    { ctrlOrMeta: true, shiftKey: true },
+  ],
+  ["cut", "4", "4", t`Open Cut.`, "Workspace"],
+  ["trim", "5", "5", t`Open Trim.`, "Workspace"],
+  ["script", "6", "6", t`Open Script.`, "Workspace"],
+  ["tabRound", "1", "Alt+1", t`Open Round inspector.`, "Workspace", { altKey: true }],
+  ["tabHero", "2", "Alt+2", t`Open Hero inspector.`, "Workspace", { altKey: true }],
+  ["tabDetect", "3", "Alt+3", t`Open Detect inspector.`, "Workspace", { altKey: true }],
+  ["tabSource", "4", "Alt+4", t`Open Source inspector.`, "Workspace", { altKey: true }],
+  ["tabHistory", "5", "Alt+5", t`Open History inspector.`, "Workspace", { altKey: true }],
+  ["name", "F2", "F2", t`Rename selected round.`, "Workspace"],
+  ["hero", "F2", "Shift+F2", t`Edit hero name.`, "Workspace", { shiftKey: true }],
+  ["jump", "g", "G", t`Go to time in seconds or mm:ss.mmm.`, "Playback"],
+  ["backFrame", "j", "J", t`Step back one frame.`, "Playback"],
+  ["nextFrame", "l", "L", t`Step forward one frame.`, "Playback"],
+  ["slower", "j", "Shift+J", t`Decrease playback speed.`, "Playback", { shiftKey: true }],
+  ["faster", "l", "Shift+L", t`Increase playback speed.`, "Playback", { shiftKey: true }],
+  ["mute", "m", "Shift+M", t`Toggle mute.`, "Playback", { shiftKey: true }],
+  ["fullscreen", "f", "F", t`Toggle fullscreen viewer.`, "Playback"],
+  ["skip", "v", "V", t`Toggle skipping cuts outside Trim.`, "Playback"],
+  ["loop", " ", "Shift+Space", t`Loop or stop the join in Trim.`, "Playback", { shiftKey: true }],
+  ["compare", "v", "Shift+V", t`Compare both sides in Trim.`, "Playback", { shiftKey: true }],
+  ["start", "Home", "Ctrl/Cmd+Home", t`Go to source start.`, "Playback", { ctrlOrMeta: true }],
+  ["end", "End", "Ctrl/Cmd+End", t`Go to source end.`, "Playback", { ctrlOrMeta: true }],
+  ["in", "i", "Shift+I", t`Go to In mark.`, "Marking", { shiftKey: true }],
+  ["out", "o", "Shift+O", t`Go to Out mark.`, "Marking", { shiftKey: true }],
+  ["prevPoint", "ArrowUp", "↑", t`Previous script point.`, "Marking"],
+  ["nextPoint", "ArrowDown", "↓", t`Next script point.`, "Marking"],
+  ["snap", "x", "X", t`Toggle snapping to script points.`, "Marking"],
+  ["fit", "z", "Z", t`Fit the whole source.`, "Marking"],
+  ["overlap", "b", "B", t`Toggle overlapping rounds.`, "Segment Editing"],
+  [
+    "cycle",
+    "p",
+    "Shift+P",
+    t`Cycle overlapping rounds at playhead.`,
+    "Segment Navigation",
+    { shiftKey: true },
+  ],
+  ["prevCut", "PageUp", "Page Up", t`Open previous cut in Trim.`, "Segment Navigation"],
+  ["nextCut", "PageDown", "Page Down", t`Open next cut in Trim.`, "Segment Navigation"],
+  [
+    "earlier",
+    ",",
+    "Shift+,",
+    t`Move start earlier by 100 ms or cut start by one frame in Trim.`,
+    "Segment Editing",
+    { shiftKey: true },
+  ],
+  [
+    "later",
+    ".",
+    "Shift+.",
+    t`Move start later by 100 ms or cut start by one frame in Trim.`,
+    "Segment Editing",
+    { shiftKey: true },
+  ],
+  [
+    "restore",
+    "Delete",
+    "Shift+Delete",
+    t`Restore the selected cut in Trim.`,
+    "Segment Editing",
+    { shiftKey: true },
+  ],
+  [
+    "backup",
+    "s",
+    "Ctrl/Cmd+Shift+S",
+    t`Export a draft backup.`,
+    "Detection & Save",
+    { ctrlOrMeta: true, shiftKey: true },
+  ],
+  ["nextRegion", "F6", "F6", t`Focus next editor region.`, "Workspace"],
+  [
+    "previousRegion",
+    "F6",
+    "Shift+F6",
+    t`Focus previous editor region.`,
+    "Workspace",
+    { shiftKey: true },
+  ],
+  [
+    "adaptive",
+    "d",
+    "Alt+D",
+    t`Detect adaptively and apply rounds.`,
+    "Detection & Save",
+    { altKey: true },
+  ],
+  [
+    "pauses",
+    "d",
+    "Alt+Shift+D",
+    t`Detect three-minute pauses and apply.`,
+    "Detection & Save",
+    { altKey: true, shiftKey: true },
+  ],
+  [
+    "trimExisting",
+    "t",
+    "Alt+Shift+T",
+    t`Trim existing rounds to script actions.`,
+    "Detection & Save",
+    { altKey: true, shiftKey: true },
+  ],
+  ["search", "g", "Shift+G", t`Search for a script.`, "Workspace", { shiftKey: true }],
+  ["playlist", "w", "Alt+W", t`Open playlist workshop.`, "Workspace", { altKey: true }],
+  ["sources", "u", "Alt+U", t`Return to Sources.`, "Workspace", { altKey: true }],
+  ["attach", "s", "Alt+S", t`Attach a funscript.`, "Detection & Save", { altKey: true }],
+] as const;
+export type DeskCommand = (typeof commands)[number][0];
 export const CONVERTER_SHORTCUTS: readonly ConverterShortcutBinding[] = [
+  ...commands.map<ConverterShortcutBinding>(
+    ([id, key, keysLabel, description, category, options]) => ({
+      id,
+      keysLabel,
+      description,
+      category,
+      matches: (event) => keyMatch(event, key, options),
+      trigger: (context) => context.runDeskCommand(id),
+    })
+  ),
   {
     id: "toggle-hotkeys",
     keysLabel: "?",
     description: t`Show or hide the shortcut overlay.`,
     category: "Detection & Save",
-    matches: (event) => keyMatch(event, "?"),
+    matches: (event) => keyMatch(event, "?", { shiftKey: event.shiftKey }),
     trigger: (context) => context.toggleHotkeys(),
   },
   {
@@ -94,7 +241,7 @@ export const CONVERTER_SHORTCUTS: readonly ConverterShortcutBinding[] = [
     keysLabel: "I",
     description: t`Set the IN marker at the current time.`,
     category: "Marking",
-    matches: (event) => keyMatch(event, "i") || keyMatch(event, "I"),
+    matches: (event) => keyMatch(event, "i"),
     trigger: (context) => context.setMarkInAtPlayhead(),
   },
   {
@@ -102,7 +249,7 @@ export const CONVERTER_SHORTCUTS: readonly ConverterShortcutBinding[] = [
     keysLabel: "O",
     description: t`Set the OUT marker at the current time.`,
     category: "Marking",
-    matches: (event) => keyMatch(event, "o") || keyMatch(event, "O"),
+    matches: (event) => keyMatch(event, "o"),
     trigger: (context) => context.setMarkOutAtPlayhead(),
   },
   {
@@ -118,13 +265,21 @@ export const CONVERTER_SHORTCUTS: readonly ConverterShortcutBinding[] = [
     keysLabel: "C",
     description: t`Create a cut from the global IN and OUT markers on the selected timeline segment.`,
     category: "Marking",
-    matches: (event) => keyMatch(event, "c") || keyMatch(event, "C"),
+    matches: (event) => keyMatch(event, "c"),
     trigger: (context) => context.addCutFromMarks(),
+  },
+  {
+    id: "extract-invasion",
+    keysLabel: "Shift+C",
+    description: t`Cut out the marked range and add it as an invasion (Interjection) on the next lane.`,
+    category: "Marking",
+    matches: (event) => keyMatch(event, "c", { shiftKey: true }),
+    trigger: (context) => context.extractInvasion(),
   },
   {
     id: "delete-segment",
     keysLabel: "Delete / Backspace",
-    description: t`Remove the currently selected segment.`,
+    description: t`Delete selected round outside Trim.`,
     category: "Segment Editing",
     matches: (event) => keyMatch(event, "Delete") || keyMatch(event, "Backspace"),
     trigger: (context) => context.deleteSelectedSegment(),
@@ -188,7 +343,7 @@ export const CONVERTER_SHORTCUTS: readonly ConverterShortcutBinding[] = [
   {
     id: "nudge-end-backward",
     keysLabel: ",",
-    description: t`Nudge the selected segment end earlier by 100 ms.`,
+    description: t`Move end earlier by 100 ms or cut end by one frame in Trim.`,
     category: "Segment Editing",
     matches: (event) => keyMatch(event, ","),
     trigger: (context) => context.nudgeSelectedSegment(-100),
@@ -196,7 +351,7 @@ export const CONVERTER_SHORTCUTS: readonly ConverterShortcutBinding[] = [
   {
     id: "nudge-end-forward",
     keysLabel: ".",
-    description: t`Nudge the selected segment end later by 100 ms.`,
+    description: t`Move end later by 100 ms or cut end by one frame in Trim.`,
     category: "Segment Editing",
     matches: (event) => keyMatch(event, "."),
     trigger: (context) => context.nudgeSelectedSegment(100),
@@ -214,7 +369,7 @@ export const CONVERTER_SHORTCUTS: readonly ConverterShortcutBinding[] = [
     keysLabel: "E",
     description: t`Move the selected segment end to the playhead.`,
     category: "Segment Editing",
-    matches: (event) => keyMatch(event, "e") || keyMatch(event, "E"),
+    matches: (event) => keyMatch(event, "e"),
     trigger: (context) => context.moveSelectedSegmentEndToPlayhead(),
   },
   {
@@ -238,7 +393,7 @@ export const CONVERTER_SHORTCUTS: readonly ConverterShortcutBinding[] = [
     keysLabel: "= / +",
     description: t`Zoom the converter timeline in.`,
     category: "Playback",
-    matches: (event) => keyMatch(event, "=") || keyMatch(event, "+"),
+    matches: (event) => keyMatch(event, "=") || keyMatch(event, "+", { shiftKey: event.shiftKey }),
     trigger: (context) => context.zoomByFactor(1.1),
   },
   {
@@ -262,7 +417,7 @@ export const CONVERTER_SHORTCUTS: readonly ConverterShortcutBinding[] = [
     keysLabel: "R",
     description: t`Jump to a random point in the source video.`,
     category: "Playback",
-    matches: (event) => keyMatch(event, "r") || keyMatch(event, "R"),
+    matches: (event) => keyMatch(event, "r"),
     trigger: (context) => context.jumpToRandomPoint(),
   },
   {
@@ -270,7 +425,7 @@ export const CONVERTER_SHORTCUTS: readonly ConverterShortcutBinding[] = [
     keysLabel: "K",
     description: t`Split the segment under the playhead into two segments.`,
     category: "Segment Editing",
-    matches: (event) => keyMatch(event, "k") || keyMatch(event, "K"),
+    matches: (event) => keyMatch(event, "k"),
     trigger: (context) => context.splitSegmentAtPlayhead(),
   },
   {
@@ -314,7 +469,7 @@ export const CONVERTER_SHORTCUTS: readonly ConverterShortcutBinding[] = [
     keysLabel: "P",
     description: t`Select the segment under the playhead.`,
     category: "Segment Navigation",
-    matches: (event) => keyMatch(event, "p") || keyMatch(event, "P"),
+    matches: (event) => keyMatch(event, "p"),
     trigger: (context) => context.selectSegmentAtPlayhead(),
   },
   {
@@ -338,7 +493,7 @@ export const CONVERTER_SHORTCUTS: readonly ConverterShortcutBinding[] = [
     keysLabel: "M",
     description: t`Merge the selected segment with the next segment.`,
     category: "Segment Editing",
-    matches: (event) => keyMatch(event, "m") || keyMatch(event, "M"),
+    matches: (event) => keyMatch(event, "m"),
     trigger: (context) => context.mergeSelectedSegmentWithNext(),
   },
   {
@@ -380,8 +535,7 @@ export const CONVERTER_SHORTCUTS: readonly ConverterShortcutBinding[] = [
     keysLabel: "Alt+T",
     description: t`Focus the target segment count field.`,
     category: "Detection & Save",
-    matches: (event) =>
-      keyMatch(event, "t", { altKey: true }) || keyMatch(event, "T", { altKey: true }),
+    matches: (event) => keyMatch(event, "t", { altKey: true }),
     trigger: (context) => context.focusTargetSegmentCountInput(),
   },
   {
@@ -389,7 +543,7 @@ export const CONVERTER_SHORTCUTS: readonly ConverterShortcutBinding[] = [
     keysLabel: "T",
     description: t`Detect pause settings that match the target segment count.`,
     category: "Detection & Save",
-    matches: (event) => keyMatch(event, "t") || keyMatch(event, "T"),
+    matches: (event) => keyMatch(event, "t"),
     trigger: (context) => {
       void context.runTargetCountAutoDetect();
     },
@@ -407,8 +561,7 @@ export const CONVERTER_SHORTCUTS: readonly ConverterShortcutBinding[] = [
     keysLabel: "Ctrl/Cmd+S",
     description: t`Save converted rounds to the current hero.`,
     category: "Detection & Save",
-    matches: (event) =>
-      keyMatch(event, "s", { ctrlOrMeta: true }) || keyMatch(event, "S", { ctrlOrMeta: true }),
+    matches: (event) => keyMatch(event, "s", { ctrlOrMeta: true }),
     trigger: (context) => {
       void context.saveConvertedRounds();
     },
@@ -416,6 +569,7 @@ export const CONVERTER_SHORTCUTS: readonly ConverterShortcutBinding[] = [
 ] as const;
 
 export const CONVERTER_SHORTCUT_CATEGORIES: readonly ConverterShortcutCategory[] = [
+  "Workspace",
   "Playback",
   "Marking",
   "Segment Navigation",

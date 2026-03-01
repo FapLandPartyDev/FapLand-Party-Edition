@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="780" height="200" viewBox="0 0 780 200" font-family="system-ui,sans-serif" font-size="16" fill="#eceaf6">
+  <title>Cut five seconds out of Dawn</title>
+  <rect width="780" height="200" fill="#19172b" rx="14"/>
+  <text x="30" y="33" font-weight="bold">Dawn · source time</text>
+  <path fill="#78dbc9" d="M30 75h240v32H30zM330 75h420v32H330z"/>
+  <path fill="#fe969c" d="M270 75h60v32h-60z"/>
+  <path stroke="#19172b" stroke-width="2" d="M293 84l14 14m0-14l-14 14"/>
+  <text x="30" y="66">0:00</text><text x="265" y="66" text-anchor="end">0:20</text>
+  <text x="335" y="66">0:25</text><text x="750" y="66" text-anchor="end">1:00</text>
+  <path stroke="#9e8bc9" stroke-dasharray="4 3" d="M270 107v36m60-36-60 36m480-36-60 36"/>
+  <rect x="30" y="143" width="660" height="14" rx="4" fill="#bda8ff"/>
+  <text x="30" y="183">Kept · 20 seconds</text><text x="280" y="183">+ 35 seconds</text><text x="690" y="183" text-anchor="end">0:55 total</text>
+</svg>

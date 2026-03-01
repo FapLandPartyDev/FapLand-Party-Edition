@@ -1,3 +1,4 @@
+import { converter } from "./converter";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -25,6 +26,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("./trpc", () => ({
   trpc: {
+    converter: { saveSegments: { mutate: vi.fn(async () => ({})) } },
     db: {
       getInstalledRoundPreviewImage: { query: mocks.getInstalledRoundPreviewImage },
       getInstalledRoundCatalog: {
@@ -65,6 +67,17 @@ describe("installedRoundsCache", () => {
     vi.clearAllMocks();
   });
 
+  it("refreshes warm playlist and runtime catalogs after conversion", async () => {
+    await Promise.all([getInstalledRoundCatalogCached(), getInstalledRoundRuntimeCatalogCached()]);
+    await converter.saveSegments({
+      hero: { name: "Test" },
+      source: { videoUri: "file:///test.mp4" },
+      segments: [{ startTimeMs: 0, endTimeMs: 5000, type: "Normal" }],
+    });
+    await Promise.all([getInstalledRoundCatalogCached(), getInstalledRoundRuntimeCatalogCached()]);
+    expect(mocks.getInstalledRoundCatalog).toHaveBeenCalledTimes(2);
+    expect(mocks.getInstalledRoundRuntimeCatalog).toHaveBeenCalledTimes(2);
+  });
   it("only requests website image repair once the video is cached", async () => {
     const entry = {
       roundId: "web",

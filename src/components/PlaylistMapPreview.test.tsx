@@ -24,6 +24,8 @@ const basePerkPool = {
 };
 
 const baseProbabilityScaling = {
+  resetIntermediaryProbabilityAfterTrigger: false,
+  resetAntiPerkProbabilityAfterTrigger: false,
   initialIntermediaryProbability: 0,
   initialAntiPerkProbability: 0,
   intermediaryIncreasePerRound: 0.02,
@@ -67,6 +69,10 @@ const graphConfig: PlaylistConfig = {
   },
   perkSelection: basePerkSelection,
   perkPool: basePerkPool,
+  intermediarySelection: { minPerTriggeredRound: 1, maxPerTriggeredRound: 1 },
+  requiredLevel: 1,
+  disableInterjectionsDuringCumRounds: true,
+  allowPausingDuringFinalCumRound: false,
   probabilityScaling: baseProbabilityScaling,
   economy: baseEconomy,
   roundStartDelayMs: 20000,
@@ -88,6 +94,10 @@ const linearConfig: PlaylistConfig = {
   },
   perkSelection: basePerkSelection,
   perkPool: basePerkPool,
+  intermediarySelection: { minPerTriggeredRound: 1, maxPerTriggeredRound: 1 },
+  requiredLevel: 1,
+  disableInterjectionsDuringCumRounds: true,
+  allowPausingDuringFinalCumRound: false,
   probabilityScaling: baseProbabilityScaling,
   economy: baseEconomy,
   roundStartDelayMs: 20000,

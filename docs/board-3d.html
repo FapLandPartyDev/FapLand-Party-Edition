@@ -1,0 +1,938 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>F-Land · 3D board studies</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font-family: system-ui, sans-serif;
+      color: var(--foreground, #eee);
+    }
+    body {
+      margin: 0 auto;
+      max-width: 1180;
+    }
+    nav,
+    footer {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+      margin: 8px 0 12px;
+    }
+    button {
+      color: inherit;
+      background: transparent;
+      border: 1px solid var(--border, #454655);
+      border-radius: 8px;
+      padding: 8px 12px;
+      font: 600 13px system-ui;
+      cursor: pointer;
+    }
+    button[aria-pressed="true"] {
+      background: var(--foreground, #fff);
+      color: var(--background, #161629);
+    }
+    button:hover {
+      border-color: currentColor;
+    }
+    nav button:last-child,
+    footer button:first-of-type {
+      margin-left: auto;
+    }
+    section {
+      margin-bottom: 10px;
+      border-radius: var(--radius, 14px);
+      overflow: hidden;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      font-family: Arial, sans-serif;
+    }
+    canvas {
+      cursor: pointer;
+      touch-action: pan-y;
+    }
+    input {
+      width: 105px;
+      vertical-align: middle;
+      accent-color: #72cbc4;
+    }
+    label {
+      font-size: 13px;
+      margin-left: auto;
+    }
+    nav button:last-child {
+      margin-left: 0;
+    }
+    footer {
+      font-size: 13px;
+    }
+    footer span {
+      flex: 1;
+      min-width: 155px;
+    }
+    @media (max-width: 550px) {
+      button {
+        font-size: 11px;
+        padding: 6px;
+      }
+      nav {
+        gap: 3px;
+      }
+      section {
+        overflow-x: auto;
+      }
+      canvas {
+        min-width: 590px;
+      }
+    }
+  </style>
+  <nav aria-label="Board design"></nav>
+  <main></main>
+  <footer>
+    <span aria-live="polite"></span><button id="reset">Reset route</button
+    ><button id="motion"></button>
+  </footer>
+  <script>
+    const themes = [
+      "Sakura",
+      "Glacier",
+      "Inferno",
+      "Jackpot",
+      "Skylands",
+      "Reactor",
+      "New styles",
+      "Originals",
+    ];
+    const fields = [
+      [78, 363, "Start", "M-12 -17L16 0 -12 17Z", [1]],
+      [
+        225,
+        278,
+        "Round 1",
+        "M-19 -14H19V14H-19ZM-6 -9V9L9 0ZM-16 -10H-12V-5H-16ZM-16 5H-12V10H-16ZM12 -10H16V-5H12ZM12 5H16V10H12Z",
+        [2],
+      ],
+      [395, 310, "Event", "M2 -21L-16 3H-3L-7 21L16 -5H3L10 -21Z", [3, 4]],
+      [529, 141, "Perk", "M-21 -6L-12 -16H12L21 -6 0 18Z M-18 -5H18L0 14ZM-8 -5L0 -14 8 -5Z", [5]],
+      [
+        592,
+        376,
+        "Campfire",
+        "M-8 17Q-24 8 -12 -9L-8 -3Q0 -11 -3 -23Q18 -9 16 6Q14 15 6 18Q10 10 1 4Q-7 12 -8 17Z",
+        [5],
+      ],
+      [
+        737,
+        252,
+        "Safe 1",
+        "M0 -20L17 -13Q18 10 0 20Q-18 10 -17 -13ZM-11 -1L-3 8 11 -7 8 -10 -3 2 -8 -4Z",
+        [6],
+      ],
+      [867, 145, "Finish", "M-17 18V-17H17V7H-12V18ZM-12 -13V-5H-4V3H4V-5H12V-13H4V-5H-4V-13Z", []],
+    ];
+    const nav = document.querySelector("nav"),
+      main = document.querySelector("main"),
+      motion = document.querySelector("#motion");
+    let mode = 6,
+      route = [0, 1, 2],
+      paused = matchMedia("(prefers-reduced-motion: reduce)").matches,
+      views = [],
+      time = 0,
+      last = 0;
+    const colors = ["#5affe2", "#74caff", "#ff557c", "#cb85ff", "#ffae3e", "#59ffab", "#ffe05a"];
+    const tau = 2 * Math.PI;
+    function scene(canvas, style) {
+      const tech = style === 5,
+        sakura = style === 0,
+        ice = style === 1,
+        fire = style === 2,
+        casino = style === 3;
+      const custom = style < 4;
+
+      const buffer = document.createElement("canvas");
+      buffer.width = canvas.width = custom ? 1500 : 2000;
+      buffer.height = canvas.height = custom ? 855 : 1140;
+      let ctx = buffer.getContext("2d");
+      ctx.scale(canvas.width / 1000, canvas.width / 1000);
+      let seed = 23;
+      const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+      const angle = (+camera.value / 180) * Math.PI,
+        co = Math.cos(angle),
+        si = Math.sin(angle);
+      const current = route.at(-1),
+        options = fields[current][4];
+      const points = fields.map(([x, y], i) => [
+        x - 480,
+        (y - 250) * 1.42,
+        [6, 24, 5, 20, 7, 10, 15][i],
+      ]);
+      function project([x, y, z]) {
+        return [500 + x * co - y * si, 294 + (x * si + y * co) * 0.62 - z * 0.785];
+      }
+      function poly(p, c, stroke, w = 1) {
+        ctx.beginPath();
+        p.forEach(([x, y]) => ctx.lineTo(x, y));
+        ctx.closePath();
+        ctx.fillStyle = c;
+        ctx.fill();
+        if (stroke) {
+          ctx.lineWidth = w;
+          ctx.strokeStyle = stroke;
+          ctx.stroke();
+        }
+      }
+      function oval(x, y, r, h, c) {
+        ctx.beginPath();
+        ctx.ellipse(x, y, r, h, 0, 0, tau);
+        ctx.fillStyle = c;
+        ctx.fill();
+      }
+      function glow(x, y, r, c) {
+        const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+        g.addColorStop(0, c);
+        g.addColorStop(1, c.slice(0, 7) + "00");
+        oval(x, y, r, r, g);
+      }
+      function grad(y, h, cols) {
+        const g = ctx.createLinearGradient(0, y, 0, y + h);
+        cols.forEach((v, i) => g.addColorStop(i / (cols.length - 1), v));
+        return g;
+      }
+      function text(x, y, s, size, c) {
+        ctx.font = "900 " + size + "px Arial";
+        ctx.textAlign = "center";
+        ctx.fillStyle = c;
+        ctx.fillText(s, x, y);
+      }
+      function plate(x, y, s, c, fill = "#101431ed") {
+        const w = s.length * 10 + 24;
+        ctx.beginPath();
+        ctx.roundRect(x - w / 2, y - 14, w, 28, 9);
+        ctx.fillStyle = fill;
+        ctx.fill();
+        text(x, y + 6, s, 17, c);
+      }
+      const at = ([x, y, z], a, b, d) => [x + a, y + b, z + d];
+      // Project both rims and shade each outward-facing facet.
+      function prism(p, r, top, h, n, cols, face, rot = 0, edge) {
+        const rim = (radius, d) =>
+          Array.from({ length: n }, (_, i) =>
+            project(
+              at(
+                p,
+                radius * Math.cos(rot + (i * tau) / n),
+                radius * Math.sin(rot + (i * tau) / n),
+                d
+              )
+            )
+          );
+        const lo = rim(r, 0),
+          hi = rim(top, h);
+        for (let i = 0; i < n; i++) {
+          let j = (i + 1) % n;
+          if (lo[i][0] > lo[j][0]) {
+            const light = (1 + Math.cos(rot + ((i + 0.5) * tau) / n + angle - 0.2)) / 2;
+            const c = cols[Math.min(cols.length - 1, Math.floor(light * cols.length))];
+            poly([lo[i], lo[j], hi[j], hi[i]], c, c, 0.6);
+          }
+        }
+        poly(hi, face, edge, 1.6);
+      }
+      const rock = ["#514570", "#403963", "#302d57", "#242447"],
+        grass = ["#8cd955", "#58b960", "#209675", "#167b70"],
+        metal = ["#4b507d", "#26294b", "#191d37", "#10152e"];
+      function pine(p, h) {
+        prism(p, 3, 3, h * 0.37, 5, rock, "#554450");
+        for (let k = 0; k < 3; k++)
+          prism(
+            at(p, 0, 0, h * (0.2 + 0.22 * k)),
+            h * (0.32 - 0.055 * k),
+            0.1,
+            h * 0.52,
+            6,
+            ["#84e683", "#37be89", "#148478", "#095868"],
+            "#afffa5"
+          );
+      }
+      ctx.fillStyle = grad(
+        0,
+        570,
+        tech
+          ? ["#06081c", "#222051", "#111532", "#050818"]
+          : ["#5367ca", "#feae9e", "#ffe4ab", "#79c8ec", "#5157bc"]
+      );
+      ctx.fillRect(0, 0, 1000, 570);
+      const gold = ["#fff8b6", "#edb453", "#cc722d", "#874329"];
+      const crystal = ["#c5ffff", "#70e1ff", "#4787f4", "#394ea4"];
+      const basalt = ["#7d4142", "#503048", "#32233a", "#19142a"];
+      function spire(p, r, h, cols) {
+        prism(p, r, r * 0.81, h * 0.69, 5, cols, cols[1]);
+        prism(at(p, 0, 0, h * 0.69), r * 0.81, 0.1, h * 0.31, 5, cols, cols[0]);
+      }
+      if (custom) {
+        ctx.fillStyle = grad(
+          0,
+          570,
+          [
+            ["#361950", "#c44c7f", "#ffb290", "#773481", "#24174b"],
+            ["#041735", "#13628a", "#367f9c", "#082444"],
+            ["#130e28", "#741837", "#ff582a", "#561029", "#200f21"],
+            ["#082f35", "#085843", "#00332e"],
+          ][style]
+        );
+        ctx.fillRect(0, 0, 1000, 570);
+        if (casino) {
+          for (let y = -1; y < 11; y++)
+            for (let x = 0; x < 17; x++) {
+              const u = x * 68 + (y % 2) * 34,
+                v = y * 56;
+              poly(
+                [
+                  [u, v - 32],
+                  [u + 29, v],
+                  [u, v + 32],
+                  [u - 29, v],
+                ],
+                "#0000000e",
+                "#50ab891a"
+              );
+              text(u, v + 8, ["♠", "♥", "♣", "♦"][(x + y + 4) % 4], 25, "#88e6bd20");
+            }
+          for (const [x, y, r] of [
+            [105, 105, -0.24],
+            [915, 481, 0.28],
+          ]) {
+            ctx.save();
+            ctx.translate(x, y);
+            ctx.rotate(r);
+            for (let i = 0; i < 3; i++) {
+              ctx.rotate(0.31);
+              ctx.fillStyle = "#efe5cc";
+              ctx.beginPath();
+              ctx.roundRect(-53, -77, 106, 154, 7);
+              ctx.fill();
+              ctx.strokeStyle = "#c2b89e";
+              ctx.stroke();
+              const c = i === 1 ? "#152435" : "#c22240";
+              text(-34, -49, "A", 22, c);
+              text(-34, -28, ["♥", "♠", "♦"][i], 19, c);
+              text(0, 18, ["♥", "♠", "♦"][i], 58, c);
+            }
+            ctx.restore();
+          }
+          for (let i = 0; i < 6; i++) {
+            let x = 160 + i * 8,
+              y = 82 + i * 6;
+            oval(x, y, 25, 17, "#9b5219");
+            oval(x, y - 5, 25, 17, "#ffc252");
+            oval(x, y - 5, 19, 12, "#cd801c");
+            text(x, y, "$", 15, "#ffe58f");
+          }
+        } else {
+          if (!fire) {
+            const x = ice ? 770 : 207;
+            glow(x, 113, 159, ice ? "#4efddd88" : "#ffb4a7cc");
+            oval(x, 113, ice ? 39 : 73, ice ? 39 : 73, ice ? "#c3ffff" : "#fff4d5");
+          }
+          if (ice)
+            for (let i = 0; i < 510; i++) {
+              const x = i * 2,
+                y = 90 + Math.sin(i * 0.016) * 51 + Math.sin(i * 0.038) * 24;
+              ctx.fillStyle = grad(y - 120, 138, [
+                "#23ffc900",
+                "#23ffc936",
+                "#6effc834",
+                "#15ebdf00",
+              ]);
+              ctx.fillRect(x, y - 120, 2, 138);
+            }
+          for (let j = 0; j < 2; j++)
+            for (let i = 0; i < 15; i++) {
+              const x = i * 80,
+                y = 65 + rnd() * 128 + j * 57;
+              poly(
+                [
+                  [x - 140, 340],
+                  [x, y],
+                  [x + 164, 340],
+                ],
+                (ice
+                  ? ["#216487", "#193c69"]
+                  : fire
+                    ? ["#6f2033", "#40162d"]
+                    : ["#9b416b", "#622957"])[j]
+              );
+              if (ice)
+                poly(
+                  [
+                    [x - 42, y + (340 - y) * 0.3],
+                    [x, y],
+                    [x + 49, y + (340 - y) * 0.3],
+                    [x + 15, y + 25],
+                    [x + 2, y + 41],
+                    [x - 8, y + 18],
+                  ],
+                  "#9ae8ff99"
+                );
+            }
+          if (sakura) {
+            for (let i = 0; i < 5; i++) {
+              const y = 178 - i * 26,
+                w = 76 - i * 10;
+              ctx.fillStyle = "#431f46";
+              ctx.fillRect(199 - w * 0.51, y, 1.02 * w, 29);
+              poly(
+                [
+                  [199 - w, y - 12],
+                  [199 - w * 0.64, y - 5],
+                  [199, y - 26],
+                  [199 + w * 0.64, y - 5],
+                  [199 + w, y - 12],
+                  [199 + w * 0.72, y + 3],
+                  [199 - w * 0.72, y + 3],
+                ],
+                "#361937"
+              );
+              for (let k = -1; k <= 1; k++) {
+                ctx.fillStyle = "#ffd994";
+                ctx.fillRect(196 + k * 13, y + 6, 5, 10);
+              }
+            }
+          }
+          ctx.fillStyle = grad(
+            203,
+            367,
+            ice
+              ? ["#49b5c3", "#152453"]
+              : fire
+                ? ["#ffac34", "#e73415", "#50122e"]
+                : ["#ea81a0", "#251441"]
+          );
+          ctx.fillRect(0, 203, 1000, 367);
+          for (let i = 0; i < 750; i++) {
+            const x = rnd() * 1000,
+              y = 205 + rnd() * 365;
+            oval(
+              x,
+              y,
+              rnd() * 44,
+              1 + rnd() * 1.7,
+              fire ? "#ffcd5266" : ice ? "#9fffff28" : "#ffd4c933"
+            );
+          }
+          if (fire)
+            for (let i = 0; i < 80; i++) {
+              const x = rnd() * 1050,
+                y = 206 + rnd() * 393;
+              poly(
+                [
+                  [x - 72, y],
+                  [x - 25, y - 14],
+                  [x + 26, y - 11],
+                  [x + 64, y],
+                  [x + 11, y + 17],
+                ],
+                "#43142b99",
+                "#ff7933",
+                1
+              );
+            }
+          if (ice || fire)
+            for (let i = 0; i < 24; i++) {
+              let x = i % 2 ? rnd() * 120 : 1000 - rnd() * 120;
+              spire(
+                [x - 500, 360 + rnd() * 100, -75],
+                14 + rnd() * 25,
+                55 + rnd() * 136,
+                ice ? crystal : basalt
+              );
+            }
+        }
+      } else if (!tech) {
+        glow(214, 145, 194, "#ffe9aacc");
+        oval(214, 145, 56, 56, "#fff6c9");
+        for (let k = 0; k < 3; k++) {
+          for (let i = 0; i < 17; i++) {
+            let x = i * 69 - 30,
+              y = 82 + rnd() * 105 + 55 * k;
+            poly(
+              [
+                [x - 115, 315 + k * 59],
+                [x - 31, y + 43],
+                [x, y],
+                [x + 42, y + 75],
+                [x + 55, y + 62],
+                [x + 157, 315 + k * 59],
+              ],
+              ["#9b83bc65", "#7769b680", "#5357aa80"][k]
+            );
+            poly(
+              [
+                [x - 31, y + 43],
+                [x, y],
+                [x - 8, y + 33],
+                [x - 15, y + 26],
+              ],
+              "#ffe0c38c"
+            );
+          }
+          for (let i = 0; i < 18; i++) {
+            let x = rnd() * 1000,
+              y = 202 + k * 92 + rnd() * 70;
+            for (let j = 0; j < 7; j++)
+              oval(
+                x + rnd() * 137 - 68,
+                y + rnd() * 21,
+                25 + rnd() * 55,
+                9 + rnd() * 22,
+                "#fff5ee32"
+              );
+          }
+        }
+        ctx.fillStyle = grad(380, 190, ["#5563c000", "#333574bb"]);
+        ctx.fillRect(0, 380, 1000, 190);
+      } else {
+        glow(568, 190, 360, "#783eff52");
+        for (let i = 0; i < 460; i++) oval(rnd() * 1000, rnd() * 570, rnd() * 1.5, 1, "#93ceff88");
+        for (let i = 0; i < 180; i++) {
+          let p = [rnd() * 1200 - 600, rnd() * 1050 - 560, -260 + rnd() * 112];
+          prism(at(p, 0, 0, -250), 30, 30, 250, 6, ["#141433", "#0a102c"], "#23234a", 0, "#343265");
+          if (i % 4 === 0) prism(p, 17, 17, 2, 6, metal, "#3f4384", 0, "#556cff");
+        }
+        ctx.fillStyle = "#07092177";
+        ctx.fillRect(0, 0, 1000, 570);
+      }
+      const paths = [];
+      fields.forEach((f, i) =>
+        f[4].forEach((j) => {
+          const a = points[i],
+            b = points[j],
+            dx = b[0] - a[0],
+            dy = b[1] - a[1],
+            len = Math.hypot(dx, dy),
+            active = i === current,
+            done = route.includes(j) && route.includes(i);
+          const pos = (t, side, h) =>
+            project([
+              a[0] + dx * t - (dy / len) * side,
+              a[1] + dy * t + (dx / len) * side,
+              a[2] + (b[2] - a[2]) * t + h - (tech || custom ? 0 : Math.sin(t * Math.PI) * 14),
+            ]);
+          const strip = (s, e, l, r, h, c) =>
+            poly([pos(s, l, h), pos(e, l, h), pos(e, r, h), pos(s, r, h)], c);
+          if (custom) {
+            const tint = active
+              ? "#fff691"
+              : done
+                ? "#69fff2"
+                : ["#ff666f", "#91f6ff", "#ff8534", "#ffcb59"][style];
+            const count = Math.floor(len / (casino ? 26 : 14));
+            if (casino) {
+              for (let k = 0; k < count; k++) {
+                const [u, v] = pos((k + 0.5) / count, 0, 0);
+                oval(u, v + 4, 10, 7, "#8e491e");
+                oval(u, v, 10, 7, tint);
+                oval(u, v, 7, 5, "#c8822f");
+              }
+            } else {
+              for (const side of [-13, 13])
+                strip(0, 1, side - 2, side + 2, -4, fire ? "#261832" : "#482b46");
+              for (let k = 0; k < count; k++) {
+                const start = k / count,
+                  end = (k + (fire ? 0.74 : 0.93)) / count;
+                const w = ice ? 13 + rnd() * 7 : 17;
+                strip(start, end, -w, w, -5, ice ? "#326eac" : "#321733");
+                strip(
+                  start,
+                  end,
+                  -w,
+                  w,
+                  0,
+                  sakura ? (k % 2 ? "#b82848" : "#ef5052") : ice ? "#85daff" : "#432439"
+                );
+                strip(start, start + 0.012, -w, w, 1, tint);
+              }
+              if (!fire) for (const side of [-16, 16]) strip(0, 1, side - 1, side + 1, 4, tint);
+            }
+          } else {
+            strip(0, 1, -17, 17, -8, "#251935");
+            strip(0, 1, -16, 16, 0, tech ? "#28274e" : "#623e43");
+            const n = Math.floor(len / 15);
+            for (let k = 0; k < n; k++)
+              strip(
+                k / n,
+                (k + 0.85) / n,
+                -16,
+                16,
+                1,
+                tech ? "#464270" : k % 2 ? "#eeae68" : "#ffce87"
+              );
+            for (const side of [-15, 15])
+              strip(
+                0,
+                1,
+                side - 1.6,
+                side + 1.6,
+                3,
+                active ? "#fff5a6" : done ? "#65ffda" : tech ? "#7164ce" : "#86503b"
+              );
+          }
+          if (active) paths.push([pos, 70 / len]);
+        })
+      );
+      const sorted = points
+        .map((p, i) => i)
+        .sort((a, b) => project(points[a])[1] - project(points[b])[1]);
+      for (const i of sorted) {
+        const p = points[i],
+          c = colors[i],
+          here = current === i,
+          open = options.includes(i),
+          r = here ? 76 : open ? 67 : 56,
+          [x, y] = project(p);
+        if (custom) {
+          oval(x, y + 47, r * 1.14, r * 0.59, "#11112744");
+          if (sakura) {
+            const red = ["#ff7365", "#db243e", "#931736", "#59183a"];
+            prism(at(p, 0, 0, -58), r * 0.65, r * 0.82, 48, 12, red, "#98172c");
+            prism(at(p, 0, 0, -17), r, r, 14, 12, gold, "#fee19d");
+            prism(at(p, 0, 0, -11), r, r, 12, 12, red, "#691736", 0, "#ffb563");
+            for (const s of [-1, 1]) {
+              const q = at(p, s * r * 0.61, -r * 0.48, 0);
+              prism(q, 4, 4, 55, 6, red, "#dd3322");
+              const [u, v] = project(at(q, 0, 0, 42));
+              glow(u, v, 20, "#ffbb77cc");
+              oval(u, v, 7, 10, "#ffc77a");
+            }
+            const [u, v] = project(at(p, 0, -r * 0.48, 54));
+            for (let k = 0; k < 2; k++) {
+              ctx.fillStyle = k ? "#ff6756" : "#32132c";
+              ctx.fillRect(u - r * 0.85, v - 5 + k * 6, r * 1.7, 6);
+            }
+          } else if (ice) {
+            prism(at(p, 0, 0, -75), r * 0.68, r, 71, 7, crystal, "#7acaff");
+            prism(
+              at(p, 0, 0, -12),
+              r,
+              r + 2,
+              13,
+              7,
+              ["#ffffff", "#affcff", "#77d2ff"],
+              "#ceffff",
+              0,
+              "white"
+            );
+            for (const s of [-1, 1])
+              for (let k = 0; k < 3; k++)
+                spire(
+                  at(p, s * r * (0.48 + k * 0.14), -r * (0.6 - k * 0.17), 0),
+                  11,
+                  23 + rnd() * 47,
+                  crystal
+                );
+          } else if (fire) {
+            glow(x, y + 27, 123, "#ffab33ee");
+            prism(at(p, 0, 0, -74), r * 0.78, r, 64, 8, basalt, "#34172b");
+            prism(at(p, 0, 0, -28), r, r, 10, 8, ["#ffcf39", "#ff480d"], "#ff9922");
+            prism(at(p, 0, 0, -18), r, r, 18, 8, basalt, "#3f2438", 0, "#ffaf33");
+            for (let k = 0; k < 8; k++) {
+              const a = (k * tau) / 8;
+              spire(
+                at(p, r * 0.83 * Math.cos(a), r * 0.83 * Math.sin(a), 1),
+                9,
+                k > 4 ? 42 : 16,
+                basalt
+              );
+            }
+          } else {
+            const chips = [
+              "#199581",
+              "#2258d4",
+              "#c81943",
+              "#8447cf",
+              "#cc6516",
+              "#13865f",
+              "#222433",
+            ];
+            for (let k = 0; k < 3; k++) {
+              const q = at(p, 0, 0, -54 + k * 18);
+              prism(
+                q,
+                r,
+                r,
+                17,
+                32,
+                Array.from({ length: 32 }, (_, l) => (l % 4 === 0 ? "#fff6df" : chips[i])),
+                chips[i],
+                0,
+                "#170e25"
+              );
+            }
+            for (let k = 0; k < 10; k++) {
+              const a = (k * tau) / 10;
+              poly(
+                [0.67, 1, 1, 0.67].map((v, j) =>
+                  project(
+                    at(
+                      p,
+                      r * v * Math.cos(a + (j > 1 ? 0.24 : 0)),
+                      r * v * Math.sin(a + (j > 1 ? 0.24 : 0)),
+                      0
+                    )
+                  )
+                ),
+                "#fff2dc"
+              );
+            }
+            prism(p, r * 0.68, r * 0.68, 2, 32, gold, chips[i], 0, "#fff0aa");
+          }
+        } else if (tech) {
+          glow(x, y + 40, 115, c + "52");
+          for (const [d, rad, h, col] of [
+            [-106, 0.65, 26, metal],
+            [-80, 0.78, 7, [c]],
+            [-73, 0.88, 30, metal],
+            [-43, 0.96, 7, [c]],
+            [-36, 1, 36, metal],
+          ])
+            prism(at(p, 0, 0, d), r * rad, r * rad, h, 8, col, "#101427", 0.39);
+          prism(p, r, r - 6, 5, 8, metal, "#272c50", 0.39, c);
+          prism(at(p, 0, 0, 5), r * 0.78, r * 0.78, 1, 8, metal, "#0e122c", 0.39, c);
+          for (let k = 0; k < 8; k++) {
+            let a = (tau * k) / 8;
+            prism(at(p, r * 0.84 * Math.cos(a), r * 0.84 * Math.sin(a), 6), 2, 2, 1, 6, metal, c);
+          }
+        } else {
+          prism(at(p, 0, 0, -119), 9, r * 0.87, 93, 9, rock, "#49395b");
+          prism(
+            at(p, 0, 0, -34),
+            r * 0.83,
+            r,
+            26,
+            9,
+            ["#ba7961", "#905261", "#6c425c", "#4f375a"],
+            "#70585a"
+          );
+          prism(at(p, 0, 0, -12), r, r + 1, 12, 9, grass, "#99db64", 0, "#c7fa85");
+          for (let k = 0; k < 35; k++) {
+            const a = rnd() * tau;
+            const [tx, ty] = project(at(p, Math.cos(a) * r * 0.83, Math.sin(a) * r * 0.83, 1));
+            oval(tx, ty, 2, 1.5, k % 4 ? "#5cba62" : "#fff79d");
+          }
+          for (const s of [-1, 1]) pine(at(p, s * r * 0.61, -r * 0.45, 0), 30 + rnd() * 35);
+          if (i === 1 || i === 4) {
+            const [u, v] = project(at(p, 0, r * 0.955, 1));
+            ctx.fillStyle = grad(v, 130, ["#afffff", "#42daff", "#49bbff00"]);
+            ctx.fillRect(u - 13, v, 26, 130);
+            for (let k = 0; k < 6; k++)
+              oval(u - 12 + rnd() * 24, v + 16 + rnd() * 42, 1, 15, "#ffffff82");
+          }
+        }
+        const base = at(p, 0, 0, tech ? 7 : 1);
+        prism(
+          base,
+          r * 0.57,
+          r * 0.57,
+          6,
+          24,
+          tech ? metal : ["#fff4bf", "#daa06a", "#815263"],
+          tech ? c : "#fff3bb"
+        );
+        prism(
+          at(base, 0, 0, 6),
+          r * 0.47,
+          r * 0.47,
+          2,
+          24,
+          metal,
+          tech ? "#161c39" : "#593b62",
+          0,
+          c
+        );
+        glow(x, y - 20, 62, c + "88");
+        oval(x, y - 10, 18, 6, "#110f3455");
+      }
+      ctx = canvas.getContext("2d");
+      ctx.scale(canvas.width / 1000, canvas.width / 1000);
+      let hover = -1;
+      function hit(e) {
+        let b = canvas.getBoundingClientRect();
+        return options.find((i) => {
+          let [x, y] = project(points[i]);
+          return (
+            Math.hypot(
+              ((e.clientX - b.left) * 1000) / b.width - x,
+              ((e.clientY - b.top) * 570) / b.height - y + 20
+            ) < 78
+          );
+        });
+      }
+      canvas.onpointermove = (e) => {
+        hover = hit(e);
+        canvas.style.cursor = hover == null ? "default" : "pointer";
+        if (paused) draw(time);
+      };
+      canvas.onpointerleave = () => {
+        hover = -1;
+        if (paused) draw(time);
+      };
+      canvas.onclick = (e) => {
+        const i = hit(e);
+        if (i != null) {
+          route.push(i);
+          render();
+        }
+      };
+      function draw(t) {
+        ctx.drawImage(buffer, 0, 0, 1000, 570);
+        if (custom && !casino)
+          for (let i = 0; i < 70; i++) {
+            const x = (i * 173 + Math.sin(t + i) * 16 + 60) % 1000;
+            const y = (i * 79 + t * (fire ? 51 : 20)) % 570;
+            oval(
+              x,
+              fire ? 570 - y : y,
+              ice ? 1.7 : fire ? 2 : 4,
+              fire ? 3 : 2,
+              ice ? "#d8ffffbb" : fire ? "#ffed76cc" : "#ffc4dfbb"
+            );
+          }
+        for (const [pos, start] of paths)
+          for (let k = 0; k < 3; k++) {
+            const [x, y] = pos(start + ((t * 0.52 + k / 3) % 1) * (1 - 2 * start), 0, 6);
+            glow(x, y, 14, "#ffec58ee");
+            oval(x, y, 4, 3, "white");
+          }
+        for (let i of sorted) {
+          const [x, y] = project(points[i]),
+            c = colors[i],
+            here = i === current,
+            open = options.includes(i),
+            visited = route.includes(i) && !here;
+          if (here || open) {
+            ctx.save();
+            ctx.translate(x, y - 11);
+            ctx.scale(1, 0.62);
+            ctx.rotate(t * (here ? 1 : -0.55));
+            ctx.setLineDash([22, 10]);
+            ctx.strokeStyle = here ? "white" : "#fff685";
+            ctx.lineWidth = 4;
+            ctx.beginPath();
+            ctx.arc(0, 0, here ? 52 : 45, 0, tau);
+            ctx.stroke();
+            ctx.restore();
+            for (let k = 0; k < 11; k++) {
+              const f = (t * 0.42 + k * 0.37) % 1;
+              oval(x + Math.cos(k * 11) * 33, y - 12 - f * 84, 1.8, 1.8, "#fffad7");
+            }
+          }
+          const lift = here ? 65 : open ? 53 : 45;
+          ctx.save();
+          ctx.translate(x, y - lift + Math.sin(t * 2 + i) * 4 - (hover === i ? 10 : 0));
+          const scale = here ? 1.46 : open ? 1.2 : 0.95;
+          ctx.scale(scale, scale);
+          const glyph = new Path2D(fields[i][3]);
+          ctx.lineJoin = "round";
+          ctx.lineWidth = 4;
+          ctx.strokeStyle = "#271841";
+          ctx.shadowBlur = 22;
+          ctx.shadowColor = c;
+          ctx.stroke(glyph);
+          ctx.shadowBlur = 0;
+          for (let d = 5; d >= 0; d--) {
+            ctx.save();
+            ctx.translate(0, d);
+            ctx.fillStyle = d ? "#482956" : grad(-20, 40, ["white", c, c]);
+            ctx.fill(glyph, "evenodd");
+            ctx.restore();
+          }
+          ctx.lineWidth = 1.5;
+          ctx.strokeStyle = "white";
+          ctx.stroke(glyph);
+          ctx.restore();
+          plate(
+            x,
+            y + (here ? 104 : 94),
+            (visited ? "✓ " : "") + fields[i][2],
+            open ? "#ffeb89" : "white"
+          );
+          if (here) plate(i === 4 ? x + 47 : x, Math.max(19, y - 119), "YOU", "#1a173b", "#fff183");
+        }
+        plate(93, 34, themes[style].toUpperCase(), "white");
+      }
+      draw(time);
+      return draw;
+    }
+    const camera = document.createElement("input");
+    camera.type = "range";
+    camera.min = -10;
+    camera.max = 10;
+    camera.value = 0;
+    camera.oninput = render;
+    themes.forEach((s, i) => {
+      let b = document.createElement("button");
+      b.textContent = s;
+      b.onclick = () => {
+        mode = i;
+        render();
+      };
+      nav.append(b);
+    });
+    let label = document.createElement("label");
+    label.append("Orbit ", camera);
+    nav.append(label);
+    function render() {
+      main.replaceChildren();
+      views = [];
+      [...nav.querySelectorAll("button")].forEach((b, i) =>
+        b.setAttribute("aria-pressed", mode === i)
+      );
+      for (const m of mode === 6 ? [0, 1, 2, 3] : mode === 7 ? [4, 5] : [mode]) {
+        const section = document.createElement("section"),
+          canvas = document.createElement("canvas");
+        section.append(canvas);
+        main.append(section);
+        canvas.setAttribute("aria-label", themes[m]);
+        views.push(scene(canvas, m));
+      }
+      const info = document.querySelector("footer span");
+      info.replaceChildren();
+      const next = fields[route.at(-1)][4];
+      info.append(next.length ? "Move to " : "Finish reached");
+      next.forEach((i) => {
+        const b = document.createElement("button");
+        b.textContent = fields[i][2];
+        b.onclick = () => {
+          route.push(i);
+          render();
+        };
+        info.append(b, " ");
+      });
+      motion.textContent = paused ? "Play motion" : "Pause motion";
+    }
+    motion.onclick = () => {
+      paused = !paused;
+      motion.textContent = paused ? "Play motion" : "Pause motion";
+    };
+    document.querySelector("#reset").onclick = () => {
+      route = [0, 1, 2];
+      render();
+    };
+    function tick(now) {
+      if (now - last >= 33) {
+        if (!paused) {
+          time += Math.min(0.1, (now - last) / 1000);
+          views.forEach((draw) => draw(time));
+        }
+        last = now;
+      }
+      requestAnimationFrame(tick);
+    }
+    render();
+    requestAnimationFrame(tick);
+  </script>
+</html>

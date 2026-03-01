@@ -24,6 +24,7 @@ function makeEditorConfig(overrides: Partial<EditorGraphConfig> = {}): EditorGra
     pathChoiceTimeoutMs: 6000,
     perkSelection: { optionsPerPick: 3, triggerChancePerCompletedRound: 0.35 },
     perkPool: { enabledPerkIds: [], enabledAntiPerkIds: [] },
+    intermediarySelection: { minPerTriggeredRound: 1, maxPerTriggeredRound: 1 },
     probabilityScaling: {
       initialIntermediaryProbability: 0.1,
       initialAntiPerkProbability: 0.1,
@@ -38,6 +39,10 @@ function makeEditorConfig(overrides: Partial<EditorGraphConfig> = {}): EditorGra
     },
     dice: { min: 1, max: 6 },
     disableDiceAnimation: false,
+    resetIntermediaryProbabilityAfterTrigger: false,
+    resetAntiPerkProbabilityAfterTrigger: false,
+    disableInterjectionsDuringCumRounds: true,
+    allowPausingDuringFinalCumRound: false,
     saveMode: "none",
     style: {},
     music: { tracks: [], loop: true },
@@ -46,8 +51,9 @@ function makeEditorConfig(overrides: Partial<EditorGraphConfig> = {}): EditorGra
 }
 
 describe("EditorState", () => {
-  it("falls back legacy event nodes to path", () => {
-    expect(sanitizeNodeKind("event")).toBe("path");
+  it("preserves events and falls back to path for unknown node kinds", () => {
+    expect(sanitizeNodeKind("event")).toBe("event");
+    expect(sanitizeNodeKind("unknown")).toBe("path");
   });
 
   it("preserves campfire nodes and pause bonuses when round-tripping graph configs", () => {
@@ -72,7 +78,7 @@ describe("EditorState", () => {
     });
   });
 
-  it("normalizes legacy event graph nodes when loading editor state", () => {
+  it("preserves legacy event nodes when loading and saving editor state", () => {
     const config = toEditorGraphConfig({
       mode: "graph",
       startNodeId: "start",
@@ -91,7 +97,8 @@ describe("EditorState", () => {
       pathChoiceTimeoutMs: 6000,
     });
 
-    expect(config.nodes.find((node) => node.id === "legacy-event")?.kind).toBe("path");
+    expect(config.nodes.find((node) => node.id === "legacy-event")?.kind).toBe("event");
+    expect(toGraphBoardConfig(config).nodes[1]?.kind).toBe("event");
   });
 
   it("preserves starting money in editor economy state", () => {

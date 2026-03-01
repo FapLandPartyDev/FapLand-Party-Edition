@@ -1,0 +1,141 @@
+{
+  "format": "f-land.playlist",
+  "version": 1,
+  "metadata": {
+    "name": "Summit Fork"
+  },
+  "config": {
+    "playlistVersion": 4,
+    "requiredLevel": 1,
+    "boardConfig": {
+      "mode": "graph",
+      "startNodeId": "start",
+      "nodes": [
+        {
+          "id": "start",
+          "name": "Start",
+          "kind": "start",
+          "styleHint": {
+            "x": 0,
+            "y": 160
+          }
+        },
+        {
+          "id": "path",
+          "name": "Path",
+          "kind": "path",
+          "styleHint": {
+            "x": 180,
+            "y": 160
+          }
+        },
+        {
+          "id": "campfire",
+          "name": "Campfire",
+          "kind": "campfire",
+          "styleHint": {
+            "x": 400,
+            "y": 40
+          }
+        },
+        {
+          "id": "round",
+          "name": "Dawn",
+          "kind": "round",
+          "roundRef": {
+            "name": "Dawn",
+            "type": "Normal"
+          },
+          "forceStop": true,
+          "styleHint": {
+            "x": 400,
+            "y": 280
+          }
+        },
+        {
+          "id": "end",
+          "name": "End",
+          "kind": "end",
+          "styleHint": {
+            "x": 640,
+            "y": 160
+          }
+        }
+      ],
+      "edges": [
+        {
+          "id": "edge0",
+          "fromNodeId": "start",
+          "toNodeId": "path"
+        },
+        {
+          "id": "edge1",
+          "fromNodeId": "path",
+          "toNodeId": "campfire"
+        },
+        {
+          "id": "edge2",
+          "fromNodeId": "path",
+          "toNodeId": "round",
+          "gateCost": 50,
+          "label": "Shortcut"
+        },
+        {
+          "id": "edge3",
+          "fromNodeId": "campfire",
+          "toNodeId": "end"
+        },
+        {
+          "id": "edge4",
+          "fromNodeId": "round",
+          "toNodeId": "end"
+        }
+      ],
+      "textAnnotations": [],
+      "randomRoundPools": [],
+      "cumRoundRefs": [],
+      "pathChoiceTimeoutMs": 12000,
+      "automations": []
+    },
+    "saveMode": "checkpoint",
+    "roundStartDelayMs": 0,
+    "disableDiceAnimation": false,
+    "disableInterjectionsDuringCumRounds": true,
+    "allowPausingDuringFinalCumRound": false,
+    "dice": {
+      "min": 1,
+      "max": 1
+    },
+    "perkSelection": {
+      "optionsPerPick": 3,
+      "triggerChancePerCompletedRound": 0
+    },
+    "perkPool": {
+      "enabledPerkIds": [],
+      "enabledAntiPerkIds": []
+    },
+    "intermediarySelection": {
+      "minPerTriggeredRound": 1,
+      "maxPerTriggeredRound": 1
+    },
+    "probabilityScaling": {
+      "initialIntermediaryProbability": 0,
+      "initialAntiPerkProbability": 0,
+      "intermediaryIncreasePerRound": 0,
+      "antiPerkIncreasePerRound": 0,
+      "maxIntermediaryProbability": 1,
+      "maxAntiPerkProbability": 0.75,
+      "resetIntermediaryProbabilityAfterTrigger": false,
+      "resetAntiPerkProbabilityAfterTrigger": false
+    },
+    "economy": {
+      "startingMoney": 120,
+      "moneyPerCompletedRound": 50,
+      "startingScore": 0,
+      "scorePerCompletedRound": 100,
+      "scorePerIntermediary": 30,
+      "scorePerActiveAntiPerk": 25,
+      "scorePerCumRoundSuccess": 420
+    }
+  }
+}

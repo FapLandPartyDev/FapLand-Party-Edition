@@ -1,0 +1,650 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Summit Run · Three.js camera study</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font: 14px system-ui;
+      color: var(--foreground, #efeef6);
+    }
+    body {
+      margin: 0 auto;
+      max-width: 1200px;
+    }
+    nav,
+    footer {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+      margin: 10px 0;
+    }
+    button,
+    select {
+      font: 600 13px system-ui;
+      background: transparent;
+      color: inherit;
+      padding: 8px 12px;
+      border: 1px solid var(--border, #626579);
+      border-radius: 9px;
+      cursor: pointer;
+    }
+    button:hover {
+      border-color: currentColor;
+    }
+    button[aria-pressed="true"],
+    #play {
+      background: var(--foreground, #fff);
+      color: var(--background, #161629);
+    }
+    main {
+      position: relative;
+      overflow: hidden;
+      border-radius: var(--radius, 14px);
+      background: #453962;
+      color: white;
+      isolation: isolate;
+    }
+    canvas {
+      width: 100%;
+      aspect-ratio: 1.55;
+      display: block;
+      touch-action: pan-y;
+    }
+    aside,
+    output {
+      position: absolute;
+      pointer-events: none;
+      top: 15px;
+      left: 16px;
+      text-shadow: 0 2px 6px #352541aa;
+    }
+    aside {
+      font-weight: 1000;
+      font-style: italic;
+      letter-spacing: -0.05em;
+      font-size: clamp(20px, 4vw, 36px);
+      line-height: 1;
+    }
+    small {
+      display: block;
+      font: 800 10px system-ui;
+      letter-spacing: 2px;
+      margin-bottom: 3px;
+    }
+    output {
+      left: auto;
+      right: 14px;
+      background: #131935cb;
+      padding: 7px 12px;
+      border-radius: 20px;
+      font: bold 12px system-ui;
+    }
+    input {
+      flex: 1;
+      min-width: 80px;
+      accent-color: #fc925b;
+    }
+    #play {
+      min-width: 78px;
+    }
+    #caption {
+      margin: 6px 0;
+      font-size: 13px;
+      opacity: 0.85;
+    }
+    @media (max-width: 550px) {
+      button,
+      select {
+        font-size: 11px;
+        padding: 7px;
+      }
+      nav,
+      footer {
+        gap: 4px;
+      }
+      aside,
+      output {
+        top: 9px;
+      }
+      aside {
+        left: 10px;
+      }
+      output {
+        right: 9px;
+        font-size: 10px;
+      }
+      small {
+        font-size: 8px;
+      }
+    }
+  </style>
+  <nav aria-label="Camera"></nav>
+  <main>
+    <canvas aria-label="Summit Run island road"></canvas>
+    <aside><small>01 &nbsp; / &nbsp; ALPINE COAST</small>Summit Run</aside>
+    <output></output>
+  </main>
+  <footer>
+    <button id="play">Play</button><button id="replay">Replay</button
+    ><input
+      id="seek"
+      aria-label="Route progress"
+      type="range"
+      min="0"
+      max="1000"
+      value="0"
+    /><select aria-label="Playback speed">
+      <option value=".5">0.5×</option>
+      <option value="1" selected>1×</option>
+      <option value="1.5">1.5×</option>
+    </select>
+  </footer>
+  <p id="caption"></p>
+  <script type="importmap">
+    { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js" } }
+  </script>
+  <script type="module">
+    import * as T from "https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js";
+    import { mergeGeometries } from "https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/utils/BufferGeometryUtils.js";
+    const $ = (s) => document.querySelector(s),
+      canvas = $("canvas"),
+      renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: false });
+    const V = (...a) => new T.Vector3(...a),
+      scene = new T.Scene(),
+      camera = new T.PerspectiveCamera(42, 1.55, 0.08, 180);
+    scene.fog = new T.FogExp2(0xffbbad, 0.011);
+    const hemi = new T.HemisphereLight(0xfff3fb, 0xa39acd, 1.46),
+      sun = new T.DirectionalLight(0xffdfac, 2.1);
+    sun.position.set(-16, 21, 6);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = T.PCFSoftShadowMap;
+    renderer.shadowMap.autoUpdate = false;
+    renderer.shadowMap.needsUpdate = true;
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(2048, 2048);
+    Object.assign(sun.shadow.camera, {
+      left: -24,
+      right: 24,
+      top: 24,
+      bottom: -24,
+      near: 0.1,
+      far: 65,
+    });
+    sun.shadow.normalBias = 0.035;
+    sun.shadow.bias = -0.0002;
+    scene.add(hemi, sun);
+    let seed = 721;
+    const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const tau = Math.PI * 2;
+    const sky = new T.Mesh(
+      new T.SphereGeometry(130, 48, 32),
+      new T.ShaderMaterial({
+        side: T.BackSide,
+        depthWrite: false,
+        vertexShader: `varying vec3 dir;void main(){dir=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+        fragmentShader: `varying vec3 dir;void main(){vec3 n=normalize(dir);float d=distance(n,normalize(vec3(-.25,.085,-1.)));vec3 col=mix(vec3(1.,.51,.32),vec3(.29,.27,.68),smoothstep(.0,.48,n.y));col+=vec3(.6,.32,.11)*exp(-d*6.)+vec3(1.,1.,.55)*(1.-smoothstep(.077,.078,d));gl_FragColor=vec4(col,1.);
+#include <colorspace_fragment>
+}`,
+      })
+    );
+    scene.add(sky);
+    const mats = new Map(),
+      fixed = new T.Group();
+    scene.add(fixed);
+    function mat(c) {
+      if (!mats.has(c))
+        mats.set(c, new T.MeshStandardMaterial({ color: c, flatShading: true, roughness: 0.88 }));
+      return mats.get(c);
+    }
+    function mesh(geo, c, x, y, z, parent = fixed) {
+      const m = new T.Mesh(geo, c.isMaterial ? c : mat(c));
+      m.position.set(x, y, z);
+      parent.add(m);
+      return m;
+    }
+    const box = (x, y, z, w, h, d, c, parent) =>
+      mesh(new T.BoxGeometry(w, h, d), c, x, y, z, parent);
+    const cyl = (x, y, z, r, b, h, c, n = 8, parent) =>
+      mesh(new T.CylinderGeometry(r, b, h, n), c, x, y, z, parent);
+    const lit = (c) => new T.MeshBasicMaterial({ color: c });
+    const light = lit("#fff2a1"),
+      white = lit("#fffde5"),
+      water = 0x218fa9;
+    const ocean = box(0, -1.7, 0, 180, 1, 180, water);
+    for (let i = 0; i < 580; i++)
+      box(
+        rand() * 82 - 41,
+        -1.18,
+        rand() * 65 - 35,
+        0.12 + rand() * 1.25,
+        0.012,
+        0.025 + rand() * 0.05,
+        i % 3 ? 0x59bfca : 0xffe6be
+      );
+    for (let j = 0; j < 2; j++)
+      for (let i = 0; i < 24; i++) {
+        const x = i * 6 - 65,
+          z = -28 + rand() * 6 - j * 11,
+          h = 5 + rand() * 13;
+        cyl(x, h / 2 - 2, z, 0, h * 0.75, h, j ? 0x927caa : 0x775f91, 6);
+        cyl(x, h * 0.83 - 1.96, z, 0, h * 0.26, h * 0.34, 0xffe6df, 6);
+      }
+    function pine(x, y, z, h) {
+      cyl(x, y + h * 0.17, z, h * 0.045, h * 0.065, h * 0.34, 0x563843, 5);
+      for (let i = 0; i < 2; i++)
+        cyl(
+          x,
+          y + h * (0.48 + i * 0.27),
+          z,
+          0,
+          h * (0.32 - i * 0.08),
+          h * 0.63,
+          i ? 0x28856a : 0x15525a,
+          7
+        );
+    }
+    const ground = new Map();
+    function island(x, y, z, r, trees = 12) {
+      for (const p of roadPts)
+        if (Math.hypot(p.x - x, p.z - z) < r + 1.12) y = Math.min(y, p.y - 0.17);
+      ground.set(x, y);
+      cyl(x, -1.16, z, r * 1.14, r * 1.18, 0.16, 0x83dfd5, 11);
+      cyl(x, (y - 1.5) / 2, z, r * 0.96, r * 1.11, y + 1.15, 0x52445d, 11);
+      cyl(x, y - 0.54, z, r, r * 0.99, 0.69, 0x835760, 11);
+      cyl(x, y - 0.14, z, r * 0.97, r, 0.28, 0x78b956, 11);
+      for (let k = 0; k < trees; k++) {
+        const a = rand() * tau,
+          d = r * (0.44 + rand() * 0.44),
+          u = x + d * Math.cos(a),
+          v = z + d * Math.sin(a);
+        const clearance = Math.min(...roadPts.map((p) => Math.hypot(u - p.x, v - p.z)));
+        if (
+          clearance < 1.78 ||
+          [
+            [-11, 9],
+            [-5.4, -8.5],
+            [1, 9],
+            [5, 4.6],
+            [8.7, -10.4],
+          ].some(([cx, cz]) => Math.hypot(cx - u, cz - v) < 1.4)
+        )
+          continue;
+        pine(u, y, v, Math.min(clearance * 0.58, 1.45 + rand() * 1.7));
+      }
+    }
+    const knots = [
+      [-12, 1, 7],
+      [-8, 1.2, 7],
+      [-4, 1.7, 5],
+      [-3.4, 2, 2.8],
+      [-6.2, 2.3, 1],
+      [-9, 2.6, -1],
+      [-8, 3, -4.5],
+      [-4.5, 3.2, -6.4],
+      [-1, 3.5, -5.7],
+      [1.2, 3.8, -3],
+      [2.5, 4, 0.6],
+      [5.3, 4.2, 2.5],
+      [8.8, 4.6, 1.4],
+      [10, 5, -2],
+      [9, 5.4, -5.6],
+      [6.8, 5.7, -8.6],
+    ];
+    const road = new T.CatmullRomCurve3(knots.map((p) => V(...p)));
+    const roadPts = road.getSpacedPoints(185);
+    for (const data of [
+      [-11, 0.85, 7, 3.55],
+      [-4, 1.52, 4, 3.2],
+      [-8, 2.36, -1, 3.36],
+      [-5.7, 2.92, -6.2, 4.2],
+      [0.4, 3.43, -4.5, 3.35],
+      [4.4, 3.93, 2.3, 3.4],
+      [9.6, 4.63, -0.5, 3.2],
+      [7, 5.55, -8.5, 4.6],
+      [-15, 1, -7, 4.8],
+      [14, 2, -11, 4.9],
+      [1, 0.55, 9, 2.6],
+    ])
+      island(...data);
+    function peak(x, z, h, r) {
+      cyl(x, h * 0.5 - 1, z, 0.1, r, h, 0x594666, 7);
+      cyl(x, h * 0.845 - 0.91, z, 0.12, r * 0.32, h * 0.31, 0xfff0de, 7);
+    }
+    peak(-13, -10, 11, 5);
+    peak(-9, -12, 14, 5.4);
+    peak(-4, -13, 10, 5);
+    peak(13, -15, 12, 6);
+    function cabin(x, y, z) {
+      box(x, y + 0.58, z, 1.55, 1.16, 1.3, 0xe88943);
+      for (let i of [-1, 1])
+        box(x + i * 0.46, y + 1.45, z, 1.25, 0.16, 1.75, 0xa32642).rotation.z = -i * 0.64;
+      box(x, y + 0.43, z + 0.67, 0.42, 0.86, 0.06, 0x492c48);
+      for (let i of [-1, 1]) box(x + i * 0.51, y + 0.68, z + 0.67, 0.29, 0.32, 0.09, light);
+      box(x + 0.46, y + 1.69, z - 0.33, 0.26, 0.88, 0.29, 0x583853);
+    }
+    cabin(-10.6, ground.get(-11), 9.35);
+    cabin(-5.4, ground.get(-5.7), -8.5);
+    cabin(0.9, ground.get(1), 9);
+    cabin(3.35, ground.get(4.4), 4.43);
+    function beacon(x, y, z) {
+      for (let k = 0; k < 5; k++)
+        cyl(
+          x,
+          y + 0.5 + k,
+          z,
+          0.85 - k * 0.085,
+          0.935 - k * 0.085,
+          1,
+          k % 2 ? 0xe43743 : 0xfff0d7,
+          12
+        );
+      cyl(x, y + 5.1, z, 0.9, 0.9, 0.23, 0x263049, 12);
+      cyl(x, y + 5.7, z, 0.57, 0.57, 1, light, 10);
+      cyl(x, y + 6.46, z, 0.04, 0.86, 0.62, 0xbb253b, 10);
+    }
+    beacon(8.7, ground.get(7), -10.4);
+    const side = (p, t, w, h) => p.clone().add(V(t.z * w, h, -t.x * w));
+    function ribbon(w1, w2, h, c) {
+      const verts = [],
+        ix = [];
+      roadPts.forEach((p, i) => {
+        const t = road.getTangentAt(i / (roadPts.length - 1));
+        for (let w of [w1, w2]) verts.push(...side(p, t, w, h).toArray());
+        let k = i * 2;
+        if (i) ix.push(k - 2, k, k - 1, k - 1, k, k + 1);
+      });
+      const g = new T.BufferGeometry();
+      g.setAttribute("position", new T.Float32BufferAttribute(verts, 3));
+      g.setIndex(ix);
+      g.computeVertexNormals();
+      const m = mesh(g, c, 0, 0, 0);
+      m.material.side = T.DoubleSide;
+    }
+    ribbon(-0.96, 0.96, 0.04, 0x353449);
+    for (let s of [-1, 1]) ribbon(0.78 * s, 0.94 * s, 0.062, light);
+    roadPts.forEach((p, i) => {
+      const t = road.getTangentAt(i / 185),
+        yaw = Math.atan2(t.x, t.z);
+      if (i % 4 === 0) box(p.x, p.y + 0.077, p.z, 0.07, 0.02, 0.53, 0xffeca3).rotation.y = yaw;
+      box(p.x, p.y - 0.18, p.z, 1.91, 0.32, 0.48, 0x543b50).rotation.y = yaw;
+      if (i % 8 === 0) {
+        cyl(p.x, (p.y - 1.42) / 2, p.z, 0.44, 0.57, p.y + 1.05, 0x704653);
+        for (const s of [-1, 1]) {
+          const q = side(p, t, s * 0.93, 0.24);
+          cyl(q.x, q.y, q.z, 0.055, 0.07, 0.48, 0x332640);
+          cyl(q.x, q.y + 0.24, q.z, 0.077, 0.077, 0.12, light);
+        }
+      }
+    });
+    const stops = [0, 0.18, 0.37, 0.56, 0.78, 1];
+    const signs = [];
+    stops.forEach((u, i) => {
+      const p = road.getPointAt(u),
+        t = road.getTangentAt(u),
+        q = side(p, t, i === 5 ? -1.65 : 1.24, 0);
+      cyl(q.x, q.y + 1.1, q.z, 0.048, 0.075, 2.2, 0x262640);
+      const b = document.createElement("canvas");
+      b.width = b.height = 160;
+      const ctx = b.getContext("2d");
+      ctx.fillStyle = "#192137";
+      ctx.beginPath();
+      ctx.arc(80, 80, 68, 0, tau);
+      ctx.fill();
+      ctx.strokeStyle = "#ffdc83";
+      ctx.lineWidth = 9;
+      ctx.stroke();
+      ctx.fillStyle = "white";
+      ctx.font = "900 72px Arial";
+      ctx.textAlign = "center";
+      ctx.fillText(String(i + 1).padStart(2, "0"), 80, 105);
+      const map = new T.CanvasTexture(b);
+      map.colorSpace = T.SRGBColorSpace;
+      const sign = new T.Sprite(
+        new T.SpriteMaterial({ map, transparent: true, depthWrite: false, fog: false })
+      );
+      sign.position.copy(q).y += 2.32;
+      sign.scale.setScalar(1.72);
+      scene.add(sign);
+      signs.push(sign);
+    });
+    const goal = road.getPointAt(1),
+      yaw = Math.atan2(road.getTangentAt(1).x, road.getTangentAt(1).z);
+    const gate = new T.Group();
+    gate.position.copy(goal);
+    gate.rotation.y = yaw;
+    fixed.add(gate);
+    for (let s of [-1, 1]) box(s * 1.15, 1.25, 0, 0.14, 2.5, 0.14, 0xe73c43, gate);
+    for (let j = 0; j < 2; j++)
+      for (let k = 0; k < 10; k++)
+        box(
+          (k - 4.5) * 0.25,
+          2.35 + j * 0.25,
+          0,
+          0.25,
+          0.25,
+          0.14,
+          (k + j) % 2 ? white : 0x221b36,
+          gate
+        );
+    // Batch static scenery by material, keeping only the car and signs independent.
+    fixed.updateMatrixWorld(true);
+    const batches = new Map();
+    fixed.traverse((o) => {
+      if (!o.isMesh) return;
+      const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
+      g.deleteAttribute("uv");
+      g.applyMatrix4(o.matrixWorld);
+      if (!batches.has(o.material)) batches.set(o.material, []);
+      batches.get(o.material).push(g);
+      o.geometry.dispose();
+    });
+    scene.remove(fixed);
+    fixed.clear();
+    for (const [m, gs] of batches) {
+      const chunk = new T.Mesh(mergeGeometries(gs), m);
+      chunk.castShadow = !m.isMeshBasicMaterial;
+      chunk.receiveShadow = true;
+      scene.add(chunk);
+      gs.forEach((g) => g.dispose());
+    }
+    batches.clear();
+    const car = new T.Group();
+    scene.add(car);
+    box(0, 0.35, 0, 0.87, 0.34, 1.48, 0xfa283d, car);
+    box(0, 0.6, -0.08, 0.76, 0.32, 0.79, 0x1e2d49, car);
+    box(0, 0.79, -0.08, 0.8, 0.1, 0.84, 0xff3141, car);
+    box(0, 0.85, -0.08, 0.15, 0.02, 0.84, white, car);
+    for (let s of [-1, 1]) {
+      for (let d of [-1, 1])
+        cyl(s * 0.44, 0.24, d * 0.46, 0.2, 0.2, 0.16, 0x17152b, 12, car).rotation.z = Math.PI / 2;
+      box(s * 0.28, 0.39, 0.75, 0.22, 0.11, 0.04, white, car);
+      box(s * 0.28, 0.4, -0.75, 0.22, 0.12, 0.04, light, car);
+    }
+    const shadow = mesh(
+      new T.CircleGeometry(0.77, 24),
+      new T.MeshBasicMaterial({ color: 0x181026, transparent: true, opacity: 0.6 }),
+      0,
+      0.051,
+      0,
+      car
+    );
+    shadow.rotation.x = -Math.PI / 2;
+    const shots = [
+      ["Postcard", "A wide, slow arc keeps the entire climb in view."],
+      ["Glide", "A steady tracking shot follows the car and looks ahead to the next bend."],
+      ["Chase", "A low trailing camera banks into turns and pulls back at the finish."],
+      ["Flyover", "A sweeping crane move rises from the coast to a near-vertical view."],
+    ];
+    shots.unshift([
+      "Director",
+      "A 24-second drive through all four camera moves. Switch views or scrub to compare the same turn.",
+    ]);
+    let mode = 0,
+      progress = 0,
+      running = false,
+      transition = null;
+    const clamp = (t) => Math.max(0, Math.min(1, t)),
+      ease = (x) => {
+        let t = clamp(x);
+        return t * t * t * (10 + t * (-15 + 6 * t));
+      };
+    const point = (u) => road.getPointAt(clamp(u));
+    function blendShots(from, to, t) {
+      const [x, y, f, r] = from,
+        [eye, target, fov, roll] = to;
+      const start = new T.Spherical().setFromVector3(x.clone().sub(y)),
+        end = new T.Spherical().setFromVector3(eye.clone().sub(target));
+      const arc = Math.atan2(Math.sin(end.theta - start.theta), Math.cos(end.theta - start.theta));
+      target.lerp(y, 1 - t);
+      eye
+        .setFromSphericalCoords(
+          T.MathUtils.lerp(start.radius, end.radius, t),
+          T.MathUtils.lerp(start.phi, end.phi, t),
+          start.theta + arc * t
+        )
+        .add(target);
+      return [eye, target, f + (fov - f) * t, r + (roll - r) * t];
+    }
+    function shot(i, u) {
+      if (i === 0) {
+        const order = [1, 2, 3, 4, 2],
+          cuts = [0.06, 0.27, 0.54, 0.79];
+        for (let k = 0; k < cuts.length; k++) {
+          const a = cuts[k];
+          if (u < a) return shot(order[k], u);
+          if (u < a + 0.115)
+            return blendShots(shot(order[k], u), shot(order[k + 1], u), ease((u - a) / 0.115));
+        }
+        return shot(2, u);
+      }
+      i--;
+      const p = point(u),
+        ahead = point(u + 0.042),
+        focus = p.clone().lerp(ahead, 0.27);
+      focus.y += 0.8;
+      const wide = V(0, 3, -0.6),
+        a = (u - 0.5) * 0.51;
+      if (i === 0) return [V(Math.sin(a) * 32, 23, Math.cos(a) * 32), wide, 42, 0];
+      if (i === 1) return [p.clone().add(V(6 * Math.sin(u * 5), 11, 11)), focus, 38, 0];
+      if (i === 2) {
+        const forward = point(u + 0.035)
+          .sub(point(u - 0.055))
+          .setY(0)
+          .normalize();
+        const pos = p.clone().addScaledVector(forward, -5.7);
+        pos.y += 4.2;
+        const bend = forward.clone().cross(road.getTangentAt(u)).y;
+        const end = ease((u - 0.92) / 0.08);
+        return [pos.lerp(p.clone().add(V(7, 6, 9)), end), focus, 53 - end * 11, -bend * 0.095];
+      }
+      const t = ease(u),
+        b = -1.05 + t * 2.15;
+      const delta = V(Math.sin(b) * (16 - 12 * t), 9 + 19 * t, Math.cos(b) * (16 - 12 * t));
+      return [p.clone().add(delta), focus.lerp(wide, t * 0.53), 44, 0];
+    }
+    function select(i) {
+      if (camera.userData.target)
+        transition = {
+          start: performance.now(),
+          from: [
+            camera.position.clone(),
+            camera.userData.target.clone(),
+            camera.fov,
+            camera.userData.roll,
+          ],
+        };
+      mode = i;
+      $("#caption").textContent = shots[i][1];
+      [...$("nav").children].forEach((b, j) => b.setAttribute("aria-pressed", j === i));
+    }
+    shots.forEach(([s], i) => {
+      const b = document.createElement("button");
+      b.textContent = s;
+      b.onclick = () => select(i);
+      $("nav").append(b);
+    });
+    function play(v) {
+      running = v;
+      $("#play").textContent = v ? "Pause" : "Play";
+    }
+    $("#play").onclick = () => {
+      if (progress >= 1) progress = 0;
+      play(!running);
+    };
+    $("#replay").onclick = () => {
+      progress = 0;
+      transition = null;
+      play(true);
+    };
+    $("#seek").oninput = (e) => {
+      play(false);
+      dirty = true;
+      progress = +e.target.value / 1000;
+      transition = null;
+    };
+    let last = 0,
+      dirty = true;
+    function frame(now) {
+      const dt = Math.min(0.08, (now - last) / 1000);
+      last = now;
+      if (!dirty && !transition && !running) {
+        requestAnimationFrame(frame);
+        return;
+      }
+      dirty = false;
+      if (running) {
+        progress = clamp(progress + (dt * Number($("select").value)) / 24);
+        if (progress >= 1) play(false);
+      }
+      const u =
+        progress < 0.08
+          ? 0.08 * (progress / 0.08) ** 2 * (2 - progress / 0.08)
+          : progress > 0.92
+            ? 1 - 0.08 * ((1 - progress) / 0.08) ** 2 * (2 - (1 - progress) / 0.08)
+            : progress;
+      const pos = point(u);
+      car.position.copy(pos);
+      car.position.y += 0.08;
+      car.lookAt(car.position.clone().add(road.getTangentAt(u)));
+      let [eye, target, fov, roll] = shot(mode, u);
+      if (transition) {
+        const t = ease((now - transition.start) / 1050);
+        [eye, target, fov, roll] = blendShots(transition.from, [eye, target, fov, roll], t);
+        if (t === 1) transition = null;
+      }
+      camera.position.copy(eye);
+      camera.lookAt(target);
+      camera.rotateZ(roll);
+      camera.userData = { target, roll };
+      camera.fov = fov;
+      camera.updateProjectionMatrix();
+      sky.position.copy(eye);
+      signs.forEach((s, i) => {
+        const dist = camera.position.distanceTo(s.position);
+        s.scale.setScalar(Math.max(0.9, dist * 0.05));
+        s.material.opacity = clamp((dist - 3) / 3);
+        s.material.color.set(stops[i] <= u ? 0x88ffbc : 0xffffff);
+      });
+      $("#seek").value = progress * 1000;
+      $("output").textContent =
+        progress === 1
+          ? "Summit reached"
+          : Math.round(progress * 100) + "%  ·  " + (24 * progress).toFixed(1) + " s";
+      renderer.render(scene, camera);
+      requestAnimationFrame(frame);
+    }
+    function resize() {
+      dirty = true;
+      const w = canvas.clientWidth;
+      renderer.setPixelRatio(Math.min(2, devicePixelRatio));
+      renderer.setSize(w, w / 1.55, false);
+    }
+    new ResizeObserver(resize).observe(canvas);
+    resize();
+    select(0);
+    frame(performance.now());
+  </script>
+</html>

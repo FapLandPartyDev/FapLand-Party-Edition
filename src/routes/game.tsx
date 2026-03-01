@@ -117,6 +117,7 @@ function estimatePlaylistDurationSec(
 
 const GameSearchSchema = z.object({
   playlistId: z.string().min(1).optional(),
+  workshopTest: z.boolean().optional(),
   launchNonce: z.coerce.number().int().nonnegative().optional(),
   resume: z.coerce.boolean().optional(),
   levelBypass: z.coerce.boolean().optional(),
@@ -340,6 +341,7 @@ export const Route = createFileRoute("/game")({
   validateSearch: (search) => GameSearchSchema.parse(search),
   loaderDeps: ({ search }) => ({
     playlistId: search.playlistId ?? null,
+    workshopTest: search.workshopTest,
     launchNonce: search.launchNonce ?? null,
     resume: search.resume ?? false,
     levelBypass: search.levelBypass ?? false,
@@ -436,7 +438,9 @@ export const Route = createFileRoute("/game")({
         throw redirect({
           to: "/single-player-setup",
           search: {
-            notice: i18n._(msg`A source has no matching rounds. Check Sources in Playlist Workshop.`),
+            notice: i18n._(
+              msg`A source has no matching rounds. Check Sources in Playlist Workshop.`
+            ),
           },
         });
       }
@@ -463,7 +467,8 @@ export const Route = createFileRoute("/game")({
       activePlaylist: effectivePlaylist,
       mapEditorTestRepair: mapEditorTestOverride?.repair ?? null,
       mapEditorTestStartNodeId: mapEditorTestOverride?.startNodeId ?? null,
-      isMapEditorTestRun: getMapEditorTestPlaylistId() === effectivePlaylist.id,
+      isMapEditorTestRun:
+        deps.workshopTest || getMapEditorTestPlaylistId() === effectivePlaylist.id,
       progressionProfile,
       playedByPool,
       savedSnapshot,
@@ -832,6 +837,10 @@ function GameRoute() {
         .catch((error) => {
           console.warn("Failed to finish gameplay telemetry", error);
         });
+      if (search.workshopTest) {
+        void navigate({ to: "/playlist-workshop", search: { open: "active" }, replace: true });
+        return;
+      }
       if (mapEditorTestPlaylistIdRef.current) {
         setMapEditorTestSession(mapEditorTestPlaylistIdRef.current);
         void navigate({ to: "/map-editor" });
@@ -839,7 +848,7 @@ function GameRoute() {
       }
       void navigate({ to: "/" });
     },
-    [gameplayTelemetry, navigate]
+    [gameplayTelemetry, navigate, search.workshopTest]
   );
 
   const handleRoundPlayed = useCallback(
@@ -891,6 +900,10 @@ function GameRoute() {
       const player = nextState.players[nextState.currentPlayerIndex];
       if (!player) return;
       hasNavigatedToResultRef.current = true;
+      if (search.workshopTest) {
+        void navigate({ to: "/playlist-workshop", search: { open: "active" }, replace: true });
+        return;
+      }
 
       const score = Math.max(0, Math.floor(player.score));
       const survivedDurationSec = Math.max(0, Math.floor((Date.now() - sessionStartedAtMs) / 1000));
@@ -1007,6 +1020,7 @@ function GameRoute() {
       }
     },
     [
+      search.workshopTest,
       activePlaylist.config.saveMode,
       activePlaylist.formatVersion,
       activePlaylist.id,
@@ -1100,10 +1114,11 @@ function GameRoute() {
         confirmGiveUp={!isMapEditorTestRun}
         hasRunSave={hasRunSave}
         optionsActions={optionsActions}
-        allowDebugRoundControls={isMapEditorTestRun || cheatModeEnabled}
+        allowTestSkip={isMapEditorTestRun}
+        allowDebugRoundControls={(isMapEditorTestRun && !search.workshopTest) || cheatModeEnabled}
         showDevPerkMenu={isGameDevelopmentMode() || cheatModeEnabled}
-        onHighscoreChange={handleHighscoreChange}
-        onRoundPlayed={handleRoundPlayed}
+        onHighscoreChange={search.workshopTest ? undefined : handleHighscoreChange}
+        onRoundPlayed={search.workshopTest ? undefined : handleRoundPlayed}
         onPlaybackTelemetry={gameplayTelemetry.recordRound}
         onStateChange={handleStateChange}
         liveStateGetterRef={liveStateGetterRef}

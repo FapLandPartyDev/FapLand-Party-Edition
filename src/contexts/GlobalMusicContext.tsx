@@ -227,6 +227,14 @@ export function GlobalMusicProvider({ children }: { children: React.ReactNode })
       userPausedRef.current = true;
       return;
     }
+    if (nextIndex === currentIndex) {
+      const audio = audioRef.current;
+      if (!audio || userPausedRef.current) return;
+      audio.currentTime = 0;
+      setCurrentTime(0);
+      void tryPlay();
+      return;
+    }
     userPausedRef.current = false;
     setCurrentIndex(nextIndex);
     if (!overrideActiveRef.current) {

@@ -1,0 +1,210 @@
+.hit-stage {
+  pointer-events: none;
+  position: fixed;
+  inset: 0;
+  z-index: 125;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding: clamp(14px, 3.5vh, 40px) 16px 0;
+}
+.hit-stage:not(.hit-playback) {
+  padding-right: min(30vw, 372px);
+}
+.hit-stage.hit-playback {
+  padding-top: clamp(54px, 9vh, 110px);
+}
+.hit-stage::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  box-shadow:
+    inset 0 0 65px #ff254b77,
+    inset 0 0 8px #ff587e99;
+  animation: hit-edge 950ms ease-out forwards;
+}
+.hit-card,
+.hit-history li {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  color: #fff;
+  position: relative;
+}
+.hit-card {
+  width: min(440px, 100%);
+  border: 1px solid #ff8296;
+  overflow: hidden;
+  border-radius: 18px;
+  padding: 18px 22px 21px;
+  background:
+    radial-gradient(ellipse at 2% 20%, #96243f99, transparent 58%),
+    linear-gradient(112deg, #411120, #1c0c1b 80%);
+  box-shadow:
+    0 14px 42px #05020dd1,
+    0 0 28px #ff346549,
+    inset 0 1px 0 #ffc1ba70;
+  animation:
+    hit-enter 320ms cubic-bezier(0.16, 1, 0.3, 1),
+    hit-exit 280ms ease-in 6.72s forwards;
+}
+.hit-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 58px;
+  aspect-ratio: 1;
+  background: linear-gradient(145deg, #ff6471, #ce143f 68%);
+  border: 1px solid #ffac9f;
+  border-radius: 16px;
+  box-shadow:
+    0 0 24px #ff35575c,
+    inset 0 1px 3px #ffd4be80;
+}
+.hit-icon svg {
+  width: 64%;
+  height: auto;
+}
+.hit-copy {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  line-height: 1.28;
+}
+.hit-copy .hit-source {
+  color: #ffe4d5;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+.hit-source span {
+  color: #ff9dab;
+}
+.hit-copy strong {
+  display: block;
+  margin: 3px 0 4px;
+  font-size: clamp(20px, 2vw, 26px);
+  font-weight: 850;
+  letter-spacing: -0.025em;
+}
+.hit-copy p {
+  margin: 0;
+  color: #ffe1e7;
+  font-size: 15px;
+  line-height: 1.38;
+}
+.hit-timer {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  height: 4px;
+  background: linear-gradient(90deg, #ff386a, #ffb178);
+  transform-origin: left;
+  animation: hit-time 7s linear forwards;
+}
+.hit-history {
+  border: 1px solid #fc789b55;
+  border-radius: 10px;
+  background: #35111f;
+  color: #ffd9df;
+}
+.hit-history summary {
+  cursor: pointer;
+  padding: 10px 12px;
+  font-size: 14px;
+  font-weight: 650;
+}
+.hit-history li {
+  gap: 10px;
+  padding: 12px;
+  border-top: 1px solid #ffadc52b;
+  align-items: flex-start;
+}
+.hit-history .hit-icon {
+  width: 32px;
+  border-radius: 9px;
+}
+.hit-history .hit-source {
+  font-size: 10px;
+}
+.hit-history strong {
+  font-size: 16px;
+}
+.hit-history p,
+.hit-history small {
+  font-size: 12px;
+}
+.hit-history small {
+  margin-left: auto;
+  white-space: nowrap;
+  color: #ffb6c4;
+}
+@keyframes hit-enter {
+  from {
+    opacity: 0;
+    transform: translateY(-28px) scale(0.93);
+  }
+}
+@keyframes hit-exit {
+  to {
+    opacity: 0;
+    transform: translateY(-10px);
+  }
+}
+@keyframes hit-edge {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes hit-time {
+  to {
+    transform: scaleX(0);
+  }
+}
+@media (max-width: 900px), (max-height: 650px) {
+  .hit-stage:not(.hit-playback) {
+    padding: 12px;
+  }
+  .hit-card {
+    padding: 12px 16px 15px;
+    gap: 12px;
+  }
+  .hit-icon {
+    width: 42px;
+    border-radius: 12px;
+  }
+  .hit-copy p {
+    font-size: 13px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hit-stage::before,
+  .hit-timer {
+    display: none;
+  }
+  .hit-card {
+    animation: none;
+  }
+}
+.hit-change {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 8px;
+  padding: 4px 10px;
+  border-radius: 7px;
+  border: 1px solid #ff7b983d;
+  background: #10041485;
+  color: #ffc2cb;
+  font-size: 13px;
+  font-weight: 650;
+}
+.hit-change span {
+  font-variant-numeric: tabular-nums;
+  color: #fff;
+}
+.hit-change b {
+  color: #ffac78;
+  font-size: 16px;
+}

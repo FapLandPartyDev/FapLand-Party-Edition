@@ -43,7 +43,7 @@ import {
   normalizeEnhancementPatterns,
   type EnhancementPatterns,
 } from "../services/haptics/enhancementPatterns";
-import { ScriptEnhancementPreview } from "../components/ScriptEnhancementPreview";
+import { ScriptEnhancementDefaults } from "../components/ScriptEnhancementDefaults";
 import { useControllerSurface } from "../controller";
 import {
   DEFAULT_THEHANDY_APP_API_KEY,
@@ -237,6 +237,17 @@ import {
   normalizeDatabaseBackupFrequencyDays,
   normalizeDatabaseBackupRetentionDays,
 } from "../constants/databaseBackupSettings";
+import {
+  DEFAULT_VIDEO_BUFFER_MIB,
+  MAX_VIDEO_BUFFER_MIB,
+  MIN_VIDEO_BUFFER_MIB,
+  normalizeVideoBufferLimit,
+  VIDEO_BUFFER_LIMIT_KEY,
+  DEFAULT_VIDEO_READ_AHEAD_SECONDS,
+  MAX_VIDEO_READ_AHEAD_SECONDS,
+  normalizeVideoReadAhead,
+  VIDEO_READ_AHEAD_KEY,
+} from "../constants/videoReadAhead";
 import { WEBSITE_VIDEO_CACHE_ROOT_PATH_KEY } from "../constants/websiteVideoCacheSettings";
 import { EROSCRIPTS_CACHE_ROOT_PATH_KEY } from "../constants/eroscriptsSettings";
 import { MUSIC_CACHE_ROOT_PATH_KEY } from "../constants/musicSettings";
@@ -862,6 +873,8 @@ export function SettingsPage() {
   const [intermediaryLoadingPrompt, setIntermediaryLoadingPrompt] = useState(
     DEFAULT_INTERMEDIARY_LOADING_PROMPT
   );
+  const [videoBufferLimit, setVideoBufferLimit] = useState(DEFAULT_VIDEO_BUFFER_MIB);
+  const [videoReadAhead, setVideoReadAhead] = useState(DEFAULT_VIDEO_READ_AHEAD_SECONDS);
   const [intermediaryLoadingDurationSec, setIntermediaryLoadingDurationSec] = useState(
     DEFAULT_INTERMEDIARY_LOADING_DURATION_SEC
   );
@@ -1080,6 +1093,8 @@ export function SettingsPage() {
     const loadSettings = async () => {
       const storeKeys = [
         INTERMEDIARY_LOADING_PROMPT_KEY,
+        VIDEO_BUFFER_LIMIT_KEY,
+        VIDEO_READ_AHEAD_KEY,
         INTERMEDIARY_LOADING_DURATION_KEY,
         INTERMEDIARY_RETURN_PAUSE_KEY,
         VIDEOHASH_FFMPEG_SOURCE_PREFERENCE_KEY,
@@ -1144,6 +1159,8 @@ export function SettingsPage() {
         if (!mounted) return;
 
         const rawPrompt = storeValues[INTERMEDIARY_LOADING_PROMPT_KEY];
+        setVideoBufferLimit(normalizeVideoBufferLimit(storeValues[VIDEO_BUFFER_LIMIT_KEY]));
+        setVideoReadAhead(normalizeVideoReadAhead(storeValues[VIDEO_READ_AHEAD_KEY]));
         const rawDuration = storeValues[INTERMEDIARY_LOADING_DURATION_KEY];
         const rawReturnPause = storeValues[INTERMEDIARY_RETURN_PAUSE_KEY];
         const rawVideoHashPreference = storeValues[VIDEOHASH_FFMPEG_SOURCE_PREFERENCE_KEY];
@@ -1554,6 +1571,34 @@ export function SettingsPage() {
             },
           },
           {
+            id: "video-read-ahead",
+            type: "number",
+            label: t`Local Video Read-Ahead (s)`,
+            description: t`Buffer local round videos to reduce stuttering when the disk is busy. The target is approximate. Set to 0 to disable extra buffering.`,
+            value: videoReadAhead,
+            min: 0,
+            max: MAX_VIDEO_READ_AHEAD_SECONDS,
+            onChange: async (next: number) => {
+              const value = normalizeVideoReadAhead(next);
+              await trpc.store.set.mutate({ key: VIDEO_READ_AHEAD_KEY, value });
+              setVideoReadAhead(value);
+            },
+          },
+          {
+            id: "video-buffer-limit",
+            type: "number",
+            label: t`Local Video Buffer Limit (MiB)`,
+            description: t`Limit read-ahead memory per local video stream. High-bitrate videos may reach this limit before the target time.`,
+            value: videoBufferLimit,
+            min: MIN_VIDEO_BUFFER_MIB,
+            max: MAX_VIDEO_BUFFER_MIB,
+            onChange: async (next: number) => {
+              const value = normalizeVideoBufferLimit(next);
+              await trpc.store.set.mutate({ key: VIDEO_BUFFER_LIMIT_KEY, value });
+              setVideoBufferLimit(value);
+            },
+          },
+          {
             id: "intermediary-loading-prompt",
             type: "text",
             label: t`Intermediary Loading Prompt`,
@@ -1688,13 +1733,13 @@ export function SettingsPage() {
         id: "script-enhancement",
         icon: "🎛️",
         title: t`Auto-Enhance Scripts`,
-        description: t`Choose which playback patterns can run on scripts with enhancement enabled.`,
+        description: t`Choose which patterns can run for all enhanced scripts, including customized scripts.`,
         settings: [
           {
             id: "auto-enhance-scripts",
             type: "toggle",
             label: t`Auto enhance scripts`,
-            description: t`Apply enhancement during playback for scripts with Enhance this script turned on.`,
+            description: t`Turn off to pause all enhancement without changing your defaults or individual settings.`,
             value: scriptEnhancementEnabled,
             onChange: async (next: boolean) => {
               await saveGlobalScriptEnhancementEnabled(next);
@@ -2543,6 +2588,8 @@ export function SettingsPage() {
       scriptEnhancementEnabled,
       enhancementPatterns,
       stashReattachFunscriptsMode,
+      videoBufferLimit,
+      videoReadAhead,
       intermediaryLoadingDurationSec,
       intermediaryLoadingPrompt,
       intermediaryReturnPauseSec,
@@ -3365,7 +3412,7 @@ export function SettingsPage() {
                 </>
               ) : activeSection && activeSection.id === "script-enhancement" ? (
                 <>
-                  <ScriptEnhancementPreview
+                  <ScriptEnhancementDefaults
                     enabled={scriptEnhancementEnabled}
                     patterns={enhancementPatterns}
                   />

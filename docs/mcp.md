@@ -1,4 +1,4 @@
-# Control F-Land with MCP
+# Control Fapland with MCP
 
 The desktop app automatically starts a local MCP server at `http://127.0.0.1:32123/mcp`. No authentication, tokens, or authorization prompts are required. Keep the app running. Open **Settings → Security & Privacy → MCP App Control** to copy the URL, change the port, stop/start the server, or retry after a port conflict. Simultaneous profiles need different ports.
 
@@ -9,7 +9,7 @@ Select **Streamable HTTP**, use that URL, and select **No authentication**. For 
 ```json
 {
   "mcpServers": {
-    "f-land": {
+    "fapland": {
       "command": "node",
       "args": ["/path/to/f-land/scripts/mcp-stdio.mjs"],
       "env": {

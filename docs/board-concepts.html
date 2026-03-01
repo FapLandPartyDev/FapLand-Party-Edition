@@ -1,0 +1,376 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>F-Land · Board studies</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font-family: system-ui, sans-serif;
+      color: var(--foreground, #eee);
+    }
+    body {
+      margin: 0 auto;
+      max-width: 1180;
+    }
+    nav,
+    footer {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+      margin: 8px 0 12px;
+    }
+    button {
+      color: inherit;
+      background: transparent;
+      border: 1px solid var(--border, #454655);
+      border-radius: 8px;
+      padding: 8px 12px;
+      font: 600 13px system-ui;
+      cursor: pointer;
+    }
+    button[aria-pressed="true"] {
+      background: var(--foreground, #fff);
+      color: var(--background, #161629);
+    }
+    button:hover {
+      border-color: currentColor;
+    }
+    nav button:last-child,
+    footer button:first-of-type {
+      margin-left: auto;
+    }
+    section {
+      margin-bottom: 10px;
+      border-radius: var(--radius, 14px);
+      overflow: hidden;
+    }
+    svg {
+      display: block;
+      width: 100%;
+      font-family: Arial, sans-serif;
+    }
+    text {
+      pointer-events: none;
+      user-select: none;
+    }
+    .node {
+      cursor: pointer;
+      outline: none;
+    }
+    .node:hover .piece,
+    .node:focus-visible .piece {
+      transform: translateY(-5px) scale(1.09);
+    }
+    .piece {
+      transition: transform 0.18s;
+    }
+    .flow {
+      animation: run 1.65s linear infinite;
+    }
+    .spin {
+      animation: spin 14s linear infinite;
+    }
+    .pulse {
+      animation: pulse 2s ease-in-out infinite alternate;
+    }
+    @keyframes run {
+      to {
+        stroke-dashoffset: -60;
+      }
+    }
+    @keyframes spin {
+      to {
+        transform: rotate(360deg);
+      }
+    }
+    @keyframes pulse {
+      to {
+        opacity: 0.42;
+      }
+    }
+    .paused * {
+      animation-play-state: paused !important;
+    }
+    footer {
+      font-size: 13px;
+    }
+    footer span {
+      flex: 1;
+      min-width: 155px;
+    }
+    @media (max-width: 550px) {
+      button {
+        font-size: 11px;
+        padding: 6px;
+      }
+      nav {
+        gap: 3px;
+      }
+      section {
+        overflow-x: auto;
+      }
+      svg {
+        min-width: 590px;
+      }
+    }
+  </style>
+  <nav aria-label="Board design"></nav>
+  <main></main>
+  <footer>
+    <span aria-live="polite"></span><button id="reset">Reset route</button
+    ><button id="motion"></button>
+  </footer>
+  <script>
+    const themes = ["Orbit", "Turbo", "Relic", "Compare"];
+    const fields = [
+      [78, 363, "Start", "M-12 -17L16 0 -12 17Z", [1]],
+      [
+        225,
+        278,
+        "Round 1",
+        "M-19 -14H19V14H-19ZM-6 -9V9L9 0ZM-16 -10H-12V-5H-16ZM-16 5H-12V10H-16ZM12 -10H16V-5H12ZM12 5H16V10H12Z",
+        [2],
+      ],
+      [395, 310, "Event", "M2 -21L-16 3H-3L-7 21L16 -5H3L10 -21Z", [3, 4]],
+      [529, 141, "Perk", "M-21 -6L-12 -16H12L21 -6 0 18Z M-18 -5H18L0 14ZM-8 -5L0 -14 8 -5Z", [5]],
+      [
+        592,
+        376,
+        "Campfire",
+        "M-8 17Q-24 8 -12 -9L-8 -3Q0 -11 -3 -23Q18 -9 16 6Q14 15 6 18Q10 10 1 4Q-7 12 -8 17Z",
+        [5],
+      ],
+      [
+        737,
+        252,
+        "Safe 1",
+        "M0 -20L17 -13Q18 10 0 20Q-18 10 -17 -13ZM-11 -1L-3 8 11 -7 8 -10 -3 2 -8 -4Z",
+        [6],
+      ],
+      [877, 125, "Finish", "M-17 18V-17H17V7H-12V18ZM-12 -13V-5H-4V3H4V-5H12V-13H4V-5H-4V-13Z", []],
+    ];
+    const palettes = [
+      ["72faef", "76bcff", "ff538d", "da87ff", "ffad56", "5affbd", "ffde81"],
+      ["47ffe2", "6cbaff", "ff4684", "c187ff", "ff9948", "63ffae", "ffdb56"],
+      ["9cddc6", "90cde2", "ff9562", "dea0f8", "ffc46c", "a9ea92", "ffdc83"],
+    ];
+    let mode = 3,
+      route = [0, 1, 2],
+      paused = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const nav = document.querySelector("nav"),
+      main = document.querySelector("main"),
+      motion = document.querySelector("#motion");
+    const circle = (x, y, r, fill, attrs = "") =>
+      `<circle cx="${x}" cy="${y}" r="${r}" fill="${fill}" ${attrs}/>`;
+    const path = (d, fill, attrs = "") => `<path d="${d}" fill="${fill}" ${attrs}/>`;
+    const line = (d, c, w, a = 1, extra = "") =>
+      path(d, "none", `stroke="${c}" stroke-width="${w}" opacity="${a}" ${extra}`);
+    const label = (x, y, str, size, c = "#fff", spacing = 0, anchor = "middle") =>
+      `<text x="${x}" y="${y}" font-size="${size}" fill="${c}" font-weight="800" text-anchor="${anchor}" letter-spacing="${spacing}">${str}</text>`;
+    const repeat = (n, fn) => Array.from({ length: n }, (_, i) => fn(i)).join("");
+    function board(m) {
+      let seed = 127;
+      const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+      const id = "b" + m,
+        ref = (s) => "url(#" + id + s + ")",
+        gold = m === 2,
+        arc = m === 1;
+      const ink = ["#090e29", "#150e36", "#0a2426"][m],
+        lit = ["#79f8ff", "#fff66b", "#ffdc91"][m];
+      const current = route.at(-1),
+        options = fields[current][4];
+      const grad = (key, colors, radial = false) => {
+        const tag = radial ? "radialGradient" : "linearGradient";
+        return `<${tag} id="${id + key}" ${radial ? "" : 'x2="0" y2="1"'}>${colors.map((c, i) => `<stop offset="${i / (colors.length - 1)}" stop-color="${c}"/>`).join("")}</${tag}>`;
+      };
+      let defs =
+        grad(
+          "bg",
+          [
+            ["#080e28", "#202059", "#080c24"],
+            ["#170947", "#802185", "#ff6572", "#25104a"],
+            ["#071d24", "#174744", "#081c20"],
+          ][m]
+        ) +
+        grad("sun", ["#fff69a", "#ff965c", "#ff2784"]) +
+        grad("planet", ["#72dfff", "#6456d9", "#282763", "#141339"]) +
+        grad("shade", ["#00000000", "#01061777"], true);
+      let art = path("M0 0H960V500H0Z", ref("bg"));
+      const ellipse = (rx, ry, c, w) =>
+        `<ellipse rx="${rx}" ry="${ry}" fill="none" stroke="${c}" stroke-width="${w}"/>`;
+      if (!m) {
+        art +=
+          `<g transform="translate(480 250) rotate(-23)">` +
+          repeat(32, (i) => ellipse(780, 10 + i * 4, "#9065ff08", 16)) +
+          repeat(6, (i) => ellipse(390 + i * 62, 160 + i * 33, "#87caff20", 1)) +
+          "</g>";
+        art += `<g transform="translate(157 109) rotate(-21)">${ellipse(154, 31, "#9b95ff42", 14)}${ellipse(165, 36, "#9aeaff77", 1)}${circle(0, 0, 85, ref("planet"))}${line("M-154 0A154 31 0 0 0 154 0", "#b3acff", 6, 0.65)}${line("M-163 0A163 36 0 0 0 163 0", "#ceefff", 1)}${circle(122, -23, 10, ref("planet"))}</g>`;
+      } else if (arc) {
+        art +=
+          circle(220, 192, 109, ref("sun")) +
+          repeat(11, (i) => line("M95 " + (166 + i * 12) + "h250", "#882370", i * 0.75));
+        art += repeat(2, (j) =>
+          repeat(45, (i) => {
+            let x = i * 23,
+              y = 145 + rand() * 95 + j * 45;
+            return (
+              path(`M${x} 300V${y}h19v155Z`, j ? "#211144" : "#52205e") +
+              repeat(5, (k) => line(`M${x + 4} ${y + 7 + k * 8}h9`, "#ff679d", 2, rand() * 0.45))
+            );
+          })
+        );
+        art +=
+          path("M0 281H960V500H0Z", ink) +
+          repeat(41, (i) => line(`M480 281L${(i - 20) * 148 + 480} 505`, "#9a50ff", 1.4, 0.43)) +
+          repeat(14, (i) => line("M0 " + (281 + i * i * 1.35) + "h960", "#ef53ff", 1, 0.5));
+      } else {
+        art += repeat(22, (i) =>
+          line("M-5 " + i * 25 + "q120 -85 230 -15t210 3t240 -15t330 0", "#b3e8b3", 1, 0.09)
+        );
+        art += `<g transform="translate(189 117)">${repeat(4, (i) => circle(0, 0, 60 + i * 15, "none", 'stroke="#ffe3a743"'))}${repeat(32, (i) => `<g transform="rotate(${i * 11.25})">${line("M0 -90V-104", "#ffdf9955", 2)}</g>`)}${repeat(8, (i) => `<g transform="rotate(${i * 45}) scale(${i % 2 ? 0.56 : 1})">${path("M0 -103L17 0H-17Z", "#ffdf9966")}${path("M0 -103L17 0H0Z", "#123334")}</g>`)}${circle(0, 0, 13, "#c7ae70")}</g>`;
+        art += repeat(3, (j) =>
+          repeat(12, (i) => {
+            let x = i * 97 + rand() * 50,
+              y = 150 + rand() * 115 + j * 80;
+            return (
+              path(
+                `M${x - 148} 500L${x - 65} ${y + 84}L${x} ${y}l48 79 15 -7 120 310Z`,
+                ["#205152", "#123639", "#09252a"][j]
+              ) + path(`M${x - 65} ${y + 84}l65 -84 -17 51 -9 -6Z`, "#b3e5cb33")
+            );
+          })
+        );
+      }
+      art +=
+        path("M0 0H960V500H0Z", ref("shade")) +
+        repeat(arc ? 70 : 310, (i) => {
+          let x = rand() * 960,
+            y = rand() * 500;
+          return i % 17
+            ? circle(x, y, rand() * 1.5, lit, `opacity="${rand() * 0.6}"`)
+            : path(
+                `M${x} ${y}l1 -7 1 7 5 1 -5 1 -1 7 -1 -7 -5 -1Z`,
+                "#fff",
+                'opacity=".72" class="pulse"'
+              );
+        });
+      let roads = "",
+        nodes = "";
+      fields.forEach(([x, y, name, glyph, next], i) => {
+        next.forEach((j) => {
+          const [u, v] = fields[j],
+            active = current === i,
+            done = route.includes(j) && route.includes(i),
+            color = active ? lit : done ? "#80e5cd" : "#afb0e4";
+          const d = arc
+            ? `M${x} ${y}L${u} ${v}`
+            : `M${x} ${y}C${x + (u - x) * 0.54} ${y} ${u - (u - x) * 0.54} ${v} ${u} ${v}`;
+          roads +=
+            line(d, ink, arc ? 23 : 9, 0.9) + line(d, color, arc ? 16 : 6, active ? 0.45 : 0.17);
+          if (arc) roads += line(d, ink, 11);
+          roads += line(
+            d,
+            color,
+            gold ? 5 : 3,
+            active || done ? 1 : 0.55,
+            gold ? 'stroke-dasharray="1 11" stroke-linecap="round"' : ""
+          );
+          if (active)
+            roads += line(
+              d,
+              "white",
+              4,
+              1,
+              'class="flow" stroke-dasharray="10 50" stroke-linecap="round"'
+            );
+        });
+        const c = "#" + palettes[m][i],
+          here = current === i,
+          visited = route.includes(i) && !here,
+          open = options.includes(i),
+          r = here ? 46 : open ? 39 : 33;
+        defs += grad("face" + i, [c, ink]) + grad("aura" + i, [c + "98", c + "33", c + "00"], true);
+        const shape = (s, f, attrs = "") =>
+          arc
+            ? `<rect x="${-s}" y="${-s * 0.89}" width="${2 * s}" height="${s * 1.78}" rx="12" fill="${f}" ${attrs}/>`
+            : gold
+              ? path(`M0 ${-s * 1.24}L${s * 1.07} 0 0 ${s * 1.24} ${-s * 1.07} 0Z`, f, attrs)
+              : circle(0, 0, s, f, attrs);
+        let body = circle(0, 0, r * 2.15, ref("aura" + i));
+        if (here)
+          body += `<g class="spin">${circle(0, 0, 62, "none", `stroke="${lit}" stroke-width="2" stroke-dasharray="35 14" class="pulse"`)}${repeat(4, (k) => `<g transform="rotate(${k * 90})">${path("M-5 -63L0 -70 5 -63 0 -56Z", lit)}</g>`)}</g>`;
+        body +=
+          `<g transform="translate(0 ${arc ? 10 : 5})">${shape(r + 3, ink)}${shape(r, c, 'opacity=".5"')}</g>` +
+          shape(
+            r + 2,
+            ink,
+            `stroke="${here ? "white" : gold ? "#efd08a" : c}" stroke-width="${here ? 4 : 2}"`
+          ) +
+          shape(r - 3, ref("face" + i), `opacity="${arc ? 0.98 : 0.56}"`) +
+          shape(r - 6, "none", `stroke="${c}" stroke-width="1.5"`);
+        if (!m)
+          body += circle(
+            0,
+            0,
+            r + 6,
+            "none",
+            `stroke="${c}" stroke-width="3" stroke-dasharray="${r * 0.9} ${(r + 6) * Math.PI - r * 0.9}" transform="rotate(-65)"`
+          );
+        if (arc) body += line(`M${10 - r} ${8 - r * 0.89}h${r * 2 - 20}`, "white", 3, 0.7);
+        body += path(glyph, "white", 'fill-rule="evenodd"');
+        if (visited)
+          body += `<g transform="translate(${r * 0.71} ${-r * 0.74})">${circle(0, 0, 12, "#8ff5d4", 'stroke="#0a222d" stroke-width="3"')}${line("M-6 0L-1 5 6 -5", ink, 3)}</g>`;
+        if (here)
+          body += `<g transform="translate(0 -89)" >${path("M-32 -14H32V13H7L0 21 -7 13H-32Z", lit)}${label(0, 5, "YOU", 15, ink, 2)}</g>`;
+        const ly = here ? 89 : r + (gold ? 37 : 30);
+        body += `<g transform="translate(0 ${ly})"><rect x="-49" y="-17" width="98" height="27" rx="8" fill="${ink}" opacity=".9"/>${label(0, 3, name, 18, open ? lit : "#ffffff")}</g>`;
+        nodes += `<g transform="translate(${x} ${y})" ${open ? `class="node" data-index="${i}" role="button" aria-label="Move to ${name}" tabindex="0"` : ""}><g class="piece">${body}</g></g>`;
+      });
+      return `<section><svg viewBox="0 0 960 500" aria-label="${themes[m]} map"><defs>${defs}</defs>${art}${roads}${nodes}${label(26, 37, "0" + (m + 1) + "  /  " + themes[m].toUpperCase(), 16, lit, 3, "start")}${label(934, 467, options.length === 2 ? "CHOOSE A ROUTE" : options.length ? "NEXT MOVE" : "COMPLETE", 14, lit, 3, "end")}</svg></section>`;
+    }
+    function render() {
+      main.innerHTML = (mode === 3 ? [0, 1, 2] : [mode]).map(board).join("");
+      [...nav.children].forEach((b, i) => b.setAttribute("aria-pressed", mode === i));
+      document.querySelector("footer span").textContent = fields[route.at(-1)][4].length
+        ? "Select a lit destination to move."
+        : "Finish reached.";
+      main.classList.toggle("paused", paused);
+      motion.textContent = paused ? "Play motion" : "Pause motion";
+    }
+    themes.forEach((name, i) => {
+      let b = document.createElement("button");
+      b.textContent = name;
+      b.onclick = () => {
+        mode = i;
+        render();
+      };
+      nav.append(b);
+    });
+    main.onclick = (e) => {
+      const node = e.target.closest(".node");
+      if (node) {
+        route.push(+node.dataset.index);
+        render();
+      }
+    };
+    main.onkeydown = (e) => {
+      if (e.target.matches(".node") && ["Enter", " "].includes(e.key)) {
+        e.preventDefault();
+        route.push(+e.target.dataset.index);
+        render();
+        (main.querySelector(".node") || document.querySelector("#reset")).focus();
+      }
+    };
+    document.querySelector("#reset").onclick = () => {
+      route = [0, 1, 2];
+      render();
+    };
+    motion.onclick = () => {
+      paused = !paused;
+      render();
+    };
+    render();
+  </script>
+</html>

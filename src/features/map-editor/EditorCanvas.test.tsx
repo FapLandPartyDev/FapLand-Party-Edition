@@ -44,13 +44,12 @@ const baseConfig: EditorGraphConfig = {
     antiPerkIncreasePerRound: 0.015,
     maxIntermediaryProbability: 1,
     maxAntiPerkProbability: 0.75,
-    resetIntermediaryProbabilityAfterTrigger: false,
-    resetAntiPerkProbabilityAfterTrigger: false,
   },
   resetIntermediaryProbabilityAfterTrigger: false,
   resetAntiPerkProbabilityAfterTrigger: false,
   economy: { startingMoney: 120, scorePerCumRoundSuccess: 420 },
   dice: { min: 1, max: 6 },
+  allowPausingDuringFinalCumRound: false,
   disableDiceAnimation: false,
   saveMode: "none",
   style: {},
@@ -73,6 +72,43 @@ const viewport: ViewportState = {
 describe("EditorCanvas", () => {
   afterEach(() => {
     cleanup();
+  });
+
+  it("commits a drag once using displacement from the initial press", () => {
+    const move = vi.fn();
+    const { container } = render(
+      <EditorCanvas
+        config={baseConfig}
+        selection={selection}
+        connectFromNodeId={null}
+        tool="select"
+        activePlacementKind={null}
+        viewport={viewport}
+        showGrid={false}
+        spacePanActive={false}
+        onViewportChange={vi.fn()}
+        onSelectionChange={vi.fn()}
+        onSetConnectFrom={vi.fn()}
+        onMoveNodes={move}
+        snapToGrid
+        onMoveTextAnnotation={vi.fn()}
+        onCreateEdge={vi.fn()}
+        onDeleteEdgeBetween={vi.fn()}
+        onDeleteSelection={vi.fn()}
+        onPlaceNodeAtWorld={vi.fn()}
+        onPlaceHeroChainAtWorld={vi.fn()}
+        isHeroPlacementActive={false}
+        onPlaceTextAtWorld={vi.fn()}
+      />
+    );
+
+    const node = container.querySelector('[data-node-id="start"]')!;
+    fireEvent.mouseDown(node, { button: 0, clientX: 140, clientY: 120 });
+    for (let i = 1; i <= 12; i++)
+      fireEvent.mouseMove(window, { clientX: 140 + i * 4, clientY: 120 });
+    expect(move).not.toHaveBeenCalled();
+    fireEvent.mouseUp(window, { button: 0, clientX: 188, clientY: 120 });
+    expect(move).toHaveBeenCalledExactlyOnceWith(["start"], 48, 0);
   });
 
   it("renders directional edges trimmed to node borders", () => {
@@ -301,7 +337,9 @@ describe("EditorCanvas", () => {
     );
 
     const image = getByTestId("map-background-media").querySelector("img");
-    expect(image?.style.transform).toContain("translate(-15px, 5px)");
+    expect(image?.style.transform).toContain(
+      "translate(calc(-15px + var(--map-parallax-x, 0px)), calc(5px + var(--map-parallax-y, 0px)))"
+    );
   });
 
   it("places text annotations with the text tool", () => {

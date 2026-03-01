@@ -507,6 +507,24 @@ describe("graph engine runtime", () => {
     expect(state.queuedRound?.roundId).toBe("normal-1");
   });
 
+  it("does not substitute installed rounds for a missing authored pool", () => {
+    const config = makeGraphConfig({
+      board: [
+        { id: "start", name: "Start", kind: "start" },
+        {
+          id: "rng",
+          name: "Random",
+          kind: "randomRound",
+          randomSelectionMode: "pool",
+          randomPoolId: "removed",
+        },
+      ],
+      edges: [{ id: "e1", fromNodeId: "start", toNodeId: "rng", gateCost: 0, weight: 1 }],
+    });
+    const state = rollTurn(createInitialGameState(config), [makeRound("normal-1")], 1);
+    expect(state.queuedRound).toBeNull();
+  });
+
   it("auto-advances to the next scene after a technical round completes", () => {
     const rounds = [makeRound("round-1", "Intro"), makeRound("round-2", "Scene")];
     const config = makeGraphConfig({

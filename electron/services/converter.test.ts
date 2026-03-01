@@ -436,6 +436,27 @@ describe("saveConvertedRounds phash fallback", () => {
     ).rejects.toThrow("needs a custom name");
   });
 
+  it("persists separate cut sets for rounds sharing the same timestamps", async () => {
+    const cuts = [
+      { startTimeMs: 1200, endTimeMs: 1500 },
+      { startTimeMs: 1400, endTimeMs: 2200 },
+    ];
+    const result = await saveConvertedRounds({
+      hero: { name: "Shared" },
+      source: { videoUri: "https://example.com/video.mp4" },
+      allowOverlaps: true,
+      segments: cuts.map((cut) => ({
+        startTimeMs: 1000,
+        endTimeMs: 3000,
+        type: "Normal",
+        cutRanges: [cut],
+      })),
+    });
+    expect(result.rounds.map((r) => r.cutRanges)).toEqual(cuts.map((c) => [c]));
+    expect(mocks.savedRounds.map((r) => r.cutRangesJson)).toEqual(
+      cuts.map((c) => JSON.stringify([c]))
+    );
+  });
   it("saves duplicate ranges with distinct overlap install keys", async () => {
     const result = await saveConvertedRounds({
       hero: { name: "Overlap Hero" },

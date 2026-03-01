@@ -298,6 +298,7 @@ function createInstalledRound(
     videoUri?: string;
     durationMs?: number;
     funscriptOffsetMs?: number | null;
+    invertFunscript?: boolean;
   }
 ): InstalledRound {
   const defaultResource = {
@@ -306,6 +307,7 @@ function createInstalledRound(
     funscriptUri,
     funscriptOffsetMs: overrides?.funscriptOffsetMs ?? null,
     durationMs: overrides?.durationMs,
+    invertFunscript: overrides?.invertFunscript ?? false,
   };
   return {
     id: roundId,
@@ -419,6 +421,7 @@ function renderOverlay({
   boardSequence = null,
   idleBoardSequence = null,
   allowDebugRoundControls = false,
+  allowTestSkip = false,
   allowTimelineSeeking = false,
   initialShowAntiPerkBeatbar = true,
   onCompleteBoardSequence,
@@ -440,6 +443,7 @@ function renderOverlay({
   boardSequence?: "milker" | "jackhammer" | null;
   idleBoardSequence?: "no-rest" | null;
   allowDebugRoundControls?: boolean;
+  allowTestSkip?: boolean;
   allowTimelineSeeking?: boolean;
   initialShowAntiPerkBeatbar?: boolean;
   onCompleteBoardSequence?: ((perkId: "milker" | "jackhammer") => void) | undefined;
@@ -469,6 +473,7 @@ function renderOverlay({
       idleBoardSequence={idleBoardSequence}
       onCompleteBoardSequence={onCompleteBoardSequence}
       allowDebugRoundControls={allowDebugRoundControls}
+      allowTestSkip={allowTestSkip}
       allowTimelineSeeking={allowTimelineSeeking}
       initialShowAntiPerkBeatbar={initialShowAntiPerkBeatbar}
       roadPalette={roadPalette}
@@ -1433,7 +1438,8 @@ describe("RoundVideoOverlay", () => {
     expect(mainVideo?.volume).toBe(1);
   });
 
-  it("hides gameplay-only controls during preview playback while keeping the close action", async () => {
+  it("hides gameplay-only controls during preview playback with Close beside Haptics Menu", () => {
+    const onClose = vi.fn();
     render(
       <RoundVideoOverlay
         activeRound={createActiveRound()}
@@ -1445,12 +1451,17 @@ describe("RoundVideoOverlay", () => {
         intermediaryReturnPauseSec={4}
         onFinishRound={vi.fn()}
         showCloseButton
-        onClose={vi.fn()}
+        onClose={onClose}
       />
     );
 
+    const close = screen.getByRole("button", { name: "Close" });
+    expect(screen.getByRole("button", { name: "Haptics Menu" }).nextElementSibling).toBe(close);
+    fireEvent.click(close);
+    expect(onClose).toHaveBeenCalledTimes(1);
+
     openMore();
-    expect(screen.getByRole("button", { name: "Close" })).not.toBeNull();
+    expect(screen.getByRole("button", { name: "Close" })).toBe(close);
     expect(screen.queryByRole("button", { name: /Pause/i })).toBeNull();
     expect(screen.queryByRole("button", { name: /Skip/i })).toBeNull();
     expect(screen.queryByRole("button", { name: "Options" })).toBeNull();
@@ -1494,10 +1505,11 @@ describe("RoundVideoOverlay", () => {
       .mockReturnValue(HTMLMediaElement.NETWORK_NO_SOURCE);
     onTestFinished(() => networkState.mockRestore());
     const { container } = renderOverlay({
-      installedRounds: [createInstalledRound("round-1", null, { videoUri: uri })],
+      installedRounds: [createInstalledRound("round-1", null, { videoUri: uri, durationMs: 90000 })],
     });
     const video = container.querySelector("video") as HTMLVideoElement;
     expect(video.currentSrc).toBe("");
+    expect(video.src).toBe(uri + "?readAhead=1&durationMs=90000");
     await waitFor(() => expect(video.play).toHaveBeenCalled());
     expect(mocks.playableVideo.handleVideoError).not.toHaveBeenCalled();
 
@@ -2280,16 +2292,8 @@ describe("RoundVideoOverlay", () => {
     renderOverlay({
       installedRounds: [
         createInstalledRound("round-1", "file:///tmp/inverted.funscript", {
-          resources: [
-            {
-              id: "resource-1",
-              videoUri: "/video.mp4",
-              funscriptUri: "file:///tmp/inverted.funscript",
-              funscriptOffsetMs: null,
-              durationMs: 30_000,
-              invertFunscript: true,
-            },
-          ],
+          durationMs: 30_000,
+          invertFunscript: true,
         }),
       ],
       onOptionsActionsChange: (actions) => {
@@ -3791,6 +3795,42 @@ describe("RoundVideoOverlay", () => {
       true
     );
   });
+
+  it("keeps test skip available after the toolbar fades without spending a charge", async () => {
+    vi.useFakeTimers();
+    const onFinishRound = vi.fn();
+    const onUseSkip = vi.fn();
+    renderOverlay({
+      allowTestSkip: true,
+      onFinishRound,
+      roundControl: { pauseCharges: 0, skipCharges: 0, onUsePause: vi.fn(), onUseSkip },
+    });
+    expect(screen.queryByRole("button", { name: "Skip 0" })).toBeNull();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(6000);
+    });
+    expect(screen.queryByRole("button", { name: "Pause 0" })).toBeNull();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /Skip round/ }));
+    });
+    expect(onUseSkip).not.toHaveBeenCalled();
+    expect(onFinishRound).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(["cum", "cumPoint"] as const)(
+    "closes a %s test round with K without an outcome prompt",
+    async (phaseKind) => {
+      const onFinishRound = vi.fn();
+      renderOverlay({
+        activeRound: { ...createActiveRound(), phaseKind },
+        allowTestSkip: true,
+        onFinishRound,
+      });
+      fireEvent.keyDown(window, { key: "k" });
+      await waitFor(() => expect(onFinishRound).toHaveBeenCalledTimes(1));
+      expect(screen.queryByRole("dialog")).toBeNull();
+    }
+  );
 
   it("keeps dev skip finishing the whole playlist round immediately", async () => {
     const onFinishRound = vi.fn();

@@ -392,6 +392,46 @@ describe("Settings website video caching", () => {
     };
   });
 
+  it("defaults local read-ahead to 30 seconds and saves changes", async () => {
+    mocks.search.section = "gameplay";
+    render(<SettingsPage />);
+    const input = await screen.findByRole("spinbutton", { name: "Local Video Read-Ahead (s)" });
+    expect((input as HTMLInputElement).value).toBe("30");
+    fireEvent.change(input, { target: { value: "45" } });
+    fireEvent.blur(input);
+    await waitFor(() =>
+      expect(trpc.store.set.mutate).toHaveBeenCalledWith({
+        key: "game.videoReadAheadSeconds",
+        value: 45,
+      })
+    );
+  });
+
+  it("defaults the local video buffer to 300 MiB and saves a custom limit", async () => {
+    mocks.search.section = "gameplay";
+    render(<SettingsPage />);
+    const input = await screen.findByRole("spinbutton", { name: "Local Video Buffer Limit (MiB)" });
+    expect((input as HTMLInputElement).value).toBe("300");
+    fireEvent.change(input, { target: { value: "512" } });
+    fireEvent.blur(input);
+    await waitFor(() =>
+      expect(trpc.store.set.mutate).toHaveBeenCalledWith({
+        key: "game.videoBufferLimitMiB",
+        value: 512,
+      })
+    );
+  });
+
+  it("loads a saved read-ahead value of zero without restoring the default", async () => {
+    mocks.search.section = "gameplay";
+    vi.mocked(trpc.store.getMany.query).mockImplementationOnce(async ({ keys }) =>
+      Object.fromEntries(keys.map((key) => [key, key === "game.videoReadAheadSeconds" ? 0 : null]))
+    );
+    render(<SettingsPage />);
+    const input = await screen.findByRole("spinbutton", { name: "Local Video Read-Ahead (s)" });
+    await waitFor(() => expect((input as HTMLInputElement).value).toBe("0"));
+  });
+
   it("does not expose a background website video caching toggle anymore", async () => {
     render(<SettingsPage />);
 

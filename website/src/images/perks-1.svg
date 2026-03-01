@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="780" height="174" viewBox="0 0 780 174" font-family="system-ui,sans-serif"><title>Example · shield and cleanup — Shield · Block incoming effects, Cleaner · Remove active effects</title>
+<rect width="780" height="174" rx="14" fill="#19172b"/><text x="26" y="33" font-size="17" font-weight="600" fill="#edeaff">Example · shield and cleanup</text>
+<rect x="25" y="92" width="360" height="66" rx="9" fill="#87e7d4" fill-opacity=".09"/>
+<text x="205" y="119" text-anchor="middle" fill="#87e7d4" font-weight="700" font-size="18">Shield</text>
+<text x="205" y="143" text-anchor="middle" fill="#ddd9ef" font-weight="400" font-size="15">Block incoming effects</text>
+<path stroke="#756a99" stroke-width="3" d="M205,74 L575,74"/><rect x="395" y="92" width="360" height="66" rx="9" fill="#bda8ff" fill-opacity=".09"/>
+<text x="575" y="119" text-anchor="middle" fill="#bda8ff" font-weight="700" font-size="18">Cleaner</text>
+<text x="575" y="143" text-anchor="middle" fill="#ddd9ef" font-weight="400" font-size="15">Remove active effects</text>
+<circle cx="205" cy="74" r="13" fill="#292443" stroke="#bda8ff" stroke-width="2"/><text x="205" y="79" font-size="14" text-anchor="middle" fill="white">1</text>
+<circle cx="575" cy="74" r="13" fill="#292443" stroke="#bda8ff" stroke-width="2"/><text x="575" y="79" font-size="14" text-anchor="middle" fill="white">2</text>
+</svg>

@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="780" height="255" viewBox="0 0 780 255" font-family="system-ui, sans-serif">
+<title>Background fit  ·  landscape art in square frame</title>
+<desc>Contain shows full picture with bars. Cover fills frame and crops sides.</desc>
+<rect x="0" y="0" width="780" height="255" rx="9" fill="#19172b"/>
+<text x="24" y="34" font-size="20" fill="#f2effc" font-weight="700">Background fit  ·  landscape art in square frame</text>
+<defs><g id="scene"><rect x="0" y="0" width="240" height="120" rx="9" fill="#524782"/><circle cx="34" cy="33" r="20" fill="#ffd39c"/><path fill="#79cec9" d="M0 120L98 21l80 99Z"/><path fill="#24707d" d="M65 120L168 38l72 82Z"/></g><clipPath id="frame"><rect x="580" y="52" width="150" height="150"/></clipPath></defs><use href="#scene" x="30" y="67"/><rect x="342" y="52" width="150" height="150" rx="9" fill="#100e1e"/><use href="#scene" transform="translate(342 89) scale(.625)"/><g clip-path="url(#frame)"><use href="#scene" transform="translate(505 52) scale(1.25)"/></g><text x="95" y="232" font-size="17" fill="#f2effc" font-weight="500">Original</text><text x="384" y="232" font-size="17" fill="#f2effc" font-weight="500">Contain</text><text x="630" y="232" font-size="17" fill="#f2effc" font-weight="500">Cover</text>
+</svg>

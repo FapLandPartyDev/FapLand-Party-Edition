@@ -62,7 +62,6 @@ import {
   createIsolatedLayer,
   computeConstellationLinks,
   computeConstellationNodes,
-  connectorFlowProgress,
   createAvatarToken,
   createConstellationBackground,
   createConnectorFlow,
@@ -200,23 +199,44 @@ describe("twinkling stars", () => {
 });
 
 describe("connector flow", () => {
-  it("moves the dots along each road like the old immediate-mode drawing", () => {
-    const flow = createConnectorFlow(
-      [
-        { from: { x: 0, y: 0 }, to: { x: 100, y: 0 } },
-        { from: { x: 5, y: 5 }, to: { x: 5.2, y: 5.2 } },
-      ],
-      () => 0xff0000,
-      0.9
-    );
-    const dotLayer = flow.container.children[1] as unknown as FakeGraphics;
-    // The zero-length road gets no dots.
-    expect(dotLayer.children).toHaveLength(3);
-    flow.update(2);
-    dotLayer.children.forEach((dot, i) => {
-      expect(dot.position.x).toBeCloseTo(100 * connectorFlowProgress(2, i), 10);
-    });
-    expect(connectorFlowProgress(2, 1)).toBeCloseTo((2 * 0.22 + 0.31) % 1, 10);
+  const edge = {
+    from: { x: 0, y: 0 },
+    to: { x: 180, y: 0 },
+    edgeId: "a",
+    fromRadius: 40,
+    toRadius: 40,
+  };
+  const view = { x: 0, y: 0, width: 500, height: 500, scale: 1, reduced: false };
+  const colors = [0xff8800, 0x33ffff] as const;
+  it("moves a retained light in road direction between the platform rims every frame", () => {
+    const flow = createConnectorFlow([edge, { ...edge, to: edge.from }], colors);
+    flow.update(0.25, view);
+    expect(flow.container.children).toHaveLength(1);
+    const light = flow.container.children[0] as unknown as FakeGraphics;
+    const calls = light.calls.length;
+    const x = light.position.x;
+    expect(x).toBeGreaterThan(40);
+    flow.update(0.25 + 1 / 60, view);
+    expect(light.position.x).toBeGreaterThan(x);
+    expect(light.position.x).toBeLessThan(140);
+    expect(light.calls).toHaveLength(calls);
+    flow.update(0.5, { ...view, x: -1000 });
+    expect(light.alpha).toBe(0);
+    flow.update(1, { ...view, reduced: true });
+    expect(flow.container.visible).toBe(false);
+  });
+
+  it("bounds density at map scale but keeps the selected edge even on large maps", () => {
+    const edges = Array.from({ length: 616 }, (_, i) => ({
+      ...edge,
+      edgeId: String(i),
+      from: { x: 0, y: i },
+      to: { x: 180, y: i },
+    }));
+    const flow = createConnectorFlow(edges, colors);
+    flow.update(0.2, { ...view, scale: 0.2, focus: new Set(["615"]) });
+    expect(flow.container.children.length).toBeLessThan(50);
+    expect(flow.container.children.some((light) => light.position.y === 615)).toBe(true);
   });
 });
 

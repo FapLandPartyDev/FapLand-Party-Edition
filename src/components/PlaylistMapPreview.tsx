@@ -85,22 +85,33 @@ export function PlaylistMapPreview({
     [graph.nodes, visibleNodeIds]
   );
 
+  const annotations = useMemo(
+    () =>
+      graph.textAnnotations.map((note) => ({
+        ...note,
+        x: toFiniteNumber(note.styleHint?.x) ?? 0,
+        y: toFiniteNumber(note.styleHint?.y) ?? 0,
+      })),
+    [graph.textAnnotations]
+  );
+
   const bounds = useMemo(() => {
     if (positionedNodes.length === 0) {
       return { minX: 0, minY: 0, maxX: 1, maxY: 1 };
     }
 
-    const allX = positionedNodes.map((node) => node.x);
-    const allY = positionedNodes.map((node) => node.y);
+    const points = [...positionedNodes, ...annotations];
+    const allX = points.map((node) => node.x);
+    const allY = points.map((node) => node.y);
     return {
       minX: Math.min(...allX),
       minY: Math.min(...allY),
       maxX: Math.max(...allX),
       maxY: Math.max(...allY),
     };
-  }, [positionedNodes]);
+  }, [positionedNodes, annotations]);
 
-  const projectedNodes = useMemo(() => {
+  const { projectedNodes, projectedAnnotations } = useMemo(() => {
     const rangeX = Math.max(1, bounds.maxX - bounds.minX);
     const rangeY = Math.max(1, bounds.maxY - bounds.minY);
     const scale = Math.min(
@@ -113,12 +124,16 @@ export function PlaylistMapPreview({
     const offsetY =
       (PREVIEW_HEIGHT - PREVIEW_PADDING * 2 - (bounds.maxY - bounds.minY) * scale) / 2;
 
-    return positionedNodes.map((node) => ({
+    const project = <T extends { x: number; y: number }>(node: T) => ({
       ...node,
       px: PREVIEW_PADDING + offsetX + (node.x - bounds.minX) * scale,
       py: PREVIEW_PADDING + offsetY + (node.y - bounds.minY) * scale,
-    }));
-  }, [bounds.maxX, bounds.maxY, bounds.minX, bounds.minY, positionedNodes]);
+    });
+    return {
+      projectedNodes: positionedNodes.map(project),
+      projectedAnnotations: annotations.map(project),
+    };
+  }, [bounds, positionedNodes, annotations]);
   const projectedNodeById = useMemo(
     () => new Map(projectedNodes.map((node) => [node.id, node])),
     [projectedNodes]
@@ -170,7 +185,9 @@ export function PlaylistMapPreview({
         className={`${fill ? "absolute inset-0" : "relative"} z-10 h-full w-full rounded-xl border border-zinc-700/70 bg-zinc-950/75`}
         aria-label={t`Playlist map preview`}
       >
-        <rect x={0} y={0} width={PREVIEW_WIDTH} height={PREVIEW_HEIGHT} fill="#09090b" />
+        {!graph.style.background && (
+          <rect x={0} y={0} width={PREVIEW_WIDTH} height={PREVIEW_HEIGHT} fill="#09090b" />
+        )}
 
         {projectedEdges.map((edge) => (
           <line
@@ -199,6 +216,22 @@ export function PlaylistMapPreview({
               strokeWidth={0.85}
             />
           </g>
+        ))}
+        {projectedAnnotations.map((note) => (
+          <text
+            key={note.id}
+            data-testid="playlist-map-text-annotation"
+            x={note.px}
+            y={note.py}
+            textAnchor={note.px > 230 ? "end" : note.px < 90 ? "start" : "middle"}
+            fontSize={Math.min(14, Math.max(8, (note.styleHint?.size ?? 18) / 2))}
+            fill={note.styleHint?.color ?? "#f8fafc"}
+            stroke="#09090b"
+            strokeWidth={2}
+            paintOrder="stroke"
+          >
+            {note.text}
+          </text>
         ))}
       </svg>
     </div>

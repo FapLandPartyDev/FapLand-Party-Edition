@@ -532,7 +532,17 @@ export type GameCompletionReason =
   | "cum_point_instruction_failed"
   | "player_ended_endless";
 
+export type AntiPerkHit = {
+  change?: {stat:"score" | "diceMax" | "diceMin"; before:number; after:number};
+  playerId: string;
+  perkId: string;
+  turn: number;
+  source: "computer" | "board" | "self" | { name: string };
+};
+
 export type GameState = {
+  /** Drained by the animation hook before publishing or saving a transition. */
+  pendingAntiPerkHits?: AntiPerkHit[];
   config: GameConfig;
   players: PlayerState[];
   currentPlayerIndex: number;

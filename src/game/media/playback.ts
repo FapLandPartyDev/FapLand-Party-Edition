@@ -11,6 +11,7 @@ import { normalizeFunscriptTimelineDocument } from "./funscriptNormalization";
 export type PlaybackResource = Pick<Resource, "videoUri" | "funscriptUri"> & {
   id?: string | null;
   roundId?: string | null;
+  durationMs?: number | null;
   funscriptOffsetMs?: number | null;
   invertFunscript?: boolean | null;
   startTime?: number | null;

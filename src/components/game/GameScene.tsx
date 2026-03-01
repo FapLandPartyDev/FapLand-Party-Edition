@@ -1,9 +1,17 @@
-/**
- * GameScene — Full-screen PixiJS canvas that renders the entire game.
- * Nothing is rendered in the DOM except the canvas and a thin React wrapper
- * for the perk-selection overlay (which uses HTML for accessibility/ease).
- */
-
+import { buildBoardRenderProjection, visibleBoardProgress } from "./boardProjection";
+/** The Pixi stage owns input, tokens and HUD. Its optional 3D underlay uses the same board transform. */
+import { useBoardAppearance } from "./useBoardAppearance";
+import { AntiPerkAlert, AntiPerkHistory } from "./AntiPerkAlert";
+import { BoardAppearance } from "./BoardAppearance";
+import {
+  fitBoard,
+  gateOpening,
+  moveRemote,
+  remotePosition,
+  type BoardSurface,
+  type BoardSkin,
+  type RemoteMotion,
+} from "./boardPresentation";
 import "pixi.js/browser";
 import "pixi.js/unsafe-eval";
 import { Application, Container, Graphics, Rectangle, Text, TextStyle } from "pixi.js";
@@ -105,11 +113,11 @@ const ACTIVE_LAYOUT: BoardLayout = "snake";
 const TILE_W = 108;
 const TILE_H = 108;
 // Tile titles are counter-scaled against the board zoom so they stay readable on screen.
-const TILE_TITLE_FONT_PX = 11;
-const TILE_TITLE_MIN_SCREEN_PX = 12;
+const TILE_TITLE_FONT_PX = 15;
+const TILE_TITLE_MIN_SCREEN_PX = 15;
 const TILE_TITLE_MAX_SCALE = 2.4;
 // Below this scale a long title switches to a compact form / ellipsis instead of shrinking.
-const TILE_TITLE_MIN_SCALE = 0.95;
+const TILE_TITLE_MIN_SCALE = 0.8;
 // One-line title band inside the visible tile face (drawTile insets the face by 8/10px
 // and its inner panel by a further 4px), above the centre icon.
 const TILE_TITLE_TOP = 17;
@@ -214,7 +222,7 @@ const TILE_COLOURS: Record<string, TileC> = {
   catapult: { accent: 0x71efff, dark: 0x137b8c, glow: 0x9cf4ff, base: 0x07191d },
 };
 
-const PLAYER_COLOURS = [0xff5d8d, 0x6ef4ff, 0xb08dff, 0x6ff2bf] as const;
+const PLAYER_COLOURS = [0x6ef4ff, 0xffcf61, 0xaf99ff, 0x6ff2bf, 0xff9763, 0xf390f7] as const;
 
 type RuntimeRoadPalette = {
   body: number;
@@ -273,7 +281,7 @@ type TileLayout = {
 };
 
 type Point = { x: number; y: number };
-type PathPreviewSegment = { from: Point; to: Point };
+type PathPreviewSegment = { edgeId: string; from: Point; to: Point };
 
 function hasFiniteStyleHintXY(field: BoardField): boolean {
   const x = field.styleHint?.x;
@@ -467,29 +475,6 @@ function wrapIndex(i: number, total: number): number {
   return mod < 0 ? mod + total : mod;
 }
 
-function tileCentreAtProgress(layout: TileLayout, indexProgress: number): { x: number; y: number } {
-  const total = layout.origins.length;
-  if (total <= 0) return { x: GRAPH_PAD_X + TILE_W / 2, y: GRAPH_PAD_Y + TILE_H / 2 };
-  const maxIndex = Math.max(0, total - 1);
-  const clamped = clampNum(indexProgress, 0, maxIndex);
-  const fromIndex = Math.floor(clamped);
-  const toIndex = Math.min(maxIndex, fromIndex + 1);
-  const t = clamped - fromIndex;
-  const from = tileCentre(layout, fromIndex);
-  if (toIndex === fromIndex || t <= 0) return from;
-  const to = tileCentre(layout, toIndex);
-  return {
-    x: lerp(from.x, to.x, t),
-    y: lerp(from.y, to.y, t),
-  };
-}
-
-function getBoardProgressRatio(state: GameState, position: number | undefined): number {
-  if (state.sessionPhase === "completed") return 1;
-  const finalBoardIndex = Math.max(1, state.config.board.length - 1);
-  return clampNum((position ?? 0) / finalBoardIndex, 0, 1);
-}
-
 function easeOutBack(t: number): number {
   const c1 = 1.70158;
   const c3 = c1 + 1;
@@ -620,15 +605,16 @@ function resolveUiPalette(roadPalette: RuntimeRoadPalette): RuntimeUiPalette {
   };
 }
 
-function buildPendingPathPreviewSegments(state: GameState, edgeId: string): PathPreviewSegment[] {
+function buildPendingPathPreviewSegments(
+  state: GameState,
+  edgeId: string,
+  projection: ReturnType<typeof buildBoardRenderProjection>,
+  centres: readonly Point[]
+): PathPreviewSegment[] {
   const pending = state.pendingPathChoice;
   if (!pending) return [];
 
   const graph = state.config.runtimeGraph;
-  const projection = buildBoardRenderProjection(state.config.board, graph);
-  const board = projection.board;
-  const layout = buildTileLayout(board);
-  const centres = layout.centres;
   const segments: PathPreviewSegment[] = [];
   const displayNodeIdByNodeId = projection.displayNodeIdByNodeId;
   const displayIndexByNodeId = projection.nodeIndexById;
@@ -648,7 +634,7 @@ function buildPendingPathPreviewSegments(state: GameState, edgeId: string): Path
     const from = typeof fromIndex === "number" ? centres[fromIndex] : undefined;
     const to = typeof toIndex === "number" ? centres[toIndex] : undefined;
     if (from && to) {
-      segments.push({ from, to });
+      segments.push({ edgeId: selectedEdge.id, from, to });
     }
 
     remainingMoney -= selectedEdge.gateCost;
@@ -683,84 +669,6 @@ function buildPendingPathPreviewSegments(state: GameState, edgeId: string): Path
   }
 
   return segments;
-}
-
-type BoardRenderProjection = {
-  board: BoardField[];
-  nodeIndexById: Record<string, number>;
-  displayNodeIdByNodeId: Record<string, string>;
-  edges: Array<{ edgeId: string; gateCost: number; fromNodeId: string; toNodeId: string }>;
-};
-
-function buildBoardRenderProjection(
-  board: ReadonlyArray<BoardField>,
-  graph: GameState["config"]["runtimeGraph"]
-): BoardRenderProjection {
-  const boardById = new Map(board.map((field) => [field.id, field]));
-  const visibleBoard = board.filter((field) => !field.hiddenFromMap);
-
-  if (visibleBoard.length === 0) {
-    return {
-      board: [...board],
-      nodeIndexById: board.reduce<Record<string, number>>((acc, field, index) => {
-        acc[field.id] = index;
-        return acc;
-      }, {}),
-      displayNodeIdByNodeId: board.reduce<Record<string, string>>((acc, field) => {
-        acc[field.id] = field.id;
-        return acc;
-      }, {}),
-      edges: graph.edges.map((edge) => ({
-        edgeId: edge.id,
-        gateCost: edge.gateCost,
-        fromNodeId: edge.fromNodeId,
-        toNodeId: edge.toNodeId,
-      })),
-    };
-  }
-
-  const resolveVisibleNodeId = (nodeId: string): string | null => {
-    const visited = new Set<string>();
-    let currentNodeId: string | null = nodeId;
-    while (currentNodeId) {
-      if (visited.has(currentNodeId)) return null;
-      visited.add(currentNodeId);
-      const field = boardById.get(currentNodeId);
-      if (!field) return null;
-      if (!field.hiddenFromMap) return field.id;
-      const outgoingEdgeIds: string[] = graph.outgoingEdgeIdsByNodeId[currentNodeId] ?? [];
-      if (outgoingEdgeIds.length !== 1) return null;
-      currentNodeId = graph.edgesById[outgoingEdgeIds[0] ?? ""]?.toNodeId ?? null;
-    }
-    return null;
-  };
-
-  const displayNodeIdByNodeId = board.reduce<Record<string, string>>((acc, field) => {
-    const resolved = field.hiddenFromMap ? resolveVisibleNodeId(field.id) : field.id;
-    if (resolved) {
-      acc[field.id] = resolved;
-    }
-    return acc;
-  }, {});
-
-  const projectedEdges = graph.edges.flatMap((edge) => {
-    const fromField = boardById.get(edge.fromNodeId);
-    if (!fromField || fromField.hiddenFromMap) return [];
-    const fromNodeId = displayNodeIdByNodeId[edge.fromNodeId];
-    const toNodeId = displayNodeIdByNodeId[edge.toNodeId];
-    if (!fromNodeId || !toNodeId || fromNodeId === toNodeId) return [];
-    return [{ edgeId: edge.id, gateCost: edge.gateCost, fromNodeId, toNodeId }];
-  });
-
-  return {
-    board: visibleBoard,
-    nodeIndexById: visibleBoard.reduce<Record<string, number>>((acc, field, index) => {
-      acc[field.id] = index;
-      return acc;
-    }, {}),
-    displayNodeIdByNodeId,
-    edges: projectedEdges,
-  };
 }
 
 function hashString(input: string): number {
@@ -946,35 +854,45 @@ function drawNeonRoadConnector(
   }
 }
 
-function drawConnectorFlow(
-  g: Graphics,
-  x1: number,
-  y1: number,
-  x2: number,
-  y2: number,
-  t: number,
-  color: number,
-  alpha = 1
-): void {
-  const dx = x2 - x1;
-  const dy = y2 - y1;
-  const len = Math.hypot(dx, dy);
-  if (len < 1) return;
-
-  g.moveTo(x1, y1);
-  g.lineTo(x2, y2);
-  g.stroke({ color, alpha: 0.1 * alpha, width: 2 });
-
-  for (let i = 0; i < 3; i++) {
-    const progress = (t * 0.22 + i * 0.31) % 1;
-    const px = x1 + dx * progress;
-    const py = y1 + dy * progress;
-    const r = 3.5 - i * 0.6;
-    g.circle(px, py, r * 1.9);
-    g.fill({ color, alpha: (0.08 - i * 0.015) * alpha });
-    g.circle(px, py, r);
-    g.fill({ color: 0xf6fbff, alpha: (0.7 - i * 0.16) * alpha });
+// A toll's frame and label stay fixed. Only the two doors, scan and ripple move.
+function createGateLights(parent: Container, x: number, y: number, tint: number) {
+  const group = new Container();
+  group.position.set(x, y);
+  parent.addChild(group);
+  const doors = [-1, 1].map((side) => {
+    const door = new Graphics();
+    door.roundRect(0, -7, 10, 18, 2).fill({ color: 0xffffff, alpha: 0.36 });
+    door.moveTo(0, -6).lineTo(0, 10).stroke({ color: 0xffffff, width: 2, cap: "round" });
+    door.pivot.set(-1, 0);
+    group.addChild(door);
+    return { door, side };
+  });
+  const lamps = new Graphics();
+  for (const side of [-1, 1]) {
+    lamps.circle(side * 16, -12, 4).fill({ color: tint, alpha: 0.38 });
+    lamps.circle(side * 16, -12, 1.8).fill(0xffffff);
   }
+  const scan = new Graphics();
+  scan.moveTo(-10, 0).lineTo(10, 0).stroke({ color: 0xfff3cf, width: 1.5, alpha: 0.8 });
+  const ripple = new Graphics();
+  ripple.circle(0, 0, 20).stroke({ color: 0x92ffec, width: 2 });
+  group.addChild(lamps, scan, ripple);
+  return (time: number, step: number) => {
+    const opening = gateOpening(step);
+    const pulse = 0.5 + 0.5 * Math.sin(time * 3 + x * 0.02 + y * 0.01);
+    const color = blendColor(tint, 0x92ffec, opening);
+    for (const { door, side } of doors) {
+      door.scale.x = side * (1 - opening);
+      door.x = side * 11 * opening;
+      door.tint = color;
+      door.alpha = 0.65 + pulse * 0.35;
+    }
+    lamps.alpha = 0.6 + pulse * 0.4;
+    scan.y = -6 + 16 * pulse;
+    scan.alpha = 1 - opening;
+    ripple.alpha = opening * (1 - step);
+    if (opening) ripple.scale.set(0.75 + step * 1.15);
+  };
 }
 
 function drawRoadGate(
@@ -983,7 +901,6 @@ function drawRoadGate(
   y1: number,
   x2: number,
   y2: number,
-  t: number,
   palette: RuntimeRoadPalette
 ): { x: number; y: number; normalX: number; normalY: number } | null {
   const dx = x2 - x1;
@@ -997,7 +914,6 @@ function drawRoadGate(
   const ny = ux;
   const gateX = x1 + dx * 0.5;
   const gateY = y1 + dy * 0.5;
-  const pulse = 0.5 + 0.5 * Math.sin(t * 2.4);
 
   const frameWidth = 38;
   const frameHeight = 32;
@@ -1008,7 +924,7 @@ function drawRoadGate(
   const pillarRadius = 3;
 
   g.circle(gateX, gateY + 2, 28);
-  g.fill({ color: palette.gate, alpha: 0.05 + pulse * 0.04 });
+  g.fill({ color: palette.gate, alpha: 0.07 });
 
   g.roundRect(
     gateX - frameWidth / 2,
@@ -1047,23 +963,7 @@ function drawRoadGate(
 
   g.roundRect(gateX - innerWidth / 2, gateY - innerHeight / 2 + 2, innerWidth, innerHeight, 4);
   g.fill({ color: 0x0f1728, alpha: 0.96 });
-  g.stroke({ color: palette.gate, alpha: 0.75 + pulse * 0.12, width: 1.3 });
-
-  for (let bar = -1; bar <= 1; bar++) {
-    const barX = gateX + bar * 6;
-    g.moveTo(barX, gateY - innerHeight / 2 + 5);
-    g.lineTo(barX, gateY + innerHeight / 2 - 3);
-    g.stroke({ color: palette.gate, alpha: 0.85, width: 1.7, cap: "round" });
-  }
-
-  g.moveTo(gateX - innerWidth / 2 + 3, gateY - 1);
-  g.lineTo(gateX + innerWidth / 2 - 3, gateY - 1);
-  g.stroke({ color: palette.gate, alpha: 0.65, width: 1.4, cap: "round" });
-
-  g.circle(gateX, gateY + 2, 3.5);
-  g.fill({ color: palette.gate, alpha: 0.95 });
-  g.circle(gateX, gateY + 2, 7);
-  g.stroke({ color: palette.gate, alpha: 0.24 + pulse * 0.12, width: 1.6 });
+  g.stroke({ color: palette.gate, alpha: 0.8, width: 1.3 });
 
   return { x: gateX, y: gateY, normalX: nx, normalY: ny };
 }
@@ -1399,14 +1299,14 @@ type HudPanelValues = {
   antiRatio: number;
 };
 
-function computeHudPanelValues(state: GameState): HudPanelValues {
+function computeHudPanelValues(state: GameState, boardProgress: number): HudPanelValues {
   const player = state.players[state.currentPlayerIndex];
   const score = player?.score ?? 0;
   const money = player?.money ?? 0;
   const highscore = Math.max(1, state.highscore, score);
   const moneyCap = Math.max(1, state.config.economy.startingMoney * 2);
   return {
-    boardProgress: getBoardProgressRatio(state, player?.position),
+    boardProgress,
     scoreRatio: Math.max(0, Math.min(1, score / highscore)),
     moneyRatio: Math.max(0, Math.min(1, money / moneyCap)),
     intermediaryRatio: Math.max(0, Math.min(1, state.intermediaryProbability)),
@@ -1717,6 +1617,7 @@ interface GameSceneProps {
     tone?: "default" | "danger";
   }>;
   allowDebugRoundControls?: boolean;
+  allowTestSkip?: boolean;
   showDevPerkMenu?: boolean;
   onHighscoreChange?: (highscore: number) => void;
   onRoundPlayed?: (payload: { roundId: string; nodeId: string; poolId: string | null }) => void;
@@ -1767,6 +1668,8 @@ interface GameSceneProps {
   initialShowAntiPerkBeatbar?: boolean;
   initialShowDisconnectedHapticsStatus?: boolean;
   hideInventoryButton?: boolean;
+  onOpenInventory?: () => void;
+  lobbyPanel?: { scopeRef: React.RefObject<HTMLElement | null>; dismiss: () => void };
   controllerSupportEnabled?: boolean;
   endlessMode?: boolean;
   onReady?: () => void;
@@ -1784,6 +1687,7 @@ export const GameScene = memo(function GameScene({
   hasRunSave = false,
   optionsActions = [],
   allowDebugRoundControls = false,
+  allowTestSkip = false,
   showDevPerkMenu = false,
   onHighscoreChange,
   onRoundPlayed,
@@ -1810,6 +1714,8 @@ export const GameScene = memo(function GameScene({
   initialShowDisconnectedHapticsStatus = true,
   showMultiplayerPlayerNames = false,
   hideInventoryButton = false,
+  onOpenInventory,
+  lobbyPanel,
   controllerSupportEnabled: initialControllerSupportEnabled = false,
   endlessMode = false,
   onReady,
@@ -1893,6 +1799,7 @@ export const GameScene = memo(function GameScene({
   const {
     state,
     stateRef: liveStateRef,
+    recentAntiPerkHits = [],
     animPhase,
     getAnimPhase,
     subscribeAnimPhase,
@@ -1958,6 +1865,8 @@ export const GameScene = memo(function GameScene({
   showMultiplayerPlayerNamesRef.current = showMultiplayerPlayerNames;
   const applyPerkDirectlyRef = useRef(applyPerkDirectly);
   applyPerkDirectlyRef.current = applyPerkDirectly;
+  const appearance = useBoardAppearance();
+  const choicePanel = useRef<HTMLDivElement>(null);
   const [mapZoomMultiplier, setMapZoomMultiplier] = useState(MAP_ZOOM_DEFAULT);
   const mapZoomMultiplierRef = useRef(MAP_ZOOM_DEFAULT);
   mapZoomMultiplierRef.current = mapZoomMultiplier;
@@ -2099,6 +2008,18 @@ export const GameScene = memo(function GameScene({
   }, []);
 
   const overlayCumOutcome = overlayOwnsCumOutcome(state);
+  const roundNames = useMemo(() => {
+    const installed = new Map(installedRounds.map((round) => [round.id, round.name.trim()]));
+    const names = new Map<string, string>();
+    for (const field of state.config.board) {
+      if (field.hiddenFromMap || field.kind !== "round" || !field.fixedRoundId) continue;
+      const title = installed.get(field.fixedRoundId);
+      if (title) names.set(field.id, title);
+    }
+    return names;
+  }, [installedRounds, state.config.board]);
+  const roundNamesRef = useRef(roundNames);
+  roundNamesRef.current = roundNames;
   const tileDurationLabelByFieldId = useMemo(
     () => buildTileDurationLabelByFieldId(initialState.config.board, installedRounds),
     [initialState.config.board, installedRounds]
@@ -2465,13 +2386,17 @@ export const GameScene = memo(function GameScene({
   const pendingPathPreviewByEdgeId = useMemo(() => {
     const pending = state.pendingPathChoice;
     if (!pending) return {};
+    const projection = buildBoardRenderProjection(state.config.board, state.config.runtimeGraph);
+    const { centres } = buildTileLayout(projection.board, state.config.mapTextAnnotations);
     return Object.fromEntries(
       pending.options.map((option) => [
         option.edgeId,
-        buildPendingPathPreviewSegments(state, option.edgeId),
+        buildPendingPathPreviewSegments(state, option.edgeId, projection, centres),
       ])
     ) as Record<string, PathPreviewSegment[]>;
   }, [state]);
+  const previewRef = useRef(pendingPathPreviewByEdgeId);
+  previewRef.current = pendingPathPreviewByEdgeId;
   const [selectedInventoryItemId, setSelectedInventoryItemId] = useState<string | null>(null);
   const currentPlayer = state.players[state.currentPlayerIndex];
   const currentPlayerRef = useRef(currentPlayer);
@@ -2604,6 +2529,7 @@ export const GameScene = memo(function GameScene({
     };
   }, []);
   const boardInputVisible =
+    !lobbyPanel &&
     !showPerkInventoryMenu &&
     !showOptionsMenu &&
     !showDevPerkMenuModal &&
@@ -2613,6 +2539,7 @@ export const GameScene = memo(function GameScene({
     !state.pendingPathChoice &&
     !state.pendingPerkSelection;
   const controllerPrimaryHint =
+    !lobbyPanel &&
     inputOwner.board &&
     !showPerkInventoryMenu &&
     !showOptionsMenu &&
@@ -2726,7 +2653,25 @@ export const GameScene = memo(function GameScene({
   });
 
   useControllerSurface({
+    id: "lobby-panel",
+    enabled: Boolean(lobbyPanel),
+    priority: 160,
+    scopeRef: lobbyPanel?.scopeRef,
+    onBack: () => {
+      lobbyPanel?.dismiss();
+      return true;
+    },
+    onUnhandledAction: (action) => {
+      if (action === "ACTION_Y" && handyConnected && !state.activeRound && !handyManuallyStopped) {
+        handleHandyManualToggle();
+      }
+      return true;
+    },
+  });
+
+  useControllerSurface({
     id: "game-scene",
+    enabled: !lobbyPanel,
     priority: 70,
     initialFocusId: showPerkInventoryMenu
       ? "game-inventory-close"
@@ -2835,7 +2780,8 @@ export const GameScene = memo(function GameScene({
 
       if (!showPerkInventoryMenu && !showOptionsMenu && !showDevPerkMenuModal) {
         if (action === "ACTION_X" && !state.activeRound && state.sessionPhase !== "completed") {
-          setShowPerkInventoryMenu(true);
+          if (onOpenInventory) onOpenInventory();
+          else setShowPerkInventoryMenu(true);
           return true;
         }
         if (
@@ -2886,6 +2832,13 @@ export const GameScene = memo(function GameScene({
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "w") {
         event.preventDefault();
         handleHandyManualToggle();
+        return;
+      }
+      if (lobbyPanel) {
+        if (event.key === "Escape" && !event.defaultPrevented) {
+          event.preventDefault();
+          lobbyPanel.dismiss();
+        }
         return;
       }
       if (getAnimPhase()?.kind === "finalRoundChoice") return;
@@ -3012,6 +2965,7 @@ export const GameScene = memo(function GameScene({
     };
   }, [
     getAnimPhase,
+    lobbyPanel,
     cancelBoardFinishConfirmation,
     handleHandyManualToggle,
     handleHandyOffsetAdjust,
@@ -3107,9 +3061,14 @@ export const GameScene = memo(function GameScene({
     let destroyed = false;
     let initialized = false;
     let removeVisibilityListener: () => void = () => {};
+    let surface: BoardSurface | undefined;
+    let activeSkin: BoardSkin = "flat";
+    const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)");
     const destroyApp = () => {
       if (destroyed) return;
       destroyed = true;
+      surface?.destroy();
+      surface = undefined;
       if (appRef.current === app) {
         appRef.current = null;
       }
@@ -3130,7 +3089,9 @@ export const GameScene = memo(function GameScene({
     // (and the token it follows) in the area left of the HUD.
     const HUD_CAMERA_RESERVE_BREAKPOINT = 1200;
     const cameraRightReserve = (viewportW: number) =>
-      viewportW < HUD_CAMERA_RESERVE_BREAKPOINT ? HUD_W + HUD_MARGIN + 12 : CAMERA_MARGIN_X;
+      surface || viewportW < HUD_CAMERA_RESERVE_BREAKPOINT
+        ? HUD_W + HUD_MARGIN + 12
+        : CAMERA_MARGIN_X;
     const followCentreX = (viewportW: number) =>
       (viewportW + CAMERA_MARGIN_X - cameraRightReserve(viewportW)) / 2;
     const CAMERA_MARGIN_Y = 52;
@@ -3177,12 +3138,13 @@ export const GameScene = memo(function GameScene({
           autoStart: false,
         });
 
+        initialized = true;
         if (disposed || !containerRef.current) {
           destroyApp();
           return;
         }
-        initialized = true;
         appRef.current = app;
+        app.canvas.style.position = "relative";
         app.canvas.style.display = "block";
         app.canvas.style.width = "100%";
         app.canvas.style.height = "100%";
@@ -3232,6 +3194,8 @@ export const GameScene = memo(function GameScene({
             {
               edgeId: edge.edgeId,
               gateCost: edge.gateCost,
+              fromRadius: tileDimensionsByIndex[fromIndex]!.width / 2,
+              toRadius: tileDimensionsByIndex[toIndex]!.width / 2,
               from: tileCentres[fromIndex]!,
               to: tileCentres[toIndex]!,
             },
@@ -3261,7 +3225,10 @@ export const GameScene = memo(function GameScene({
         // Updated every frame with a lerp factor for cinematic smoothness.
         const initPlayerPos =
           stateRef.current.players[stateRef.current.currentPlayerIndex]?.position ?? 0;
-        const initTile = tileCentre(boardLayout, initPlayerPos);
+        const initTile = tileCentre(
+          boardLayout,
+          Math.max(0, displayIndexFromRawIndex(initPlayerPos))
+        );
         let camX = clampBoardOffset(
           W,
           rawBoardW * effectiveScale(),
@@ -3309,20 +3276,33 @@ export const GameScene = memo(function GameScene({
         connG.interactiveChildren = false;
         boardContainer.addChild(connG);
 
-        const gateG = new Graphics();
-        gateG.interactiveChildren = false;
-        boardContainer.addChild(gateG);
-
-        // Light flowing along every road: built once below, only the dots move per frame.
-        const connFlowLayer = new Container();
-        connFlowLayer.interactiveChildren = false;
-        boardContainer.addChild(connFlowLayer);
-
         // Path-choice route previews (only drawn while a route choice is pending).
         const connFxG = new Graphics();
         connFxG.interactiveChildren = false;
         boardContainer.addChild(createIsolatedLayer(connFxG));
         const connFx = new ClearableGraphics(connFxG);
+
+        // Route highlights sit under the moving lights. Gate frames occlude both.
+        const connectorFlow = createConnectorFlow(validatedRuntimeEdges, [
+          roadPalette.railA,
+          roadPalette.railB,
+        ]);
+        boardContainer.addChild(connectorFlow.container);
+        const gateG = new Graphics();
+        gateG.interactiveChildren = false;
+        boardContainer.addChild(gateG);
+        const gateLights = createIsolatedLayer();
+        gateLights.interactiveChildren = false;
+        boardContainer.addChild(gateLights);
+        const gates = validatedRuntimeEdges.flatMap(({ from, to, gateCost }) => {
+          if (gateCost <= 0 || Math.hypot(to.x - from.x, to.y - from.y) < 1) return [];
+          const x = (from.x + to.x) / 2,
+            y = (from.y + to.y) / 2;
+          const update = createGateLights(gateLights, x, y, roadPalette.gate);
+          update(0, 0);
+          return [{ from, to, x, y, update }];
+        });
+        let gatesStill = true;
 
         const tileG = new Graphics();
         tileG.interactiveChildren = false;
@@ -3337,10 +3317,10 @@ export const GameScene = memo(function GameScene({
         boardContainer.addChild(boardSweep.graphics);
 
         // Text labels for tiles
-        const textContainer = new Container();
+        const textContainer = createIsolatedLayer();
         boardContainer.addChild(textContainer);
         // Tile titles get their own layer above the player token (added after tokenG).
-        const tileTitleContainer = new Container();
+        const tileTitleContainer = createIsolatedLayer();
         tileTitleContainer.interactiveChildren = false;
 
         type LabelSet = {
@@ -3351,9 +3331,21 @@ export const GameScene = memo(function GameScene({
           hasDuration: boolean;
           tileW: number;
           fullName: string;
+          isRound: boolean;
+          titleWidth: number;
+          titleHeight: number;
+          below: boolean;
           compactName: string | null;
         };
+        const emblems = createIsolatedLayer();
+        emblems.interactiveChildren = false;
+        emblems.visible = false;
+        boardContainer.addChild(emblems);
+        const routePins = new Container();
+        routePins.interactiveChildren = false;
         const labelMap = new Map<string, LabelSet>();
+        const tileLabels: Array<LabelSet & { emblem: Text }> = [];
+        let paintedRoundNames = roundNames;
         let appliedTileLabelScale = -1;
         const applyTileLabelZoom = (boardZoom: number) => {
           if (Math.abs(boardZoom - appliedTileLabelScale) < 0.01) return;
@@ -3364,14 +3356,25 @@ export const GameScene = memo(function GameScene({
             TILE_TITLE_MAX_SCALE
           );
           const showSecondary = 8 * boardZoom >= TILE_SECONDARY_MIN_SCREEN_PX;
+          gateCostLabelMap.forEach((label) => {
+            label.scale.set(clampNum(1.12 / boardZoom, 1, 1.9));
+            label.visible = boardZoom > 0.26;
+          });
           labelMap.forEach((pair) => {
-            const avail = Math.max(24, pair.tileW - TILE_TITLE_SIDE_INSET * 2);
+            const avail = surface
+              ? pair.titleWidth
+              : Math.max(24, pair.tileW - TILE_TITLE_SIDE_INSET * 2);
+            // Only hide names below the smallest zoom the legacy controls allow.
+            pair.name.visible = boardZoom >= MIN_BOARD_ZOOM * MAP_ZOOM_MIN;
+            pair.kind.scale.set(surface ? Math.min(1.55, pair.tileW / 66) : 1);
             pair.name.scale.set(1);
             pair.name.text = pair.fullName;
             const naturalW = Math.max(1, pair.name.width);
             const lineH = Math.max(1, pair.name.height);
-            const cap = Math.min(desired, TILE_TITLE_MAX_H / lineH);
-            const minScale = Math.min(cap, TILE_TITLE_MIN_SCALE);
+            const cap = surface ? desired : Math.min(desired, TILE_TITLE_MAX_H / lineH);
+            const minScale = surface
+              ? Math.min(cap, Math.max(0.9, cap * 0.8))
+              : Math.min(cap, TILE_TITLE_MIN_SCALE);
             let scale = Math.min(cap, avail / naturalW);
             const widthOf = (text: string) => {
               pair.name.text = text;
@@ -3387,13 +3390,37 @@ export const GameScene = memo(function GameScene({
                 pair.name.text = pair.fullName;
               }
             }
-            if (scale < minScale) {
+            if (surface && pair.isRound && scale < minScale && boardZoom >= 0.6) {
+              // Wrap above the platform rather than shrinking long round names into the icon.
+              const words = pair.fullName.split(/\s+/);
+              if (words.length > 1) {
+                let split = 1,
+                  length = words[0]!.length;
+                for (let i = 1; i < words.length - 1; i++) {
+                  const next = length + 1 + words[i]!.length;
+                  if (
+                    Math.abs(next - pair.fullName.length / 2) >=
+                    Math.abs(length - pair.fullName.length / 2)
+                  )
+                    break;
+                  length = next;
+                  split = i + 1;
+                }
+                const fit = (line: string) =>
+                  fitTileTitleWithEllipsis(line, avail / minScale, widthOf);
+                pair.name.text =
+                  fit(words.slice(0, split).join(" ")) + "\n" + fit(words.slice(split).join(" "));
+                scale = Math.min(cap, avail / Math.max(1, pair.name.width));
+              }
+            }
+            if (scale < minScale - 0.001) {
               // Still too long for one legible line: ellipsis in the middle that always keeps
               // a trailing number ("Very Lo… 25").
               scale = minScale;
               pair.name.text = fitTileTitleWithEllipsis(pair.fullName, avail / scale, widthOf);
             }
             pair.name.scale.set(scale);
+            pair.titleHeight = pair.name.height;
             pair.kind.visible = showSecondary && pair.kind.text.length > 0;
             pair.duration.visible = showSecondary && pair.hasDuration;
             pair.durationBg.visible = pair.duration.visible;
@@ -3403,17 +3430,49 @@ export const GameScene = memo(function GameScene({
 
         const brd = boardProjection.board;
         const mapTextAnnotations = stateRef.current.config.mapTextAnnotations ?? [];
-        brd.forEach((field) => {
+        const glyphs: Record<BoardField["kind"], string> = {
+          start: "▶",
+          path: "•",
+          end: "★",
+          safePoint: "✚",
+          event: "ϟ",
+          round: "▷",
+          randomRound: "?",
+          perk: "◆",
+          campfire: "♨",
+          catapult: "↑",
+        };
+        brd.forEach((field, index) => {
+          const color = ensureReadableOnDark(resolveTileColours(field).accent);
+          const glyph = field.styleHint?.icon?.trim() || glyphs[field.kind];
+          const emblem = new Text({
+            text: glyph,
+            style: new TextStyle({
+              fontFamily: "Inter, sans-serif",
+              fontSize: 28,
+              fontWeight: "900",
+              fill: color,
+              stroke: { color: 0x101329, width: 2 },
+              dropShadow: { color, blur: 7, distance: 0, alpha: 0.6 },
+            }),
+          });
+          emblem.anchor.set(0.5, 0.5);
+          const centre = tileCentres[index]!;
+          emblem.position.set(centre.x, centre.y - 2);
+          emblem.scale.set(getNodeScale(field) * Math.min(1, 36 / Math.max(1, emblem.width)));
+          emblems.addChild(emblem);
+          const fullName = roundNames.get(field.id) ?? field.name;
           const nameT = new Text({
-            text: field.name,
+            text: fullName,
+            resolution: 2,
             style: new TextStyle({
               fontFamily: "Inter,sans-serif",
               fontSize: TILE_TITLE_FONT_PX,
-              lineHeight: 12.5,
-              fill: 0xe8efff,
-              fontWeight: "700",
+              lineHeight: 17,
+              fill: 0xffffff,
+              fontWeight: "800",
               // Dark outline keeps the title legible where it overlaps the token glow.
-              stroke: { color: 0x041225, width: 3, join: "round" },
+              stroke: { color: 0x050a1d, width: 5, join: "round" },
               align: "center",
             }),
           });
@@ -3440,6 +3499,7 @@ export const GameScene = memo(function GameScene({
               fontFamily: "JetBrains Mono,monospace",
               fontSize: 8,
               fill: 0x8da5d5,
+              stroke: { color: 0x101329, width: 3, join: "round" },
               fontWeight: "700",
             }),
           });
@@ -3472,17 +3532,47 @@ export const GameScene = memo(function GameScene({
           textContainer.addChild(durationBg);
           textContainer.addChild(durationT);
           textContainer.addChild(kindT);
-          labelMap.set(field.id, {
+          const labels = {
+            emblem,
             name: nameT,
             kind: kindT,
             duration: durationT,
             durationBg,
             hasDuration: durationLabel.length > 0,
             tileW: TILE_W,
-            fullName: field.name,
+            fullName,
+            isRound: field.kind === "round" || field.kind === "randomRound",
+            titleWidth: 178,
+            titleHeight: 0,
+            below: false,
             compactName: buildCompactTileTitle(field),
-          });
+          };
+          labelMap.set(field.id, labels);
+          tileLabels.push(labels);
         });
+
+        // Give long titles the gap between platforms, without running into nearby names.
+        const rows = new Map<number, Array<{ x: number; index: number }>>();
+        tileCentres.forEach(({ x, y }, index) => {
+          const row = Math.floor(y / 65);
+          for (const key of [row, row + 1]) {
+            const entries = rows.get(key) ?? [];
+            entries.push({ x, index });
+            rows.set(key, entries);
+          }
+        });
+        for (const entries of rows.values()) {
+          entries.sort((a, b) => a.x - b.x);
+          for (let i = 1; i < entries.length; i++) {
+            const a = entries[i - 1]!,
+              b = entries[i]!;
+            const width = Math.max(48, b.x - a.x - 8);
+            for (const index of [a.index, b.index]) {
+              const labels = tileLabels[index]!;
+              labels.titleWidth = Math.min(labels.titleWidth, width);
+            }
+          }
+        }
 
         validatedRuntimeEdges.forEach((edge) => {
           if (edge.gateCost <= 0) return;
@@ -3546,7 +3636,6 @@ export const GameScene = memo(function GameScene({
                 edge.from.y,
                 edge.to.x,
                 edge.to.y,
-                0,
                 roadPalette
               );
               if (pair && gateAnchor) {
@@ -3606,12 +3695,134 @@ export const GameScene = memo(function GameScene({
         };
         drawStaticBoard();
 
-        const connectorFlow = createConnectorFlow(
-          validatedRuntimeEdges,
-          (index) => (index % 2 === 0 ? roadPalette.railA : roadPalette.railB),
-          0.9
-        );
-        connFlowLayer.addChild(connectorFlow.container);
+        // Cull text in padded strips so camera motion doesn't rebuild text batches every frame.
+        // Leave the tile hit areas alone: their visibility belongs to the input system.
+        let previousBounds: number[] | undefined;
+        function cullLabels(x: number, y: number, scale: number) {
+          if (tileLabels.length < 80) return;
+          const left = -x / scale,
+            right = (W - x) / scale;
+          const top = -y / scale,
+            bottom = (H - y) / scale;
+          if (
+            previousBounds &&
+            Math.abs(left - previousBounds[0]!) < 100 &&
+            Math.abs(right - previousBounds[1]!) < 100 &&
+            Math.abs(top - previousBounds[2]!) < 100 &&
+            Math.abs(bottom - previousBounds[3]!) < 100
+          )
+            return;
+          previousBounds = [left, right, top, bottom];
+          for (let i = 0; i < tileLabels.length; i++) {
+            const point = tileCentres[i]!;
+            const labels = tileLabels[i]!;
+            const margin = 180 + labels.tileW;
+            const inView =
+              point.x >= left - margin &&
+              point.x <= right + margin &&
+              point.y >= top - margin &&
+              point.y <= bottom + margin;
+            labels.kind.renderable = inView && !labels.below;
+            labels.name.renderable =
+              labels.emblem.renderable =
+              labels.duration.renderable =
+              labels.durationBg.renderable =
+                inView;
+          }
+        }
+        let lastTitleY = NaN;
+        let lastTitleZoom = NaN;
+        function positionTitles(y: number, scale: number) {
+          if (!surface || (y === lastTitleY && scale === lastTitleZoom)) return;
+          lastTitleY = y;
+          lastTitleZoom = scale;
+          for (let i = 0; i < tileLabels.length; i++) {
+            const labels = tileLabels[i]!;
+            const origin = tileOrigins[i]!;
+            const below = (origin.y + 10 - labels.titleHeight) * scale + y < 5;
+            if (below === labels.below) continue;
+            labels.below = below;
+            labels.name.anchor.set(0.5, below ? 0 : 1);
+            labels.name.y = origin.y + (below ? tileDimensionsByIndex[i]!.height - 8 : 10);
+            labels.kind.renderable = !below && labels.name.renderable;
+          }
+        }
+        // Keep all user interaction on the original stage. Switch skins without restarting
+        // a roll, replacing the canvas with keyboard focus, or resetting the game clock.
+        const applySurface = () => {
+          const dimensional = Boolean(surface);
+          tileG.visible =
+            connG.visible =
+            gridG.visible =
+            boardSweep.graphics.visible =
+              !dimensional;
+          emblems.visible = dimensional;
+          brd.forEach((field, index) => {
+            const pair = labelMap.get(field.id)!;
+            const origin = tileOrigins[index]!;
+            const { height } = tileDimensionsByIndex[index]!;
+            pair.below = false;
+            pair.kind.renderable = pair.name.renderable;
+            pair.name.anchor.set(0.5, dimensional ? 1 : 0);
+            pair.name.y = origin.y + (dimensional ? 10 : TILE_TITLE_TOP);
+            pair.kind.y = origin.y + height - (dimensional ? -8 : 17);
+            pair.kind.style.fill = dimensional
+              ? ensureReadableOnDark(resolveTileColours(field).accent)
+              : resolveTileColours(field).accent;
+          });
+          appliedTileLabelScale = -1;
+          lastBgRedrawAt = -Infinity;
+        };
+        const fallback = (error: unknown) => {
+          if (disposed) return;
+          console.warn("Using flat board", error);
+          surface?.destroy();
+          surface = undefined;
+          activeSkin = "flat";
+          appearance.fail();
+          applySurface();
+        };
+        const syncSurface = () => {
+          const skin = appearance.requested.current;
+          if (activeSkin === skin) return;
+          const create = appearance.factory.current;
+          if (skin !== "flat" && !create) return;
+          surface?.destroy();
+          surface = undefined;
+          try {
+            if (skin !== "flat" && create) {
+              surface = create(
+                container,
+                {
+                  tiles: brd.map((field, i) => ({
+                    ...tileCentres[i]!,
+                    size: getNodeScale(field),
+                    kind: field.kind,
+                    accent: resolveTileColours(field).accent,
+                  })),
+                  edges: validatedRuntimeEdges,
+                  palette:
+                    skin === "astral" && !stateRef.current.config.mapStyle?.roadPalette
+                      ? {
+                          body: 0x302a41,
+                          railA: 0xffcc89,
+                          railB: 0x9c7361,
+                          glow: 0x614359,
+                          center: 0x95816e,
+                          marker: 0xffe6a1,
+                        }
+                      : roadPalette,
+                },
+                skin,
+                () => fallback("WebGL context lost")
+              );
+            }
+            activeSkin = skin;
+            applySurface();
+          } catch (error) {
+            fallback(error);
+          }
+        };
 
         // Token layer: the hop trail (immediate mode, only while moving) under the tokens.
         const tokenG = new Graphics();
@@ -3647,6 +3858,9 @@ export const GameScene = memo(function GameScene({
             tokenLayer.addChild(entry.token.container);
           }
           entry.token.update(cx, cy, bob, stretchScale, tokenT);
+          entry.token.container.scale.set(
+            id === stateRef.current.players[stateRef.current.currentPlayerIndex]?.id ? 1 : 0.8
+          );
           seenAvatarTokenIds.add(id);
         };
         boardContainer.addChild(tileTitleContainer);
@@ -3654,15 +3868,17 @@ export const GameScene = memo(function GameScene({
         const tokenLabelContainer = new Container();
         tokenLabelContainer.interactiveChildren = false;
         boardContainer.addChild(tokenLabelContainer);
+        boardContainer.addChild(routePins);
 
-        const tokenLabelStyle = new TextStyle({
-          fontFamily: "JetBrains Mono,monospace",
-          fontSize: 10,
-          fill: 0xf4f8ff,
-          fontWeight: "800",
-          stroke: { color: 0x04050c, width: 3 },
-          dropShadow: { color: 0x000000, alpha: 0.66, blur: 4, distance: 0 },
-        });
+        const tokenLabelStyle = () =>
+          new TextStyle({
+            fontFamily: "JetBrains Mono,monospace",
+            fontSize: 12,
+            fill: 0xf4f8ff,
+            fontWeight: "800",
+            stroke: { color: 0x04050c, width: 3 },
+            dropShadow: { color: 0x000000, alpha: 0.66, blur: 4, distance: 0 },
+          });
         const tokenLabelByPlayerId = new Map<string, Text>();
         const MAX_PLAYER_LABEL_LENGTH = 18;
         const ensureTokenLabel = (playerId: string): Text => {
@@ -3670,7 +3886,7 @@ export const GameScene = memo(function GameScene({
           if (existing) return existing;
           const label = new Text({
             text: "",
-            style: tokenLabelStyle,
+            style: tokenLabelStyle(),
           });
           label.anchor.set(0.5, 1);
           label.interactiveChildren = false;
@@ -3724,31 +3940,59 @@ export const GameScene = memo(function GameScene({
         btnContainer.addChild(dockBackdropG);
 
         // ── Hit areas for tiles ────────────────────────────────────────────────
+        // A hidden branch may share its visible landing tile with a different
+        // (and differently priced) edge. Only unique destinations can commit a move.
+        type RouteOptions = NonNullable<GameState["pendingPathChoice"]>["options"];
+        const routesByTile = new Map<string, RouteOptions>();
+        let indexedOptions: RouteOptions | undefined;
+        const routesForTile = (id: string) => {
+          const options = stateRef.current.pendingPathChoice?.options;
+          if (options !== indexedOptions) {
+            indexedOptions = options;
+            routesByTile.clear();
+            for (const option of options ?? []) {
+              const tileId = boardProjection.displayNodeIdByNodeId[option.toNodeId];
+              if (!tileId) continue;
+              const routes = routesByTile.get(tileId);
+              if (routes) routes.push(option);
+              else routesByTile.set(tileId, [option]);
+            }
+          }
+          return routesByTile.get(id);
+        };
         brd.forEach((field: BoardField, idx: number) => {
           const { x, y } = tileOrigin(boardLayout, idx);
           const { width, height } = tileDimensions(boardLayout, idx);
           const hit = new Graphics();
-          hit.rect(x, y, width, height);
-          hit.fill({ alpha: 0 });
+          hit.hitArea = new Rectangle(x, y, width, height);
           hit.interactive = true;
           hit.eventMode = "static";
           hit.on("pointerover", () => {
-            const pending = stateRef.current.pendingPathChoice;
-            if (!pending) return;
-            const option = pending.options.find(
-              (candidate) => boardProjection.displayNodeIdByNodeId[candidate.toNodeId] === field.id
-            );
-            if (!option) return;
-            setHighlightedPathEdgeId(option.edgeId);
+            const title = roundNamesRef.current.get(field.id);
+            app.canvas.title =
+              title && title !== field.name ? field.name + " · " + title : field.name;
+            const routes = routesForTile(field.id);
+            if (routes?.length === 1) setHighlightedPathEdgeId(routes[0]!.edgeId);
+          });
+          hit.on("pointerout", () => {
+            app.canvas.title = "";
           });
           hit.on("pointertap", () => {
-            const pending = stateRef.current.pendingPathChoice;
-            if (!pending) return;
-            const option = pending.options.find(
-              (candidate) => boardProjection.displayNodeIdByNodeId[candidate.toNodeId] === field.id
+            const routes = routesForTile(field.id);
+            if (!routes?.length) return;
+            if (routes.length === 1) {
+              handleSelectPathEdgeRef.current(routes[0]!.edgeId);
+              return;
+            }
+            const preferred =
+              routes.find((route) => route.edgeId === highlightedPathEdgeIdRef.current) ??
+              routes[0]!;
+            const cards = choicePanel.current?.querySelectorAll<HTMLButtonElement>(
+              "button[data-controller-focus-id]"
             );
-            if (!option) return;
-            handleSelectPathEdgeRef.current(option.edgeId);
+            cards?.forEach((card) => {
+              if (card.dataset.controllerFocusId === "game-path-" + preferred.edgeId) card.focus();
+            });
           });
           hitContainer.addChild(hit);
         });
@@ -4106,15 +4350,14 @@ export const GameScene = memo(function GameScene({
         });
         hudText.addChild(hudPlayerLabel);
 
+        let lastFieldLine = "";
         const hudFieldLabel = new Text({
           text: "",
           style: new TextStyle({
             fontFamily: "Inter,sans-serif",
-            fontSize: 11,
-            fill: uiPalette.mutedText,
-            fontWeight: "600",
-            wordWrap: true,
-            wordWrapWidth: 240,
+            fontSize: 14,
+            fill: uiPalette.text,
+            fontWeight: "700",
           }),
         });
         hudText.addChild(hudFieldLabel);
@@ -4269,29 +4512,6 @@ export const GameScene = memo(function GameScene({
         autoRollLabel.y = autoRollPanelY + autoRollPanelH / 2 - 6;
         autoRollLabel.visible = false;
         stage.addChild(createIsolatedLayer(autoRollLabel));
-
-        const antiPerkAlertG = new Graphics();
-        antiPerkAlertG.interactiveChildren = false;
-        const antiPerkAlertLayer = createIsolatedLayer(antiPerkAlertG);
-        stage.addChild(antiPerkAlertLayer);
-        const antiPerkAlert = new ClearableGraphics(antiPerkAlertG);
-
-        const antiPerkAlertLabel = new Text({
-          text: "",
-          style: new TextStyle({
-            fontFamily: "JetBrains Mono,monospace",
-            fontSize: 13,
-            fill: 0xfff2f2,
-            fontWeight: "800",
-            letterSpacing: 1.4,
-            wordWrap: true,
-            breakWords: true,
-            align: "center",
-          }),
-        });
-        antiPerkAlertLabel.anchor.set(0.5, 0.5);
-        antiPerkAlertLabel.visible = false;
-        antiPerkAlertLayer.addChild(antiPerkAlertLabel);
 
         const rewardFxG = new Graphics();
         rewardFxG.interactiveChildren = false;
@@ -4539,25 +4759,18 @@ export const GameScene = memo(function GameScene({
         bigDiceText.visible = false;
         stage.addChild(createIsolatedLayer(bigDiceText));
 
-        const offsetByPlayerIdCache = new Map<string, Point>();
-        const getOffsetByPlayerId = (playerId: string): Point => {
-          const cached = offsetByPlayerIdCache.get(playerId);
-          if (cached) return cached;
-          const hash = hashString(playerId);
-          const angle = (hash % 360) * (Math.PI / 180);
-          const radius = 8 + (hash % 3) * 6;
-          const offset = {
-            x: Math.cos(angle) * radius,
-            y: Math.sin(angle) * radius,
-          };
-          offsetByPlayerIdCache.set(playerId, offset);
-          return offset;
-        };
         const BG_REDRAW_INTERVAL = 1 / 24;
         const BOARD_FX_REDRAW_INTERVAL = 1 / 30;
         const HUD_REDRAW_INTERVAL = 1 / 30;
         let lastBgRedrawAt = Number.NEGATIVE_INFINITY;
         let lastBoardFxRedrawAt = Number.NEGATIVE_INFINITY;
+        const focusedRoads = new Set<string>();
+        let focusedSegments: PathPreviewSegment[] | undefined;
+        let paintedOptions: RouteOptions | undefined;
+        let paintedPreview: typeof previewRef.current | undefined;
+        let paintedFocus: string | null = null;
+        let paintedScale = 0;
+        let paintedSkin: BoardSkin | undefined;
         let previousShowRoundReward = false;
         let previousCanRoll: boolean | null = null;
         let previousCanFinishRound: boolean | null = null;
@@ -4568,8 +4781,6 @@ export const GameScene = memo(function GameScene({
         let bobT = 0;
         let lastFrameTs = performance.now();
         let lastTopLog = "";
-        let antiPerkAlertStart = -100;
-        let antiPerkAlertText = "";
         let roundRewardStart = -100;
         let roundRewardMoney = 0;
         let roundRewardScore = 0;
@@ -4578,17 +4789,84 @@ export const GameScene = memo(function GameScene({
         let roundRewardNextMoney = 0;
         let roundRewardNextScore = 0;
         let roundRewardLastTickStep = -1;
-        type RemoteMotion = {
-          fromIndex: number;
-          toIndex: number;
-          startSec: number;
-          durationSec: number;
-          lastSeenSec: number;
-        };
+        const slotsByIndex = new Map<number, number>();
+        const countsByIndex = new Map<number, number>();
+        const locator = new Container();
+        const you = new Text({
+          text: i18n._({ id: "gameboard.you", message: "You" }),
+          style: new TextStyle({
+            fontFamily: "Inter,sans-serif",
+            fontSize: 13,
+            fontWeight: "900",
+            fill: 0x18152c,
+          }),
+        });
+        you.anchor.set(0.5, 0.5);
+        const pinWidth = you.width + 20;
+        const marker = new Graphics();
+        marker
+          .roundRect(-pinWidth / 2, -13, pinWidth, 25, 9)
+          .fill(0xffde86)
+          .stroke({ color: 0x151633, width: 2 });
+        marker.poly([-7, 10, 7, 10, 0, 19]).fill(0xffde86);
+        locator.addChild(marker, you);
+        locator.interactiveChildren = false;
+        boardContainer.addChild(locator);
+
         const remoteMotionById = new Map<string, RemoteMotion>();
         const activeTokenLabelIds = new Set<string>();
         const seenRemoteIds = new Set<string>();
+        const remoteColors = new Map<string, number>();
+        const remoteColor = (id: string, hash: number) => {
+          const assigned = remoteColors.get(id);
+          if (assigned !== undefined) return assigned;
+          // Prefer the same ID-derived color across clients. Keep existing players'
+          // colors stable when a guest leaves or the server reorders the roster.
+          const used = new Set(remoteColors.values());
+          let color = PLAYER_COLOURS[hash % PLAYER_COLOURS.length]!;
+          for (let i = 1; i < PLAYER_COLOURS.length && used.has(color); i++) {
+            color = PLAYER_COLOURS[(hash + i) % PLAYER_COLOURS.length]!;
+          }
+          remoteColors.set(id, color);
+          return color;
+        };
         let hasReportedReady = false;
+        let cameraScale = effectiveScale();
+        const allCorners = [
+          { x: 0, y: 0 },
+          { x: rawBoardW, y: rawBoardH },
+        ];
+        let lastZoomForText = -1;
+        const highlight = (
+          g: Graphics,
+          x: number,
+          y: number,
+          width: number,
+          height: number,
+          color: number,
+          alpha: number,
+          time: number,
+          strength: number
+        ) => {
+          if (!surface) {
+            drawTileHighlight(g, x, y, width, height, color, alpha);
+            drawTileBeacon(g, x + width / 2, y + height / 2, color, time, strength);
+            return;
+          }
+          const cx = x + width / 2,
+            cy = y + height / 2,
+            rx = width * 0.49,
+            ry = height * 0.36;
+          g.ellipse(cx, cy, rx, ry).stroke({ color, alpha: alpha * 0.35, width: 9 * strength });
+          g.ellipse(cx, cy, rx, ry).stroke({ color, alpha, width: 3 * strength });
+          for (let i = 0; i < 3; i++) {
+            const angle = time * 1.35 + (i * Math.PI * 2) / 3;
+            g.circle(cx + Math.cos(angle) * rx, cy + Math.sin(angle) * ry, 2.7 * strength).fill({
+              color: 0xffffff,
+              alpha,
+            });
+          }
+        };
 
         // While the opaque full-screen round video overlay is up the board cannot be seen: the
         // game clock keeps ticking, but the scene is neither updated nor rendered. The check is a
@@ -4625,6 +4903,7 @@ export const GameScene = memo(function GameScene({
               rafId = requestAnimationFrame(renderFrame);
               return;
             }
+            syncSurface();
             const total = boardProjection.board.length;
             const board = boardProjection.board;
             const currentPlayer = s.players[s.currentPlayerIndex];
@@ -4646,6 +4925,9 @@ export const GameScene = memo(function GameScene({
               tileCentres[currentPos] ?? tileCentre(boardLayout, currentPos);
             let tokenBob = Math.sin(bobT) * 5;
             let tokenScaleY = 1;
+            let crossingFrom: Point | undefined;
+            let crossingTo: Point | undefined;
+            let crossingStep = 0;
 
             if (phase.kind === "diceResultReveal") {
               const startNodeId = s.lastTraversalPathNodeIds[0];
@@ -4686,6 +4968,11 @@ export const GameScene = memo(function GameScene({
               );
               const from = tileCentres[fromIdx] ?? tileCentre(boardLayout, fromIdx);
               const to = tileCentres[toIdx] ?? tileCentre(boardLayout, toIdx);
+              if (phase.gateStepIndices.includes(phase.stepIndex)) {
+                crossingFrom = from;
+                crossingTo = to;
+                crossingStep = stepT;
+              }
               // Arc: sine bell curve peaks at midpoint of the hop
               const arc = Math.sin(stepT * Math.PI) * 36;
 
@@ -4705,42 +4992,91 @@ export const GameScene = memo(function GameScene({
             }
 
             // ── Camera follow — lerp toward player tile (or mid-hop pos) ───
-            const targetScenePos = tokenDisplayPos; // already board-local
-            const curEffectiveScale = effectiveScale();
+            const cameraMode = appearance.cameraRef.current;
+            const steady = cameraMode === "steady" || reducedMotion?.matches;
+            const motionTime = reducedMotion?.matches ? 0 : t;
+            if (steady) tokenBob = 0;
+            const overview = cameraMode === "overview";
+            const normalZoom = surface
+              ? Math.max(boardScale, 0.96) * mapZoomMultiplierRef.current
+              : effectiveScale();
+            const right =
+              overview || s.pendingPathChoice
+                ? Math.max(W / 2, W - HUD_W - HUD_MARGIN - 16)
+                : W - cameraRightReserve(W);
+            const bottom =
+              H -
+              Math.max(
+                cameraBottomInset,
+                s.pendingPathChoice ? (choicePanel.current?.offsetHeight ?? 150) + 84 : 0
+              );
+            let target;
+            if (s.pendingPathChoice) {
+              const points = [tokenDisplayPos];
+              for (const option of s.pendingPathChoice.options) {
+                const index = displayIndexFromNodeId(
+                  boardProjection.displayNodeIdByNodeId[option.toNodeId]
+                );
+                if (tileCentres[index]) points.push(tileCentres[index]!);
+              }
+              target = fitBoard(
+                points,
+                76,
+                CAMERA_MARGIN_X,
+                82,
+                right,
+                Math.max(160, bottom),
+                normalZoom
+              );
+            } else if (overview) {
+              target = fitBoard(
+                allCorners,
+                0,
+                CAMERA_MARGIN_X,
+                CAMERA_MARGIN_Y,
+                right,
+                bottom,
+                MAX_BOARD_ZOOM
+              );
+            } else {
+              const focusY =
+                tokenDisplayPos.y +
+                (steady && phase.kind === "movingToken"
+                  ? Math.sin(Math.PI * Math.min(1, phase.stepElapsed / STEP_DURATION)) * 36
+                  : 0);
+              target = {
+                scale: normalZoom,
+                x: clampBoardOffset(
+                  W,
+                  rawBoardW * normalZoom,
+                  followCentreX(W) - tokenDisplayPos.x * normalZoom,
+                  CAMERA_MARGIN_X,
+                  cameraRightReserve(W)
+                ),
+                y: clampBoardOffset(
+                  H,
+                  rawBoardH * normalZoom,
+                  followCentreY(H) - focusY * normalZoom,
+                  CAMERA_MARGIN_Y,
+                  cameraBottomInset
+                ),
+              };
+            }
+            const follow =
+              steady || !hasReportedReady
+                ? 1
+                : 1 - Math.exp(-dt * (phase.kind === "movingToken" ? 10 : 6));
+            cameraScale = lerp(cameraScale, target.scale, follow);
+            camX = lerp(camX, target.x, follow);
+            camY = lerp(camY, target.y, follow);
+            if (Math.abs(cameraScale - target.scale) < 0.00001) cameraScale = target.scale;
+            if (Math.abs(camX - target.x) < 0.02) camX = target.x;
+            if (Math.abs(camY - target.y) < 0.02) camY = target.y;
+            const curEffectiveScale = cameraScale;
             const scaledWidth = rawBoardW * curEffectiveScale;
             const scaledHeight = rawBoardH * curEffectiveScale;
-            const targetCamX = clampBoardOffset(
-              W,
-              scaledWidth,
-              followCentreX(W) - targetScenePos.x * curEffectiveScale,
-              CAMERA_MARGIN_X,
-              cameraRightReserve(W)
-            );
-            const targetCamY = clampBoardOffset(
-              H,
-              scaledHeight,
-              followCentreY(H) - targetScenePos.y * curEffectiveScale,
-              CAMERA_MARGIN_Y,
-              cameraBottomInset
-            );
-            // Fast during hop, slow gentle drift otherwise
-            const camLerp = phase.kind === "movingToken" ? 0.08 : 0.035;
-            camX = lerp(camX, targetCamX, camLerp);
-            camY = lerp(camY, targetCamY, camLerp);
-            boardContainer.x = clampBoardOffset(
-              W,
-              scaledWidth,
-              camX + Math.sin(t * 0.42) * 6,
-              CAMERA_MARGIN_X,
-              cameraRightReserve(W)
-            );
-            boardContainer.y = clampBoardOffset(
-              H,
-              scaledHeight,
-              camY + Math.cos(t * 0.35) * 4,
-              CAMERA_MARGIN_Y,
-              cameraBottomInset
-            );
+            boardContainer.x = camX;
+            boardContainer.y = camY;
             const background =
               stateRef.current.runtimeMapOverrides.backgroundOverride ??
               stateRef.current.config.mapStyle?.background;
@@ -4755,34 +5091,122 @@ export const GameScene = memo(function GameScene({
             } else {
               updateBackgroundParallaxOffset({ x: 0, y: 0 });
             }
-            const ambientScale = 1 + Math.sin(t * 0.55) * 0.008;
-            boardContainer.scale.set(curEffectiveScale * ambientScale);
-            applyTileLabelZoom(curEffectiveScale);
-            boardContainer.rotation = Math.sin(t * 0.22) * 0.008;
-
+            boardContainer.scale.set(curEffectiveScale);
+            cullLabels(camX, camY, curEffectiveScale);
+            const pendingPathChoice = s.pendingPathChoice;
+            const focusEdgeId = pendingPathChoice
+              ? (highlightedPathEdgeIdRef.current ?? pendingPathChoice.options[0]?.edgeId ?? null)
+              : null;
+            const selected = focusEdgeId ? previewRef.current[focusEdgeId] : undefined;
+            if (selected !== focusedSegments) {
+              focusedSegments = selected;
+              focusedRoads.clear();
+              for (const segment of selected ?? []) focusedRoads.add(segment.edgeId);
+            }
+            connectorFlow.update(t, {
+              x: camX,
+              y: camY,
+              scale: curEffectiveScale,
+              width: W,
+              height: H,
+              current: tileCentres[currentPos],
+              focus: focusedRoads,
+              offsetY: surface ? 2 : 0,
+              reduced: Boolean(reducedMotion?.matches),
+            });
+            const freezeGates = reducedMotion?.matches || curEffectiveScale < 0.26;
+            if (!freezeGates || !gatesStill) {
+              const margin = 40 * curEffectiveScale;
+              for (const { from, to, x, y, update } of gates) {
+                const px = camX + x * curEffectiveScale;
+                const py = camY + y * curEffectiveScale;
+                if (
+                  !freezeGates &&
+                  (px < -margin || py < -margin || px > W + margin || py > H + margin)
+                )
+                  continue;
+                const crossing = from === crossingFrom && to === crossingTo;
+                update(freezeGates ? 0 : t, !freezeGates && crossing ? crossingStep : 0);
+              }
+              gatesStill = freezeGates;
+            }
+            // Counter-scaling every text during a camera tween would rasterize hundreds
+            // of labels per frame. Fit once per destination scale instead.
+            if (paintedRoundNames !== roundNamesRef.current) {
+              paintedRoundNames = roundNamesRef.current;
+              brd.forEach((field, index) => {
+                const labels = tileLabels[index]!;
+                const title = paintedRoundNames.get(field.id) ?? field.name;
+                if (labels.fullName !== title) {
+                  labels.fullName = title;
+                  appliedTileLabelScale = -1;
+                }
+              });
+            }
+            if (lastZoomForText !== target.scale || appliedTileLabelScale < 0) {
+              lastZoomForText = target.scale;
+              applyTileLabelZoom(target.scale);
+              lastTitleZoom = NaN;
+            }
+            positionTitles(camY, curEffectiveScale);
+            if (surface) {
+              try {
+                surface.render({
+                  x: camX,
+                  y: camY,
+                  scale: curEffectiveScale,
+                  width: W,
+                  height: H,
+                  media: Boolean(background),
+                });
+              } catch (error) {
+                fallback(error);
+              }
+            }
             // ── BG ──────────────────────────────────────────────────────────
             const shouldRedrawBackground = t - lastBgRedrawAt >= BG_REDRAW_INTERVAL;
             if (shouldRedrawBackground) {
               lastBgRedrawAt = t;
               // A map background (image / video) replaces the animated backdrop.
-              animatedBackground.container.visible = !(
-                stateRef.current.runtimeMapOverrides.backgroundOverride ??
-                stateRef.current.config.mapStyle?.background
-              );
-              if (animatedBackground.container.visible) animatedBackground.update(t);
-              starField.update(t);
+              animatedBackground.container.visible =
+                !surface &&
+                !(
+                  stateRef.current.runtimeMapOverrides.backgroundOverride ??
+                  stateRef.current.config.mapStyle?.background
+                );
+              if (animatedBackground.container.visible) animatedBackground.update(motionTime);
+              starField.update(motionTime);
             }
 
             // ── Dynamic tile highlights only (static board geometry is cached) ──
             const shouldRedrawBoardFx = t - lastBoardFxRedrawAt >= BOARD_FX_REDRAW_INTERVAL;
-            const hopHighlight = phase.kind === "movingToken" ? phase.path[phase.stepIndex] : -1;
+            const hopHighlight =
+              phase.kind === "movingToken"
+                ? displayIndexFromRawIndex(phase.path[phase.stepIndex] ?? -1)
+                : -1;
+            // Do not retessellate the entire fork or toggle every text label while waiting.
+            // Road lights and a soft halo animate independently of the preview geometry.
+            const sameFork =
+              pendingPathChoice &&
+              paintedOptions === pendingPathChoice.options &&
+              paintedPreview === previewRef.current &&
+              paintedFocus === focusEdgeId &&
+              paintedSkin === activeSkin &&
+              Math.abs(paintedScale - cameraScale) < 0.002;
+            tileFxG.alpha = pendingPathChoice ? 0.9 + 0.1 * Math.cos(motionTime * 4) : 1;
             if (shouldRedrawBoardFx) {
-              const pendingPathChoice = s.pendingPathChoice;
               lastBoardFxRedrawAt = t;
+              if (!surface) boardSweep.update(motionTime);
+            }
+            if (shouldRedrawBoardFx && !sameFork) {
+              paintedOptions = pendingPathChoice?.options;
+              paintedPreview = previewRef.current;
+              paintedFocus = focusEdgeId;
+              paintedScale = cameraScale;
+              paintedSkin = activeSkin;
               connFx.clear();
               tileFx.clear();
-              boardSweep.update(t);
-              connectorFlow.update(t);
+
               if (phase.kind !== "movingToken") {
                 const activeField = board[currentPos];
                 if (activeField) {
@@ -4791,15 +5215,15 @@ export const GameScene = memo(function GameScene({
                   const color = resolveTileColours(activeField).glow;
                   const pulse = 0.65 + 0.35 * Math.sin(t * 2.1);
                   const tileFxG = tileFx.begin();
-                  drawTileHighlight(tileFxG, x, y, width, height, color, pulse);
-                  drawTileBeacon(tileFxG, x + width / 2, y + height / 2, color, t, 0.75);
+                  highlight(tileFxG, x, y, width, height, color, pulse, motionTime, 0.85);
                 }
               }
+              routePins.visible = Boolean(pendingPathChoice);
               if (pendingPathChoice) {
+                for (const pin of routePins.children) pin.visible = false;
                 const connFxG = connFx.begin();
                 const tileFxG = tileFx.begin();
-                const focusEdgeId =
-                  highlightedPathEdgeIdRef.current ?? pendingPathChoice.options[0]?.edgeId ?? null;
+
                 const fromIndex = displayIndexFromNodeId(
                   boardProjection.displayNodeIdByNodeId[pendingPathChoice.fromNodeId] ??
                     pendingPathChoice.fromNodeId
@@ -4808,8 +5232,7 @@ export const GameScene = memo(function GameScene({
                   const { x, y } = tileOrigins[fromIndex] ?? tileOrigin(boardLayout, fromIndex);
                   const { width, height } = tileDimensions(boardLayout, fromIndex);
                   const pulse = 0.8 + 0.2 * Math.sin(t * 4.4);
-                  drawTileHighlight(tileFxG, x, y, width, height, 0xffd36a, pulse);
-                  drawTileBeacon(tileFxG, x + width / 2, y + height / 2, 0xffd36a, t * 1.2, 1.05);
+                  highlight(tileFxG, x, y, width, height, 0xffd36a, pulse, motionTime, 1.05);
                 }
 
                 pendingPathChoice.options.forEach((option, optionIndex) => {
@@ -4818,10 +5241,39 @@ export const GameScene = memo(function GameScene({
                   );
                   if (toIndex < 0) return;
 
-                  const previewSegments = pendingPathPreviewByEdgeId[option.edgeId] ?? [];
+                  let pin = routePins.children[optionIndex] as Text | undefined;
+                  if (!pin) {
+                    pin = new Text({
+                      text: String(optionIndex + 1),
+                      style: new TextStyle({
+                        fontFamily: "Inter,sans-serif",
+                        fontSize: 15,
+                        fontWeight: "900",
+                        fill: 0xffffff,
+                        stroke: { color: 0x101525, width: 5, join: "round" },
+                      }),
+                    });
+                    pin.anchor.set(0.5, 0.5);
+                    routePins.addChild(pin);
+                  }
+                  pin.visible = routesForTile(board[toIndex]!.id)?.length === 1;
+                  const dest = tileCentres[toIndex]!;
+                  const radius = tileDimensionsByIndex[toIndex]!.width * 0.42;
+                  const counterScale = clampNum(1 / cameraScale, 0.75, 4);
+                  const px = dest.x + radius + 10 * counterScale,
+                    py = dest.y - (cameraScale < 0.65 ? 0 : radius * 0.64);
+                  pin.position.set(px, py);
+                  pin.scale.set(counterScale);
+                  const pinColor = focusEdgeId === option.edgeId ? 0xffd675 : 0x98e7ff;
+                  if (pin.visible)
+                    tileFxG
+                      .circle(px, py, 12 * counterScale)
+                      .fill(0x101525)
+                      .stroke({ color: pinColor, width: 2 * counterScale });
+                  const previewSegments = previewRef.current[option.edgeId] ?? [];
                   const isFocused = option.edgeId === focusEdgeId;
                   const optionColor = isFocused
-                    ? roadPalette.gate
+                    ? 0xffd675
                     : optionIndex % 2 === 0
                       ? roadPalette.railA
                       : roadPalette.railB;
@@ -4829,29 +5281,40 @@ export const GameScene = memo(function GameScene({
                     ? 0.95 + 0.05 * Math.sin(t * 6.4)
                     : 0.52 + 0.12 * Math.sin(t * 3.1 + optionIndex);
 
-                  previewSegments.forEach((segment, previewIndex) => {
-                    drawConnectorFlow(
-                      connFxG,
-                      segment.from.x,
-                      segment.from.y,
-                      segment.to.x,
-                      segment.to.y,
-                      t * (isFocused ? 1.5 : 1.1) + previewIndex * 0.23,
-                      optionColor,
-                      isFocused ? 1.6 : 0.62
-                    );
+                  previewSegments.forEach((segment) => {
+                    if (surface && isFocused) {
+                      // Keep the selected lane legible even when a long fork forces a wide view.
+                      const lane = () =>
+                        connFxG
+                          .moveTo(segment.from.x, segment.from.y)
+                          .lineTo(segment.to.x, segment.to.y);
+                      lane().stroke({ width: 10 * counterScale, color: 0xffc45d, alpha: 0.26 });
+                      lane().stroke({ width: 3 * counterScale, color: 0xfff1a4, alpha: 0.98 });
+                    }
+                    if (!surface || !isFocused) {
+                      connFxG
+                        .moveTo(segment.from.x, segment.from.y)
+                        .lineTo(segment.to.x, segment.to.y)
+                        .stroke({
+                          color: optionColor,
+                          alpha: isFocused ? 0.9 : 0.42,
+                          width: (isFocused ? 4 : 2) * counterScale,
+                        });
+                    }
                   });
 
                   const { x, y } = tileOrigins[toIndex] ?? tileOrigin(boardLayout, toIndex);
                   const { width, height } = tileDimensions(boardLayout, toIndex);
-                  drawTileHighlight(tileFxG, x, y, width, height, optionColor, optionPulse);
-                  drawTileBeacon(
+                  highlight(
                     tileFxG,
-                    x + width / 2,
-                    y + height / 2,
+                    x,
+                    y,
+                    width,
+                    height,
                     optionColor,
-                    t * (isFocused ? 1.7 : 1.1),
-                    isFocused ? 1.1 : 0.78
+                    optionPulse,
+                    motionTime * (isFocused ? 1.7 : 1.1),
+                    isFocused ? 1.25 : 0.78
                   );
                 });
               }
@@ -4864,8 +5327,7 @@ export const GameScene = memo(function GameScene({
                   const { width, height } = tileDimensions(boardLayout, hopHighlight);
                   const color = resolveTileColours(hopField).accent;
                   const pulse = 0.72 + 0.28 * Math.sin(t * 5.2);
-                  drawTileHighlight(tileFxG, x, y, width, height, color, pulse);
-                  drawTileBeacon(tileFxG, x + width / 2, y + height / 2, color, t * 1.4, 0.95);
+                  highlight(tileFxG, x, y, width, height, color, pulse, motionTime * 1.4, 0.95);
                 }
               }
             }
@@ -4901,28 +5363,65 @@ export const GameScene = memo(function GameScene({
             }
             const localTX = tokenDisplayPos.x;
             // Sit the token in the lower part of the tile so it never covers the title.
-            const localTY = tokenDisplayPos.y + TOKEN_TILE_OFFSET_Y;
+            const tokenOffset = surface ? 7 : TOKEN_TILE_OFFSET_Y;
+            const localTY = tokenDisplayPos.y + tokenOffset;
             activeTokenLabelIds.clear();
 
             const localPlayerId = currentPlayer?.id ?? "local-player";
+            locator.visible = curEffectiveScale < 0.6 || overview;
+            if (locator.visible) {
+              locator.scale.set(1 / curEffectiveScale);
+              const title = tileLabels[currentPos];
+              const clearance =
+                surface && title?.name.visible && !title.below
+                  ? title.tileW / 2 + title.titleHeight
+                  : 31;
+              locator.position.set(localTX, localTY - clearance - 20 / curEffectiveScale);
+            }
+            countsByIndex.clear();
+            countsByIndex.set(currentPos, 1);
+            for (const other of multiplayerRemotePlayersRef.current) {
+              if (other.id === localPlayerId) continue;
+              const index = displayIndexFromRawIndex(Math.floor(other.position));
+              countsByIndex.set(index, (countsByIndex.get(index) ?? 0) + 1);
+            }
             const labelPlayerToken = (
               playerId: string,
               playerName: string,
               x: number,
-              y: number
+              y: number,
+              index: number,
+              slot: number
             ) => {
               if (!showMultiplayerPlayerNamesRef.current) return;
               const trimmedName = playerName.trim();
               if (!trimmedName) return;
+              const count = Math.min(4, countsByIndex.get(index) ?? 1);
+              const maxChars =
+                count === 1 ? MAX_PLAYER_LABEL_LENGTH : Math.max(4, Math.floor(18 / count));
               const displayName =
-                trimmedName.length > MAX_PLAYER_LABEL_LENGTH
-                  ? `${trimmedName.slice(0, MAX_PLAYER_LABEL_LENGTH - 1)}…`
+                trimmedName.length > maxChars
+                  ? `${trimmedName.slice(0, maxChars - 1)}…`
                   : trimmedName;
               const label = ensureTokenLabel(playerId);
               setTextIfChanged(label, displayName);
-              label.x = x;
-              label.y = y - 42;
-              label.visible = true;
+              // Center a color-keyed row over a shared tile. A vertical stack can
+              // obscure the preceding row in tightly spaced snake layouts.
+              const col =
+                slot === 0
+                  ? Math.floor((count - 1) / 2)
+                  : Math.floor((count - 1) / 2) + (slot % 2 ? 1 : -1) * Math.ceil(slot / 2);
+              const spacing = Math.min(75, 150 / count);
+              label.x = x + (col - (count - 1) / 2) * spacing;
+              label.y = y - (tileDimensionsByIndex[index]?.height ?? 108) / 2 - 19;
+              const tint = avatarTokenById.get(playerId)?.color ?? 0xffffff;
+              if (label.style.fill !== tint) label.style.fill = tint;
+              label.scale.set(
+                count === 1
+                  ? clampNum(1 / curEffectiveScale, 1, 1.25)
+                  : Math.min(1, (spacing - 3) / Math.max(1, label.getLocalBounds().width))
+              );
+              label.visible = !locator.visible || index !== currentPos;
               activeTokenLabelIds.add(playerId);
             };
 
@@ -4939,86 +5438,54 @@ export const GameScene = memo(function GameScene({
               localPlayerId,
               currentPlayer?.name ?? "Player",
               localTX,
-              localTY - tokenBob
+              localTY,
+              currentPos,
+              0
             );
 
             seenRemoteIds.clear();
+            slotsByIndex.clear();
+            slotsByIndex.set(currentPos, 1);
             for (const remote of multiplayerRemotePlayersRef.current) {
               if (remote.id === localPlayerId) continue;
-              const targetIndex = wrapIndex(Math.floor(remote.position), total);
+              const targetIndex = displayIndexFromRawIndex(Math.floor(remote.position));
+              const destination = tileCentres[targetIndex];
+              if (!destination) continue;
               seenRemoteIds.add(remote.id);
-
-              const existing = remoteMotionById.get(remote.id);
-              let nextMotion: RemoteMotion;
-              if (!existing) {
-                nextMotion = {
-                  fromIndex: targetIndex,
-                  toIndex: targetIndex,
-                  startSec: t,
-                  durationSec: 0,
-                  lastSeenSec: t,
-                };
-              } else {
-                const progress =
-                  existing.durationSec > 0
-                    ? clampNum((t - existing.startSec) / existing.durationSec, 0, 1)
-                    : 1;
-                const currentIndex = lerp(
-                  existing.fromIndex,
-                  existing.toIndex,
-                  easeInOutCubic(progress)
-                );
-                if (existing.toIndex !== targetIndex) {
-                  const jumpDistance = Math.abs(targetIndex - currentIndex);
-                  nextMotion = {
-                    fromIndex: currentIndex,
-                    toIndex: targetIndex,
-                    startSec: t,
-                    durationSec: clampNum(0.14 + jumpDistance * 0.16, 0.2, 1.15),
-                    lastSeenSec: t,
-                  };
-                } else {
-                  existing.lastSeenSec = t;
-                  nextMotion = existing;
-                }
-              }
-              remoteMotionById.set(remote.id, nextMotion);
-
-              const motionProgress =
-                nextMotion.durationSec > 0
-                  ? clampNum((t - nextMotion.startSec) / nextMotion.durationSec, 0, 1)
-                  : 1;
-              const displayIndex = lerp(
-                nextMotion.fromIndex,
-                nextMotion.toIndex,
-                easeInOutCubic(motionProgress)
-              );
-              const center = tileCentreAtProgress(boardLayout, displayIndex);
-              const offset = getOffsetByPlayerId(remote.id);
+              const motion = moveRemote(remoteMotionById.get(remote.id), destination, t);
+              remoteMotionById.set(remote.id, motion);
+              const center = remotePosition(motion, t);
+              const slot = slotsByIndex.get(targetIndex) ?? 0;
+              slotsByIndex.set(targetIndex, slot + 1);
+              const occupants = countsByIndex.get(targetIndex) ?? 1;
+              if (occupants > 4 && slot >= 4) continue;
               const hash = hashString(remote.id);
-              const travelArc =
-                nextMotion.toIndex !== nextMotion.fromIndex
-                  ? Math.sin(motionProgress * Math.PI) * 10
-                  : 0;
-              const remoteScale =
-                nextMotion.toIndex !== nextMotion.fromIndex
-                  ? 1 + Math.sin(motionProgress * Math.PI) * 0.16
-                  : 1;
-              const remoteTokenX = center.x + offset.x;
-              const remoteTokenY = center.y + offset.y + TOKEN_TILE_OFFSET_Y;
-              const remoteBob = Math.sin(t * 1.35 + hash) * 2.2 + travelArc;
+              const color = remoteColor(remote.id, hash);
+              const remoteTokenX =
+                center.x +
+                (slot % 2 ? 1 : -1) *
+                  Math.ceil(slot / 2) *
+                  Math.min(24, 84 / Math.min(4, occupants));
+              const remoteTokenY = center.y + tokenOffset;
+              const remoteBob = Math.sin(motionTime * 1.35 + hash) * 2.2 + center.hop * 10;
+              const remoteScale = 1 + center.hop * 0.16;
               updateAvatarToken(
                 remote.id,
-                PLAYER_COLOURS[
-                  (1 + (hash % Math.max(1, PLAYER_COLOURS.length - 1))) % PLAYER_COLOURS.length
-                ],
+                color,
                 remoteTokenX,
                 remoteTokenY,
                 remoteBob,
                 remoteScale,
                 t + hash * 0.01
               );
-              labelPlayerToken(remote.id, remote.name, remoteTokenX, remoteTokenY - remoteBob);
+              labelPlayerToken(
+                remote.id,
+                occupants > 4 && slot === 3 ? "+" + (occupants - 3) : remote.name,
+                center.x,
+                remoteTokenY,
+                targetIndex,
+                slot
+              );
             }
             for (const [tokenId, entry] of avatarTokenById) {
               if (seenAvatarTokenIds.has(tokenId)) continue;
@@ -5026,11 +5493,10 @@ export const GameScene = memo(function GameScene({
               entry.token.destroy();
               avatarTokenById.delete(tokenId);
             }
-            for (const [remoteId, motion] of remoteMotionById.entries()) {
+            for (const remoteId of remoteMotionById.keys()) {
               if (seenRemoteIds.has(remoteId)) continue;
-              if (t - motion.lastSeenSec > 2.5) {
-                remoteMotionById.delete(remoteId);
-              }
+              remoteMotionById.delete(remoteId);
+              remoteColors.delete(remoteId);
             }
             if (showMultiplayerPlayerNamesRef.current) {
               for (const [playerId, label] of tokenLabelByPlayerId.entries()) {
@@ -5048,7 +5514,10 @@ export const GameScene = memo(function GameScene({
             // ── HUD — always in screen space ───────────────────────────────────────
             // The panel is rebuilt (at most at the HUD redraw rate) only when a value it
             // shows changed; the pulse is a cheap alpha / scale update every frame.
-            const hudValues = computeHudPanelValues(s);
+            const hudValues = computeHudPanelValues(
+              s,
+              visibleBoardProgress(currentPos, total, s.sessionPhase === "completed")
+            );
             const shouldRedrawHud = t - lastHudRedrawAt >= HUD_REDRAW_INTERVAL;
             if (
               shouldRedrawHud &&
@@ -5136,11 +5605,23 @@ export const GameScene = memo(function GameScene({
               currentPlayer?.name ?? i18n._({ id: "hud.player", message: "Player" })
             );
             const currentField = board[currentPos];
-            setTextIfChanged(
-              hudFieldLabel,
-              currentField ? formatHudFieldLine(currentPos, currentField.name) : ""
-            );
-            const boardProgressPct = getBoardProgressRatio(s, currentPos) * 100;
+            const round = s.activeRound ?? s.queuedRound;
+            const fieldLine = currentField
+              ? formatHudFieldLine(
+                  currentPos + 1,
+                  (round?.fieldId === currentField.id ? round.roundName : undefined) ??
+                    roundNamesRef.current.get(currentField.id) ??
+                    currentField.name
+                )
+              : "";
+            if (fieldLine !== lastFieldLine) {
+              lastFieldLine = fieldLine;
+              hudFieldLabel.text = fitTileTitleWithEllipsis(fieldLine, HUD_W - 42, (text) => {
+                hudFieldLabel.text = text;
+                return hudFieldLabel.width;
+              });
+            }
+            const boardProgressPct = hudValues.boardProgress * 100;
             setTextIfChanged(
               hudProgressLabel,
               `${i18n._({ id: "hud.boardProgress", message: "BOARD PROGRESS" })} ${boardProgressPct.toFixed(0)}%`
@@ -5180,13 +5661,6 @@ export const GameScene = memo(function GameScene({
             const topLog = s.log[0] ?? "";
             if (topLog !== lastTopLog) {
               lastTopLog = topLog;
-              if (topLog.includes("applied anti-perk:")) {
-                antiPerkAlertText = topLog.replace(
-                  /.*applied anti-perk:/,
-                  `${i18n._({ id: "hud.antiPerkApplied", message: "ANTI-PERK APPLIED:" })}`
-                );
-                antiPerkAlertStart = t;
-              }
               if (topLog.startsWith("Round finished.")) {
                 const rewardMatch = topLog.match(/\+\$(\d+), \+(\d+) score/);
                 roundRewardMoney = Number(
@@ -5428,57 +5902,6 @@ export const GameScene = memo(function GameScene({
             if (!showRollAutoBar) {
               rollAutoBar.clear();
               rollAutoBarGate.invalidate();
-            }
-
-            antiPerkAlert.clear();
-            const alertElapsed = t - antiPerkAlertStart;
-            const alertDuration = 3.3;
-            const showAntiPerkAlert =
-              alertElapsed >= 0 && alertElapsed <= alertDuration && antiPerkAlertText.length > 0;
-            antiPerkAlertLabel.visible = showAntiPerkAlert;
-            if (showAntiPerkAlert) {
-              const progress = alertElapsed / alertDuration;
-              const fadeIn = Math.min(1, progress / 0.12);
-              const fadeOut = Math.min(1, (1 - progress) / 0.2);
-              const alpha = Math.min(fadeIn, fadeOut);
-              const pulse = 0.5 + 0.5 * Math.sin(t * 20);
-              const panelW = Math.min(640, Math.max(360, W - 80));
-              const panelPaddingX = 24;
-              const panelPaddingY = 14;
-              const panelX = W / 2 - panelW / 2;
-              const panelY = 84;
-              const shake = (1 - progress) * 2.8 * Math.sin(t * 45);
-
-              antiPerkAlertLabel.scale.set(1);
-              // Setting a style property re-renders the text texture: only when it changes.
-              if (antiPerkAlertLabel.style.wordWrapWidth !== panelW - panelPaddingX * 2) {
-                antiPerkAlertLabel.style.wordWrapWidth = panelW - panelPaddingX * 2;
-              }
-              setTextIfChanged(antiPerkAlertLabel, antiPerkAlertText);
-              const labelBounds = antiPerkAlertLabel.getLocalBounds();
-              const panelH = Math.max(54, Math.ceil(labelBounds.height + panelPaddingY * 2));
-
-              const antiPerkAlertG = antiPerkAlert.begin();
-              antiPerkAlertG.roundRect(
-                panelX - 6 + shake,
-                panelY - 6,
-                panelW + 12,
-                panelH + 12,
-                16
-              );
-              antiPerkAlertG.fill({ color: 0xff3f57, alpha: (0.14 + pulse * 0.08) * alpha });
-              antiPerkAlertG.roundRect(panelX + shake, panelY, panelW, panelH, 12);
-              antiPerkAlertG.fill({ color: 0x1b050c, alpha: 0.9 * alpha });
-              antiPerkAlertG.stroke({
-                color: 0xff6d8e,
-                alpha: (0.82 + pulse * 0.16) * alpha,
-                width: 2.3,
-              });
-
-              antiPerkAlertLabel.alpha = alpha;
-              antiPerkAlertLabel.x = W / 2 + shake;
-              antiPerkAlertLabel.y = panelY + panelH / 2;
-              antiPerkAlertLabel.scale.set(1 + (1 - progress) * 0.05 + pulse * 0.02);
             }
 
             rewardFx.clear();
@@ -5895,7 +6318,7 @@ export const GameScene = memo(function GameScene({
           initialShowAntiPerkBeatbar,
           initialShowDisconnectedHapticsStatus,
           allowDebugRoundControls,
-          lastLogMessage: state.log[0],
+          allowTestSkip,
           roadPalette: state.config.mapStyle?.roadPalette,
           onPlaybackTelemetry,
           boardSequence: boardAntiPerkSequence,
@@ -5929,6 +6352,13 @@ export const GameScene = memo(function GameScene({
         manualLossSignal={manualLossSignal}
         resumeAfterReportSignal={resumeAfterReportSignal}
       />
+      <AntiPerkAlert
+        hits={recentAntiPerkHits}
+        paused={Boolean(
+          topGameDialog || showPerkInventoryMenu || showDevPerkMenuModal || lobbyPanel
+        )}
+        playback={Boolean(state.activeRound || boardAntiPerkSequence)}
+      />
       {handyNotification && (
         <div
           role="status"
@@ -5959,7 +6389,7 @@ export const GameScene = memo(function GameScene({
         !state.pendingPerkSelection && (
           <div
             ref={setRightControlsElement}
-            className="pointer-events-none fixed bottom-4 right-4 z-[96] flex gap-2"
+            className={`pointer-events-none fixed bottom-4 right-4 flex gap-2 ${lobbyPanel ? "z-[116]" : "z-[96]"}`}
           >
             {handyConnected && (
               <button
@@ -5978,6 +6408,7 @@ export const GameScene = memo(function GameScene({
               type="button"
               className="pointer-events-auto flex h-12 items-center rounded-lg border border-rose-400/60 bg-zinc-950/80 px-4 text-sm font-semibold text-rose-200 backdrop-blur transition-colors hover:border-rose-300/80 hover:bg-rose-500/15"
               onClick={() => requestCumConfirmation()}
+              disabled={Boolean(lobbyPanel)}
               data-controller-focus-id="game-cum-open"
               title={sfwMode ? t`Report finish (C)` : t`Cum (C)`}
             >
@@ -5988,6 +6419,7 @@ export const GameScene = memo(function GameScene({
               type="button"
               className="pointer-events-auto flex h-12 items-center rounded-lg border border-indigo-300/55 bg-zinc-950/88 px-4 text-sm font-semibold text-indigo-100 backdrop-blur transition-colors hover:bg-zinc-900"
               onClick={() => setShowOptionsMenu(true)}
+              disabled={Boolean(lobbyPanel)}
               data-controller-focus-id="game-options-open"
             >
               {t`Options`}
@@ -6116,8 +6548,11 @@ export const GameScene = memo(function GameScene({
         </div>
       )}
       {state.pendingPathChoice && (
-        <div className="pointer-events-none fixed inset-x-0 bottom-5 z-50 flex justify-center px-4">
-          <div className="pointer-events-auto w-full max-w-5xl rounded-[30px] border border-amber-200/30 bg-[linear-gradient(135deg,rgba(10,18,31,0.88),rgba(17,27,46,0.96))] p-4 shadow-[0_30px_90px_rgba(0,0,0,0.45)] backdrop-blur-xl">
+        <div
+          ref={choicePanel}
+          className="pointer-events-none fixed inset-x-0 bottom-[76px] z-[97] flex justify-center px-4"
+        >
+          <div className="pointer-events-auto max-h-[38vh] overflow-y-auto w-full max-w-5xl rounded-[24px] border border-amber-200/30 bg-[linear-gradient(135deg,rgba(10,18,31,0.88),rgba(17,27,46,0.96))] p-4 shadow-[0_30px_90px_rgba(0,0,0,0.45)] backdrop-blur-xl">
             <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
               <div>
                 <div className="font-[family-name:var(--font-jetbrains-mono)] text-[11px] uppercase tracking-[0.22em] text-amber-200/80">
@@ -6127,7 +6562,7 @@ export const GameScene = memo(function GameScene({
                   {t`Choose your route`}
                 </h2>
                 <p className="mt-1 text-sm text-slate-200/85">
-                  {t`Hover, focus, or click a route to preview it on the board. You can also click the glowing destination tiles.`}
+                  {t`Hover or focus to preview. Select a route or glowing tile to move.`}
                 </p>
               </div>
               <div className="self-start rounded-full border border-amber-300/35 bg-amber-300/10 px-4 py-2 font-[family-name:var(--font-jetbrains-mono)] text-xs uppercase tracking-[0.18em] text-amber-100">
@@ -6136,10 +6571,11 @@ export const GameScene = memo(function GameScene({
                   : t`Auto-pick pending`}
               </div>
             </div>
-            <div className="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+            <div className="mt-3 grid gap-2 sm:grid-cols-2 md:grid-cols-3">
               {state.pendingPathChoice.options.map((option, index) => {
                 const isActive = option.edgeId === activePathChoiceOption?.edgeId;
                 const previewLength = pendingPathPreviewByEdgeId[option.edgeId]?.length ?? 0;
+                const roundTitle = roundNames.get(option.toNodeId);
                 return (
                   <button
                     key={option.edgeId}
@@ -6147,7 +6583,7 @@ export const GameScene = memo(function GameScene({
                     onClick={() => handleSelectPathEdgeRef.current(option.edgeId)}
                     onMouseEnter={() => setHighlightedPathEdgeId(option.edgeId)}
                     onFocus={() => setHighlightedPathEdgeId(option.edgeId)}
-                    className={`rounded-[24px] border px-4 py-4 text-left transition-all duration-150 ${
+                    className={`min-w-0 rounded-2xl border px-3 py-2 text-left transition-all duration-150 ${
                       isActive
                         ? "border-amber-200/70 bg-amber-300/12 text-white shadow-[0_0_0_1px_rgba(253,224,71,0.28)]"
                         : "border-slate-300/15 bg-slate-950/40 text-slate-100 hover:border-cyan-200/45 hover:bg-slate-900/70"
@@ -6156,25 +6592,40 @@ export const GameScene = memo(function GameScene({
                     data-controller-initial={index === 0 ? "true" : undefined}
                   >
                     <div className="flex items-start justify-between gap-3">
-                      <div>
+                      <div className="min-w-0 flex-1">
                         <div className="font-[family-name:var(--font-jetbrains-mono)] text-[11px] uppercase tracking-[0.18em] text-cyan-100/70">
                           {t`Route`} {index + 1}
                         </div>
-                        <div className="mt-1 text-lg font-bold">
+                        <div
+                          title={option.label ?? option.toFieldName}
+                          className="mt-1 line-clamp-2 text-base font-bold [overflow-wrap:anywhere]"
+                        >
                           {option.label ?? option.toFieldName}
                         </div>
                       </div>
                       <div
-                        className={`rounded-full px-3 py-1 text-[11px] font-bold uppercase tracking-[0.18em] ${isActive ? "bg-amber-200/20 text-amber-100" : "bg-slate-200/10 text-slate-200/80"}`}
+                        className={`shrink-0 rounded-full px-2 py-1 text-[11px] font-bold uppercase tracking-[0.1em] ${isActive ? "bg-amber-200/20 text-amber-100" : "bg-slate-200/10 text-slate-200/80"}`}
                       >
-                        {isActive ? t`Previewing` : t`Preview`}
+                        {t`Choose`} →
                       </div>
                     </div>
-                    <div className="mt-3 text-sm text-slate-200/88">
+                    <div
+                      title={option.toFieldName}
+                      className={
+                        option.label ? "mt-1 truncate text-sm text-slate-200/88" : "sr-only"
+                      }
+                    >
                       {t`Destination:`}{" "}
                       <span className="font-semibold text-white">{option.toFieldName}</span>
                     </div>
-                    <div className="mt-1 text-xs uppercase tracking-[0.14em] text-slate-300/70">
+                    {roundTitle &&
+                      roundTitle !== option.toFieldName &&
+                      roundTitle !== option.label && (
+                        <div className="mt-1 break-words text-base font-bold text-amber-100">
+                          {roundTitle}
+                        </div>
+                      )}
+                    <div className="mt-1 text-xs font-medium text-slate-300">
                       {option.gateCost > 0
                         ? `${t`Gate cost`} $${option.gateCost}`
                         : t`No gate cost`}
@@ -6188,13 +6639,18 @@ export const GameScene = memo(function GameScene({
         </div>
       )}
       {state.pendingPathChoice && activePathChoiceOption && (
-        <div className="pointer-events-none fixed left-1/2 top-5 z-[51] -translate-x-1/2 px-4">
-          <div className="rounded-full border border-cyan-200/35 bg-slate-950/78 px-4 py-2 text-center shadow-xl backdrop-blur-md">
+        <div
+          className="pointer-events-none fixed top-5 left-0 z-[51] flex justify-center px-4"
+          style={{ right: HUD_W + HUD_MARGIN }}
+        >
+          <div className="min-w-0 max-w-[26rem] rounded-full border border-cyan-200/35 bg-slate-950/78 px-4 py-2 text-center shadow-xl backdrop-blur-md">
             <div className="font-[family-name:var(--font-jetbrains-mono)] text-[10px] uppercase tracking-[0.22em] text-cyan-100/70">
               {t`Current Preview`}
             </div>
-            <div className="mt-1 text-sm font-semibold text-white">
-              {activePathChoiceOption.label ?? activePathChoiceOption.toFieldName}
+            <div className="mt-1 truncate text-sm font-semibold text-white">
+              {activePathChoiceOption.label ??
+                roundNames.get(activePathChoiceOption.toNodeId) ??
+                activePathChoiceOption.toFieldName}
               {activePathChoiceOption.gateCost > 0
                 ? ` • $${activePathChoiceOption.gateCost}`
                 : ` • ${t`Free`}`}
@@ -6298,13 +6754,15 @@ export const GameScene = memo(function GameScene({
                 className="w-full rounded-lg border border-cyan-400/60 bg-cyan-500/15 px-3 py-2 text-sm font-semibold text-cyan-100 hover:bg-cyan-500/25"
                 onClick={() => {
                   setShowOptionsMenu(false);
-                  setShowPerkInventoryMenu(true);
+                  if (onOpenInventory) onOpenInventory();
+                  else setShowPerkInventoryMenu(true);
                 }}
                 data-controller-focus-id="game-options-inventory"
                 data-controller-initial="true"
               >
                 {t`Perk Inventory`}
               </button>
+              <AntiPerkHistory hits={recentAntiPerkHits} />
               {[...roundOverlayOptionsActions, ...optionsActions].map((action) => (
                 <button
                   key={action.id}
@@ -6346,6 +6804,7 @@ export const GameScene = memo(function GameScene({
               aria-hidden={confirmingGiveUp || undefined}
               className={`mt-4 rounded-xl border border-indigo-400/30 bg-indigo-950/40 px-4 py-3 transition-opacity ${confirmingGiveUp ? "opacity-40" : ""}`}
             >
+              <BoardAppearance settings={appearance} />
               <p className="mb-2 text-xs font-semibold uppercase tracking-widest text-indigo-300">
                 {t`Map Zoom`}
               </p>
@@ -6360,6 +6819,7 @@ export const GameScene = memo(function GameScene({
                       MAP_ZOOM_MIN,
                       Math.round((mapZoomMultiplier - MAP_ZOOM_STEP) * 10) / 10
                     );
+                    if (appearance.camera === "overview") appearance.chooseCamera("follow");
                     setMapZoomMultiplier(next);
                     void trpc.store.set
                       .mutate({ key: MAP_ZOOM_STORE_KEY, value: next })
@@ -6386,6 +6846,7 @@ export const GameScene = memo(function GameScene({
                       MAP_ZOOM_MAX,
                       Math.round((mapZoomMultiplier + MAP_ZOOM_STEP) * 10) / 10
                     );
+                    if (appearance.camera === "overview") appearance.chooseCamera("follow");
                     setMapZoomMultiplier(next);
                     void trpc.store.set
                       .mutate({ key: MAP_ZOOM_STORE_KEY, value: next })
@@ -6403,6 +6864,7 @@ export const GameScene = memo(function GameScene({
                     id="game-options-zoom-reset"
                     className="rounded-lg border border-zinc-500/60 bg-zinc-800/50 px-2 py-1 text-xs text-zinc-300 hover:bg-zinc-700/60"
                     onClick={() => {
+                      if (appearance.camera === "overview") appearance.chooseCamera("follow");
                       setMapZoomMultiplier(MAP_ZOOM_DEFAULT);
                       void trpc.store.set
                         .mutate({ key: MAP_ZOOM_STORE_KEY, value: MAP_ZOOM_DEFAULT })

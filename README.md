@@ -1,17 +1,19 @@
-# Fap Land Party Edition(F-Land)
+# Fapland Party Edition
+
+**[Illustrated user guide](website/src/index.md)** · [Build a playlist](website/src/first.md) · [Use an AI client](website/src/ai.md) · [Connect other software](website/src/compatibility.md)
 
 Desktop board-game app built with React, Vite, and Electron. The project combines local round playback, TheHandy integration, playlist authoring, and Supabase-backed multiplayer in one package.
 
 ## What It Does
 
-F-Land is an adult-oriented party/board-game app with both solo and multiplayer flows. The current app includes:
+Fapland is an adult-oriented party/board-game app with both solo and multiplayer flows. The current app includes:
 
 - Single-player setup and results
 - Experimental Supabase multiplayer lobbies and matches
 - Local round library management
-- Round converter tooling
+- [Cut and trim overlapping rounds](website/src/cut-workflow.md)
 - Playlist workshop and export/import flows
-- Experimental map editor
+- [Advanced map editor](./website/src/maps.md) with illustrated round search, a branching route outline, freeform design and draft testing
 - Highscores and cached match history
 - TheHandy connection and sync controls
 - MultiFunPlayer multi-axis playback bridge ([setup guide](./docs/multifunplayer.md))

@@ -1,5 +1,10 @@
+import {
+  buildBoardRenderProjection,
+  visibleBoardProgress,
+  resolveProgressIndex,
+} from "../components/game/boardProjection";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { z } from "zod";
 import { InventoryDockButton } from "../components/game/InventoryDockButton";
 import { BlockCommandPalette } from "../contexts/CommandPaletteGuardContext";
@@ -252,16 +257,8 @@ function deriveInitialMultiplayerState(input: {
   const fallbackPlayer = base.players[0];
   if (!fallbackPlayer) return base;
 
-  const boardMaxIndex = Math.max(0, base.config.board.length - 1);
-  const resolvedPosition = ownProgress
-    ? Math.max(0, Math.min(boardMaxIndex, Math.floor(ownProgress.positionIndex)))
-    : fallbackPlayer.position;
-
-  const resolvedNodeId =
-    ownProgress?.positionNodeId &&
-    base.config.runtimeGraph.nodeIndexById[ownProgress.positionNodeId] !== undefined
-      ? ownProgress.positionNodeId
-      : (base.config.board[resolvedPosition]?.id ?? fallbackPlayer.currentNodeId);
+  const resolvedPosition = resolveProgressIndex(base.config, ownProgress);
+  const resolvedNodeId = base.config.board[resolvedPosition]?.id ?? fallbackPlayer.currentNodeId;
 
   const nextPlayer = {
     ...fallbackPlayer,
@@ -388,9 +385,13 @@ export const Route = createFileRoute("/multiplayer-match")({
 });
 
 function MultiplayerMatchRoute() {
+  const sfwModeEnabled = useMultiplayerSfwRedirect();
+  return sfwModeEnabled ? null : <MultiplayerMatch />;
+}
+
+function MultiplayerMatch() {
   const navigate = useNavigate();
   const { t } = useLingui();
-  const sfwModeEnabled = useMultiplayerSfwRedirect();
   const {
     search,
     initialSnapshot,
@@ -405,10 +406,6 @@ function MultiplayerMatchRoute() {
     roundProgressBarAlwaysVisible,
     moaningAvailable,
   } = Route.useLoaderData();
-
-  if (sfwModeEnabled) {
-    return null;
-  }
 
   const { connected: handyConnected } = useHandy();
 
@@ -436,20 +433,28 @@ function MultiplayerMatchRoute() {
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [antiPerkFeed, setAntiPerkFeed] = useState<MultiplayerAntiPerkEvent[]>(initialAntiPerkFeed);
-  const [selectedTargetId, setSelectedTargetId] = useState("");
-  const [selectedInventoryItemId, setSelectedInventoryItemId] = useState<string | null>(null);
+  const [requestedTargetId, setSelectedTargetId] = useState("");
+  const [requestedItemId, setSelectedInventoryItemId] = useState<string | null>(null);
   const [localState, setLocalState] = useState<GameState>(filteredInitialState);
   const [isNarrowViewport, setIsNarrowViewport] = useState(false);
+  const rosterRef = useRef<HTMLElement>(null);
+  const inventoryRef = useRef<HTMLElement>(null);
+  const hostRef = useRef<HTMLElement>(null);
+  const [isRosterOpen, setIsRosterOpen] = useState(false);
   const [isOverlayOpen, setIsOverlayOpen] = useState(false);
-  const [isLobbyControlOpen, setIsLobbyControlOpen] = useState(false);
+  const [hostPanelRequested, setIsLobbyControlOpen] = useState(false);
+  const dismissPanel = useCallback(() => {
+    setIsRosterOpen(false);
+    setIsOverlayOpen(false);
+    setIsLobbyControlOpen(false);
+  }, []);
   const [isVideoHudHotzoneActive, setIsVideoHudHotzoneActive] = useState(false);
   const [applyPerkDirectly, setApplyPerkDirectly] = useState(initialApplyDirectly);
   const [videoUiVisible, setVideoUiVisible] = useState(true);
   const [sessionNotificationQueue, setSessionNotificationQueue] = useState<
     MultiplayerSessionNotification[]
   >([]);
-  const [activeSessionNotification, setActiveSessionNotification] =
-    useState<MultiplayerSessionNotification | null>(null);
+  const activeSessionNotification = sessionNotificationQueue[0];
   const [incomingAntiPerkEvent, setIncomingAntiPerkEvent] = useState<{
     eventId: string;
     targetPlayerId: string;
@@ -461,26 +466,26 @@ function MultiplayerMatchRoute() {
   const [inventoryFxQueue, setInventoryFxQueue] = useState<
     Array<{ fxId: string; item: InventoryItem }>
   >([]);
-  const [activeInventoryFx, setActiveInventoryFx] = useState<{
-    fxId: string;
-    item: InventoryItem;
-  } | null>(null);
-  const [inventoryBadgePulse, setInventoryBadgePulse] = useState(false);
+  const activeInventoryFx = inventoryFxQueue[0];
 
-  const sessionStartedAtMsRef = useRef(Date.now());
+  const [sessionStartedAtMs] = useState(Date.now);
   const gameplayTelemetry = useGameplayTelemetrySession({
     enabled: Boolean(ownPlayerId),
     mode: "multiplayer",
     sourceId: `multiplayer:${search.lobbyId}:${ownPlayerId}`,
     playlistId: null,
     playlistName: initialSnapshot.lobby.name || "Multiplayer",
-    startedAtMs: sessionStartedAtMsRef.current,
+    startedAtMs: sessionStartedAtMs,
   });
   const localStateRef = useRef(localState);
-  localStateRef.current = localState;
+  useLayoutEffect(() => {
+    localStateRef.current = localState;
+  }, [localState]);
 
   const snapshotRef = useRef(snapshot);
-  snapshotRef.current = snapshot;
+  useLayoutEffect(() => {
+    snapshotRef.current = snapshot;
+  }, [snapshot]);
 
   const syncTimerRef = useRef<number | null>(null);
   const syncInFlightRef = useRef(false);
@@ -493,7 +498,6 @@ function MultiplayerMatchRoute() {
     new Set(initialState.players[0]?.inventory.map((entry: InventoryItem) => entry.itemId) ?? [])
   );
   const previousPlayersRef = useRef(initialSnapshot.players);
-  const sessionNotificationTimerRef = useRef<number | null>(null);
 
   const refreshSnapshot = useCallback(async () => {
     const [nextSnapshot, nextOwnPlayer] = await Promise.all([
@@ -583,10 +587,11 @@ function MultiplayerMatchRoute() {
 
   const handleGameStateChange = useCallback(
     (nextState: GameState) => {
+      if (nextState.pendingPathChoice || nextState.pendingPerkSelection) dismissPanel();
       setLocalState(nextState);
       scheduleSync();
     },
-    [scheduleSync]
+    [scheduleSync, dismissPanel]
   );
 
   const handleExternalAntiPerkEventHandled = useCallback((eventId: string) => {
@@ -608,9 +613,6 @@ function MultiplayerMatchRoute() {
     return () => {
       if (syncTimerRef.current !== null) {
         window.clearTimeout(syncTimerRef.current);
-      }
-      if (sessionNotificationTimerRef.current !== null) {
-        window.clearTimeout(sessionNotificationTimerRef.current);
       }
     };
   }, []);
@@ -721,17 +723,13 @@ function MultiplayerMatchRoute() {
   }, [ownPlayerId, snapshot]);
 
   useEffect(() => {
-    if (activeSessionNotification || sessionNotificationQueue.length === 0) return;
-    const [nextNotification, ...rest] = sessionNotificationQueue;
-    if (!nextNotification) return;
-
-    setSessionNotificationQueue(rest);
-    setActiveSessionNotification(nextNotification);
-    sessionNotificationTimerRef.current = window.setTimeout(() => {
-      sessionNotificationTimerRef.current = null;
-      setActiveSessionNotification(null);
-    }, 2400);
-  }, [activeSessionNotification, sessionNotificationQueue]);
+    if (!activeSessionNotification) return;
+    const timer = window.setTimeout(
+      () => setSessionNotificationQueue((queue) => queue.slice(1)),
+      2400
+    );
+    return () => window.clearTimeout(timer);
+  }, [activeSessionNotification]);
 
   useEffect(() => {
     if (!ownPlayerId) return;
@@ -763,6 +761,24 @@ function MultiplayerMatchRoute() {
     };
   }, [ownPlayerId, search.lobbyId]);
 
+  const players = useMemo(() => snapshot?.players ?? [], [snapshot?.players]);
+  const progressByPlayerId = snapshot?.progressByPlayerId ?? EMPTY_PROGRESS_BY_PLAYER_ID;
+  const ownLobbyPlayer = useMemo(
+    () => players.find((player) => player.id === ownPlayerId) ?? null,
+    [ownPlayerId, players]
+  );
+  const isHost = ownLobbyPlayer?.role === "host";
+
+  const targetPlayers = useMemo(
+    () =>
+      players.filter((player) => player.id !== ownPlayerId && !isTerminalPlayerState(player.state)),
+    [ownPlayerId, players]
+  );
+  const isLobbyControlOpen = isHost && hostPanelRequested;
+  const selectedTargetId = requestedTargetId
+    ? (targetPlayers.find((player) => player.id === requestedTargetId)?.id ?? "")
+    : (targetPlayers[0]?.id ?? "");
+
   useEffect(() => {
     const player = localState.players[localState.currentPlayerIndex];
     if (!player) return;
@@ -776,7 +792,7 @@ function MultiplayerMatchRoute() {
       completionReason: localState.completionReason,
       finalScore: player.score,
       completedRounds: Math.max(0, Math.floor(localState.endlessRoundsCompleted)),
-      playtimeSec: Math.max(0, Math.floor((Date.now() - sessionStartedAtMsRef.current) / 1000)),
+      playtimeSec: Math.max(0, Math.floor((Date.now() - sessionStartedAtMs) / 1000)),
       completedAtIso: new Date().toISOString(),
     };
 
@@ -813,7 +829,7 @@ function MultiplayerMatchRoute() {
           finishError instanceof Error ? finishError.message : t`Failed to finalize completed run.`
         );
       });
-  }, [gameplayTelemetry, localState, navigate, ownPlayerId, search.lobbyId]);
+  }, [gameplayTelemetry, localState, navigate, ownPlayerId, search.lobbyId, sessionStartedAtMs, t]);
 
   useEffect(() => {
     const player = localState.players[localState.currentPlayerIndex];
@@ -877,34 +893,10 @@ function MultiplayerMatchRoute() {
   ]);
 
   useEffect(() => {
-    if (activeInventoryFx || inventoryFxQueue.length === 0) return;
-    const [nextFx, ...rest] = inventoryFxQueue;
-    if (!nextFx) return;
-    setInventoryFxQueue(rest);
-    setActiveInventoryFx(nextFx);
-    setInventoryBadgePulse(true);
-
-    const pulseTimer = window.setTimeout(() => {
-      setInventoryBadgePulse(false);
-    }, 420);
-
-    const clearTimer = window.setTimeout(() => {
-      setActiveInventoryFx(null);
-    }, 920);
-
-    return () => {
-      window.clearTimeout(pulseTimer);
-      window.clearTimeout(clearTimer);
-    };
-  }, [activeInventoryFx, inventoryFxQueue]);
-
-  const players = useMemo(() => snapshot?.players ?? [], [snapshot?.players]);
-  const progressByPlayerId = snapshot?.progressByPlayerId ?? EMPTY_PROGRESS_BY_PLAYER_ID;
-  const ownLobbyPlayer = useMemo(
-    () => players.find((player) => player.id === ownPlayerId) ?? null,
-    [ownPlayerId, players]
-  );
-  const isHost = ownLobbyPlayer?.role === "host";
+    if (!activeInventoryFx) return;
+    const timer = window.setTimeout(() => setInventoryFxQueue((queue) => queue.slice(1)), 920);
+    return () => window.clearTimeout(timer);
+  }, [activeInventoryFx]);
 
   useEffect(() => {
     if (!ownLobbyPlayer || ownLobbyPlayer.state !== "kicked") return;
@@ -929,14 +921,26 @@ function MultiplayerMatchRoute() {
         .map((player) => ({
           id: player.id,
           name: player.displayName,
-          position: progressByPlayerId[player.id]?.positionIndex ?? 0,
+          position: resolveProgressIndex(localState.config, progressByPlayerId[player.id]),
         })),
-    [ownPlayerId, players, progressByPlayerId]
+    [localState.config, ownPlayerId, players, progressByPlayerId]
   );
 
+  const projection = useMemo(
+    () => buildBoardRenderProjection(localState.config.board, localState.config.runtimeGraph),
+    [localState.config.board, localState.config.runtimeGraph]
+  );
+  const visiblePositions = useMemo(() => {
+    const positions = new Map<string, number>();
+    for (const player of players) {
+      const index = resolveProgressIndex(localState.config, progressByPlayerId[player.id]);
+      const rawId = localState.config.board[index]?.id;
+      const visibleId = rawId && projection.displayNodeIdByNodeId[rawId];
+      positions.set(player.id, (visibleId ? projection.nodeIndexById[visibleId] : undefined) ?? 0);
+    }
+    return positions;
+  }, [localState.config, players, progressByPlayerId, projection]);
   const remoteHudPlayers = useMemo(() => {
-    const board = localState.config.board;
-    const maxIndex = Math.max(1, localState.config.singlePlayer.totalIndices);
     const scoreCap = Math.max(
       1,
       ...players.map((player) =>
@@ -955,13 +959,13 @@ function MultiplayerMatchRoute() {
       .filter((player) => player.id !== ownPlayerId && player.state !== "kicked")
       .map((player) => {
         const progress = progressByPlayerId[player.id];
-        const positionIndex = Math.max(0, Math.floor(progress?.positionIndex ?? 0));
+        const positionIndex = visiblePositions.get(player.id) ?? 0;
         const activeEffectsCount = toSafeActiveEffects(progress?.activeEffectsJson).length;
         const inventory = toSafeInventory(progress?.inventoryJson);
         const inventoryStacks = buildInventoryStacks(inventory);
         const score = Math.max(0, Math.floor(progress?.score ?? player.finalScore ?? 0));
         const money = Math.max(0, Math.floor(progress?.money ?? 0));
-        const boardFieldName = board[positionIndex]?.name ?? t`Unknown`;
+        const boardFieldName = projection.board[positionIndex]?.name ?? t`Unknown`;
 
         return {
           id: player.id,
@@ -969,7 +973,12 @@ function MultiplayerMatchRoute() {
           state: player.state,
           positionIndex,
           boardFieldName,
-          boardProgressPct: Math.max(0, Math.min(100, (positionIndex / maxIndex) * 100)),
+          boardProgressPct:
+            visibleBoardProgress(
+              positionIndex,
+              projection.board.length,
+              player.state === "finished" || player.state === "came"
+            ) * 100,
           score,
           money,
           scoreRatio: Math.max(0, Math.min(1, score / scoreCap)),
@@ -985,19 +994,15 @@ function MultiplayerMatchRoute() {
           b.score - a.score || b.positionIndex - a.positionIndex || a.name.localeCompare(b.name)
       );
   }, [
-    localState.config.board,
-    localState.config.economy.startingMoney,
-    localState.config.singlePlayer.totalIndices,
+    localState.config,
+    projection,
     ownPlayerId,
     players,
     progressByPlayerId,
+    visiblePositions,
+    t,
   ]);
 
-  const targetPlayers = useMemo(
-    () =>
-      players.filter((player) => player.id !== ownPlayerId && !isTerminalPlayerState(player.state)),
-    [ownPlayerId, players]
-  );
   const targetPlayerOptions = useMemo(
     () =>
       targetPlayers.map((player) => {
@@ -1005,10 +1010,10 @@ function MultiplayerMatchRoute() {
         return {
           id: player.id,
           label: player.displayName,
-          description: t`Pos ${progress?.positionIndex ?? 0} • $${progress?.money ?? 0} • Score ${progress?.score ?? player.finalScore ?? 0}`,
+          description: t`Pos ${(visiblePositions.get(player.id) ?? 0) + 1} • $${progress?.money ?? 0} • Score ${progress?.score ?? player.finalScore ?? 0}`,
         };
       }),
-    [progressByPlayerId, targetPlayers]
+    [progressByPlayerId, targetPlayers, visiblePositions, t]
   );
 
   const localPlayer = useMemo(
@@ -1016,30 +1021,10 @@ function MultiplayerMatchRoute() {
     [localState.currentPlayerIndex, localState.players]
   );
 
-  const selectedInventoryItem = useMemo(() => {
-    if (!selectedInventoryItemId || !localPlayer) return null;
-    return localPlayer.inventory.find((entry) => entry.itemId === selectedInventoryItemId) ?? null;
-  }, [localPlayer, selectedInventoryItemId]);
-
-  useEffect(() => {
-    if (!selectedTargetId && targetPlayers[0]) {
-      setSelectedTargetId(targetPlayers[0].id);
-    }
-  }, [selectedTargetId, targetPlayers]);
-
-  useEffect(() => {
-    if (!localPlayer) {
-      setSelectedInventoryItemId(null);
-      return;
-    }
-    if (
-      selectedInventoryItemId &&
-      localPlayer.inventory.some((entry) => entry.itemId === selectedInventoryItemId)
-    ) {
-      return;
-    }
-    setSelectedInventoryItemId(localPlayer.inventory[0]?.itemId ?? null);
-  }, [localPlayer, selectedInventoryItemId]);
+  const selectedInventoryItem =
+    localPlayer?.inventory.find((entry) => entry.itemId === requestedItemId) ??
+    localPlayer?.inventory[0];
+  const selectedInventoryItemId = selectedInventoryItem?.itemId ?? null;
 
   const handleUseInventoryItem = async () => {
     if (!localPlayer || !selectedInventoryItem) {
@@ -1113,8 +1098,23 @@ function MultiplayerMatchRoute() {
     ];
   const inVideoView = Boolean(localState.activeRound);
   const controlsVisible = !inVideoView || videoUiVisible;
+  const choosing = Boolean(localState.pendingPathChoice || localState.pendingPerkSelection);
   const otherPlayersVisible =
-    controlsVisible && !isOverlayOpen && (!inVideoView || isVideoHudHotzoneActive);
+    controlsVisible &&
+    !choosing &&
+    !isOverlayOpen &&
+    !isLobbyControlOpen &&
+    (inVideoView ? isVideoHudHotzoneActive : isRosterOpen);
+  const panelRef =
+    !controlsVisible || choosing
+      ? null
+      : isOverlayOpen
+        ? inventoryRef
+        : isLobbyControlOpen
+          ? hostRef
+          : !inVideoView && otherPlayersVisible && remoteHudPlayers.length
+            ? rosterRef
+            : null;
   const showVideoHotzoneHint =
     inVideoView &&
     controlsVisible &&
@@ -1183,10 +1183,7 @@ function MultiplayerMatchRoute() {
   }, [requestSnapshotRefresh, search.lobbyId]);
 
   useEffect(() => {
-    if (!inVideoView) {
-      setIsVideoHudHotzoneActive(false);
-      return;
-    }
+    if (!inVideoView) return;
 
     const handleMouseMove = (event: MouseEvent) => {
       setIsVideoHudHotzoneActive(event.clientX <= window.innerWidth * 0.25);
@@ -1201,13 +1198,9 @@ function MultiplayerMatchRoute() {
     return () => {
       window.removeEventListener("mousemove", handleMouseMove);
       window.removeEventListener("mouseleave", handleMouseLeave);
+      setIsVideoHudHotzoneActive(false);
     };
   }, [inVideoView]);
-
-  useEffect(() => {
-    if (isHost) return;
-    setIsLobbyControlOpen(false);
-  }, [isHost]);
 
   return (
     <BlockCommandPalette>
@@ -1228,7 +1221,7 @@ function MultiplayerMatchRoute() {
           )}
 
           {activeInventoryFx && (
-            <div className="pointer-events-none fixed inset-0 z-[121]">
+            <div key={activeInventoryFx.fxId} className="pointer-events-none fixed inset-0 z-[121]">
               <div
                 className={`inventory-fly-item rounded-lg border bg-zinc-950/92 px-3 py-2 text-xs shadow-[0_0_24px_rgba(0,0,0,0.35)] ${activeInventoryRarityMeta.tailwind.inventorySelected}`}
               >
@@ -1253,7 +1246,7 @@ function MultiplayerMatchRoute() {
           <GameScene
             key={`${search.lobbyId}:${ownPlayerId}`}
             initialState={initialState}
-            sessionStartedAtMs={sessionStartedAtMsRef.current}
+            sessionStartedAtMs={sessionStartedAtMs}
             installedRounds={installedRounds}
             multiplayerRemotePlayers={remotePlayers}
             showMultiplayerPlayerNames
@@ -1286,10 +1279,7 @@ function MultiplayerMatchRoute() {
                     completionReason: "gave_up",
                     finalScore,
                     completedRounds: Math.max(0, Math.floor(localState.endlessRoundsCompleted)),
-                    playtimeSec: Math.max(
-                      0,
-                      Math.floor((Date.now() - sessionStartedAtMsRef.current) / 1000)
-                    ),
+                    playtimeSec: Math.max(0, Math.floor((Date.now() - sessionStartedAtMs) / 1000)),
                     completedAtIso: new Date().toISOString(),
                   };
 
@@ -1331,9 +1321,24 @@ function MultiplayerMatchRoute() {
             intermediaryLoadingDurationSec={intermediaryLoadingDurationSec}
             intermediaryReturnPauseSec={intermediaryReturnPauseSec}
             initialShowProgressBarAlways={roundProgressBarAlwaysVisible}
+            onOpenInventory={() => {
+              if (!choosing) {
+                setIsRosterOpen(false);
+                setIsLobbyControlOpen(false);
+                setIsOverlayOpen(true);
+              }
+            }}
+            lobbyPanel={panelRef ? { scopeRef: panelRef, dismiss: dismissPanel } : undefined}
             hideInventoryButton
           />
 
+          {panelRef && !inVideoView && (
+            <div
+              aria-hidden="true"
+              className="fixed inset-0 z-[109] bg-black/15"
+              onClick={dismissPanel}
+            />
+          )}
           {showVideoHotzoneHint && (
             <div
               className="pointer-events-none fixed top-1/2 z-[113] -translate-y-1/2"
@@ -1356,7 +1361,9 @@ function MultiplayerMatchRoute() {
 
           {remoteHudPlayers.length > 0 && (
             <aside
-              className={`fixed z-[114] overflow-hidden rounded-2xl border backdrop-blur-xl transition-all duration-300 ${
+              ref={rosterRef}
+              inert={!otherPlayersVisible}
+              className={`fixed z-[114] flex flex-col overflow-hidden rounded-2xl border backdrop-blur-xl transition-all duration-300 ${
                 inVideoView
                   ? "border-cyan-200/25 bg-[linear-gradient(150deg,rgba(5,20,44,0.5),rgba(4,10,26,0.34))] shadow-[0_14px_34px_rgba(2,8,22,0.35),0_0_18px_rgba(34,211,238,0.09)]"
                   : "border-cyan-300/35 bg-[linear-gradient(150deg,rgba(5,20,44,0.92),rgba(4,10,26,0.88))] shadow-[0_18px_48px_rgba(2,8,22,0.6),0_0_26px_rgba(34,211,238,0.15)]"
@@ -1364,7 +1371,7 @@ function MultiplayerMatchRoute() {
                 otherPlayersVisible
                   ? "translate-x-0 opacity-100"
                   : "pointer-events-none -translate-x-2 opacity-0"
-              } ${isNarrowViewport ? "bottom-20 left-2 right-2 max-h-[40vh]" : "left-4 top-16 w-[340px] max-h-[calc(100vh-5.5rem)]"}`}
+              } ${isNarrowViewport ? "bottom-20 left-2 right-2 max-h-[40vh]" : "left-4 top-16 w-[340px] max-h-[calc(100vh-9rem)]"}`}
             >
               <div
                 className={`flex items-center justify-between border-b px-4 py-2.5 ${
@@ -1380,7 +1387,7 @@ function MultiplayerMatchRoute() {
                   {remoteHudPlayers.length}
                 </div>
               </div>
-              <div className="space-y-2.5 overflow-y-auto p-2.5">
+              <div className="min-h-0 space-y-2.5 overflow-y-auto p-2.5">
                 {remoteHudPlayers.map((remote) => (
                   <div
                     key={remote.id}
@@ -1497,28 +1504,53 @@ function MultiplayerMatchRoute() {
             </aside>
           )}
 
-          <InventoryDockButton
-            count={inventoryCount}
-            isOpen={isOverlayOpen}
-            onClick={() => setIsOverlayOpen((prev) => !prev)}
-            position={inVideoView ? "video-view" : "default"}
-            pulse={inventoryBadgePulse}
-            controlsVisible={controlsVisible}
-          />
+          {!choosing && !inVideoView && remoteHudPlayers.length > 0 && (
+            <button
+              type="button"
+              aria-expanded={otherPlayersVisible}
+              className="fixed top-3 left-4 z-[115] flex h-10 items-center gap-2 rounded-full border border-cyan-200/30 bg-slate-950/90 px-3 text-xs font-semibold text-cyan-50 hover:border-cyan-200 aria-expanded:bg-cyan-900"
+              onClick={() => {
+                setIsOverlayOpen(false);
+                setIsLobbyControlOpen(false);
+                setIsRosterOpen(!otherPlayersVisible);
+              }}
+            >
+              <Trans>Players</Trans> · {remoteHudPlayers.length + 1}{" "}
+              {otherPlayersVisible ? "▴" : "▾"}
+            </button>
+          )}
+          {!choosing && (
+            <InventoryDockButton
+              count={inventoryCount}
+              isOpen={isOverlayOpen}
+              onClick={() => {
+                setIsRosterOpen(false);
+                setIsLobbyControlOpen(false);
+                setIsOverlayOpen((prev) => !prev);
+              }}
+              position={inVideoView ? "video-view" : "default"}
+              pulse={Boolean(activeInventoryFx)}
+              controlsVisible={controlsVisible}
+            />
+          )}
 
-          {isHost && (
+          {isHost && !choosing && (
             <button
               type="button"
               aria-label={isLobbyControlOpen ? t`Close lobby control` : t`Open lobby control`}
               title={isLobbyControlOpen ? t`Close Lobby Control` : t`Open Lobby Control`}
               className={`fixed z-[115] flex h-12 min-w-12 items-center justify-center rounded-full border px-3 text-xs font-semibold uppercase tracking-[0.08em] backdrop-blur transition-all duration-200 ${
-                inVideoView ? "bottom-24 right-20" : "bottom-4 left-20"
+                inVideoView ? "bottom-24 right-44" : "top-3 left-40 !h-10"
               } ${controlsVisible ? "opacity-100" : "pointer-events-none opacity-0"} ${
                 isLobbyControlOpen
                   ? "border-amber-300/80 bg-amber-500/20 text-amber-100"
                   : "border-zinc-600 bg-zinc-950/95 text-zinc-100 hover:border-zinc-400"
               }`}
-              onClick={() => setIsLobbyControlOpen((prev) => !prev)}
+              onClick={() => {
+                setIsRosterOpen(false);
+                setIsOverlayOpen(false);
+                setIsLobbyControlOpen((prev) => !prev);
+              }}
             >
               <Trans>Host</Trans>
             </button>
@@ -1526,6 +1558,7 @@ function MultiplayerMatchRoute() {
 
           {isOverlayOpen && (
             <aside
+              ref={inventoryRef}
               className={`fixed z-[110] space-y-3 overflow-y-auto transition-opacity duration-200 ${
                 controlsVisible ? "opacity-100" : "pointer-events-none opacity-0"
               } ${
@@ -1589,7 +1622,7 @@ function MultiplayerMatchRoute() {
                         </div>
                         <div className="mt-1 text-zinc-300">
                           <Trans>
-                            {player.state} | Pos {progress?.positionIndex ?? 0} | ${" "}
+                            {player.state} | Pos {(visiblePositions.get(player.id) ?? 0) + 1} | ${" "}
                             {progress?.money ?? 0} | Score{" "}
                             {progress?.score ?? player.finalScore ?? 0}
                           </Trans>
@@ -1638,6 +1671,7 @@ function MultiplayerMatchRoute() {
 
           {isHost && isLobbyControlOpen && (
             <aside
+              ref={hostRef}
               className={`fixed z-[112] overflow-y-auto rounded-xl border border-amber-400/40 bg-zinc-950/92 p-3 backdrop-blur ${
                 controlsVisible ? "opacity-100" : "pointer-events-none opacity-0"
               } ${
@@ -1673,8 +1707,8 @@ function MultiplayerMatchRoute() {
                           </div>
                           <div className="text-zinc-400">
                             <Trans>
-                              {player.state} | Pos {progress?.positionIndex ?? 0} | Score{" "}
-                              {progress?.score ?? player.finalScore ?? 0}
+                              {player.state} | Pos {(visiblePositions.get(player.id) ?? 0) + 1} |
+                              Score {progress?.score ?? player.finalScore ?? 0}
                             </Trans>
                           </div>
                         </div>

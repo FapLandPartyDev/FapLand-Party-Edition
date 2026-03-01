@@ -80,7 +80,7 @@ export const AutoDetectionPanel: React.FC<AutoDetectionPanelProps> = React.memo(
               onChange={(event) => onSetPauseGapDraft(event.target.value)}
               onBlur={onCommitPauseGapDraft}
               onKeyDown={(event) => {
-                if (event.key !== "Enter") return;
+                if (event.nativeEvent.isComposing || event.key !== "Enter") return;
                 event.preventDefault();
                 onCommitPauseGapDraft();
                 (event.currentTarget as HTMLInputElement).blur();
@@ -97,7 +97,7 @@ export const AutoDetectionPanel: React.FC<AutoDetectionPanelProps> = React.memo(
               onChange={(event) => onSetMinRoundDraft(event.target.value)}
               onBlur={onCommitMinRoundDraft}
               onKeyDown={(event) => {
-                if (event.key !== "Enter") return;
+                if (event.nativeEvent.isComposing || event.key !== "Enter") return;
                 event.preventDefault();
                 onCommitMinRoundDraft();
                 (event.currentTarget as HTMLInputElement).blur();
@@ -119,8 +119,9 @@ export const AutoDetectionPanel: React.FC<AutoDetectionPanelProps> = React.memo(
               min={1}
               onChange={(event) => onSetTargetSegmentCountDraft(event.target.value)}
               onKeyDown={(event) => {
-                if (event.key !== "Enter") return;
+                if (event.nativeEvent.isComposing || event.key !== "Enter") return;
                 event.preventDefault();
+                event.currentTarget.blur();
                 onRunTargetCountAutoDetect();
               }}
               className="converter-number-input mt-1 w-full rounded-lg border border-zinc-600 bg-black/40 px-2 py-1.5 text-xs text-zinc-100"
@@ -148,7 +149,7 @@ export const AutoDetectionPanel: React.FC<AutoDetectionPanelProps> = React.memo(
               onChange={(event) => onSetTrimAllowanceDraft(event.target.value)}
               onBlur={onCommitTrimAllowanceDraft}
               onKeyDown={(event) => {
-                if (event.key !== "Enter") return;
+                if (event.nativeEvent.isComposing || event.key !== "Enter") return;
                 event.preventDefault();
                 onCommitTrimAllowanceDraft();
                 (event.currentTarget as HTMLInputElement).blur();

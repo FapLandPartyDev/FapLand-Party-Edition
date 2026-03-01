@@ -64,7 +64,7 @@ describe("per-script enhancement persistence", () => {
     mocks.get.mockResolvedValue(undefined);
     expect(await readScriptEnhancement("one.funscript")).toEqual({ enabled: false, wildness: 50 });
     await readScriptEnhancement("one.funscript");
-    expect(mocks.get).toHaveBeenCalledTimes(1);
+    expect(mocks.get).toHaveBeenCalledTimes(2);
     mocks.set.mockResolvedValue(undefined);
     await saveScriptEnhancement("one.funscript", { enabled: true, wildness: 77 });
     expect(mocks.set).toHaveBeenCalledWith({
@@ -202,4 +202,33 @@ describe("per-script enhancement keys", () => {
     const flat = { entry: { enabled: true, wildness: 40 } };
     expect(flattenScriptEnhancements(flat)).toEqual(flat);
   });
+});
+
+it("updates inherited settings while keeping explicit opt-outs until reset", async () => {
+  vi.resetModules();
+  const settings = await import("./scriptEnhancementSettings");
+  mocks.get.mockReset().mockResolvedValue(undefined);
+  mocks.set.mockReset().mockResolvedValue(undefined);
+  const defaults = {
+    enabled: true,
+    wildness: 50,
+    beatPunch: 85,
+    variation: 15,
+    phraseLength: 4 as const,
+  };
+  const custom = { enabled: false, wildness: 20 };
+  expect((await settings.readScriptEnhancement("existing")).enabled).toBe(false);
+  await settings.saveScriptEnhancement("custom", custom);
+  await settings.saveScriptEnhancementDefaults(defaults);
+  expect(await settings.readScriptEnhancement("existing")).toEqual(defaults);
+  expect(await settings.readScriptEnhancement("new")).toEqual(defaults);
+  expect(await settings.readScriptEnhancement("custom")).toEqual(custom);
+  expect(await settings.resetScriptEnhancement("custom")).toEqual(defaults);
+  await settings.saveScriptEnhancement("another", custom);
+  mocks.set.mockRejectedValueOnce(new Error("Disk unavailable"));
+  await expect(settings.resetAllScriptEnhancements()).rejects.toThrow("Disk unavailable");
+  expect(await settings.readScriptEnhancement("another")).toEqual(custom);
+  await settings.resetAllScriptEnhancements();
+  expect(mocks.set).toHaveBeenLastCalledWith({ key: settings.SCRIPT_ENHANCEMENT_KEY, value: {} });
+  expect(await settings.readScriptEnhancement("another")).toEqual(defaults);
 });

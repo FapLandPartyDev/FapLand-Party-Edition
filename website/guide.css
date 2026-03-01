@@ -1,0 +1,15 @@
+.navy {
+  --bg: #12111b;
+  --fg: #eceaf6;
+  --sidebar-bg: #191727;
+  --sidebar-active: #c4aaff;
+  --links: #8fe6dc;
+}
+.content main { line-height: 1.6; }
+.content main img { display: block; margin: 1.4em auto; border-radius: 12px; }
+.content main h2 { margin-top: 1.7em; }
+.content main table { width: 100%; }
+.content main td { vertical-align: top; }
+.content main blockquote { border-inline-start: 4px solid #9682ef; }
+.content main .checkbox-label > img { max-width: 100%; height: auto; }
+.content main .checkbox-label > img[src$=".svg"] { width: 100%; }

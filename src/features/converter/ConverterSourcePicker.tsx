@@ -10,16 +10,22 @@ import {
 } from "../../constants/experimentalFeatures";
 import { ConverterSelectionCard } from "./ConverterSelectionCard";
 import { pickConverterVideoResource } from "./sourceResource";
+import { getRoundVideoDurationMs, MAXIMUM_VIDEO_LENGTH_FILTER_MINUTES } from "./sourceFilter";
+import { SourceFilterControls } from "./SourceFilters";
 import {
-  getRoundVideoDurationMs,
-  MAXIMUM_VIDEO_LENGTH_FILTER_MINUTES,
-  meetsMinimumVideoLength,
-} from "./sourceFilter";
+  defaultFilters,
+  roundIndex,
+  searchIndex,
+  searchSources,
+  type SourceFilters,
+  type SearchIndex,
+} from "./sourceSearch";
 import { MassTrimHeroesDialog } from "./MassTrimHeroesDialog";
 
 type SourceSection = "round" | "hero" | "file" | "url";
 
 type HeroSummary = {
+  index: SearchIndex;
   id: string;
   name: string;
   author: string | null;
@@ -29,6 +35,10 @@ type HeroSummary = {
 };
 
 type ConverterSourcePickerProps = {
+  filters?: SourceFilters;
+  onFiltersChange?: (filters: SourceFilters) => void;
+  heroQuery?: string;
+  onHeroQueryChange?: (value: string) => void;
   section: SourceSection;
   localFunscriptUri: string | null;
   onSelectRound: (roundId: string) => void;
@@ -146,13 +156,53 @@ export const ConverterSourcePicker: React.FC<ConverterSourcePickerProps> = React
     onSearchEroScripts,
     minimumVideoLengthMinutes,
     onMinimumVideoLengthChange,
+    filters: externalFilters,
+    onFiltersChange,
+    heroQuery,
+    onHeroQueryChange,
     selectionError = null,
   }) => {
     const { t } = useLingui();
     const [rounds, setRounds] = useState<InstalledRound[]>([]);
     const [heroes, setHeroes] = useState<HeroSummary[]>([]);
     const [isLoading, setIsLoading] = useState(true);
-    const [searchQuery, setSearchQuery] = useState("");
+    const [localFilters, setLocalFilters] = useState(defaultFilters);
+    const [localHero, setLocalHero] = useState("");
+    const filters = externalFilters ?? localFilters;
+    const setFilters = onFiltersChange ?? setLocalFilters;
+    const heroSearch = heroQuery ?? localHero;
+    const searchQuery = section === "round" ? filters.query : heroSearch;
+    const setSearchQuery = (query: string) =>
+      section === "round"
+        ? setFilters({ ...filters, query })
+        : (onHeroQueryChange ?? setLocalHero)(query);
+    const input = React.useRef<HTMLInputElement>(null);
+    const results = React.useRef<HTMLDivElement>(null);
+    React.useLayoutEffect(() => {
+      const scroller = input.current?.closest("[data-source-scroll]");
+      if (scroller) scroller.scrollTop = 0;
+    }, [searchQuery, filters, minimumVideoLengthMinutes, section]);
+    const [limit, setLimit] = useState(60);
+    useEffect(() => {
+      function focus(e: KeyboardEvent) {
+        if (
+          !input.current ||
+          e.defaultPrevented ||
+          e.isComposing ||
+          e.altKey ||
+          e.shiftKey ||
+          !(e.ctrlKey || e.metaKey) ||
+          e.key.toLowerCase() !== "f" ||
+          document.querySelector('dialog[open],[aria-modal="true"]')
+        )
+          return;
+        e.preventDefault();
+        input.current.focus();
+        input.current.select();
+      }
+      window.addEventListener("keydown", focus);
+      return () => window.removeEventListener("keydown", focus);
+    }, []);
     const [websiteVideoUrl, setWebsiteVideoUrl] = useState("");
     const [websiteFunscriptUrl, setWebsiteFunscriptUrl] = useState("");
     const [websiteFunscriptFileUri, setWebsiteFunscriptFileUri] = useState<string | null>(null);
@@ -187,12 +237,16 @@ export const ConverterSourcePicker: React.FC<ConverterSourcePickerProps> = React
           );
           setRounds(standaloneRounds);
 
+          const groups = new Map<string, InstalledRound[]>();
+          for (const row of allRounds) {
+            if (!row.heroId || !pickConverterVideoResource(row.resources)) continue;
+            const group = groups.get(row.heroId) ?? [];
+            group.push(row);
+            groups.set(row.heroId, group);
+          }
           const heroSummaries: HeroSummary[] = allHeroes
             .map((hero) => {
-              const heroRounds = allRounds.filter(
-                (round) =>
-                  round.heroId === hero.id && pickConverterVideoResource(round.resources) !== null
-              );
+              const heroRounds = groups.get(hero.id) ?? [];
               const totalDurationMs = heroRounds.reduce(
                 (sum, round) => sum + (round.endTime ?? 0) - (round.startTime ?? 0),
                 0
@@ -202,6 +256,12 @@ export const ConverterSourcePicker: React.FC<ConverterSourcePickerProps> = React
                 name: hero.name,
                 author: hero.author ?? null,
                 description: hero.description ?? null,
+                index: searchIndex(
+                  hero.name,
+                  hero.author,
+                  hero.description,
+                  heroRounds.map((row) => row.name).join(" ")
+                ),
                 roundCount: heroRounds.length,
                 totalDurationMs,
               };
@@ -224,19 +284,33 @@ export const ConverterSourcePicker: React.FC<ConverterSourcePickerProps> = React
       };
     }, [dataVersion]);
 
-    const filteredRounds = useMemo(() => {
-      const query = searchQuery.trim().toLowerCase();
-
-      return rounds.filter((round) => {
-        const searchText = [round.name, round.author ?? "", round.description ?? ""]
-          .join(" ")
-          .toLowerCase();
-        return (
-          (!query || searchText.includes(query)) &&
-          meetsMinimumVideoLength(getRoundVideoDurationMs(round), minimumVideoLengthMinutes)
-        );
-      });
-    }, [minimumVideoLengthMinutes, rounds, searchQuery]);
+    const indexedRounds = useMemo(
+      () =>
+        rounds.map((row) => {
+          const resource = pickConverterVideoResource(row.resources);
+          return {
+            id: row.id,
+            row,
+            createdAt: row.createdAt,
+            videoDurationMs: getRoundVideoDurationMs(row),
+            funscriptUri: resource?.funscriptUri,
+            index: roundIndex(
+              row.name,
+              row.author,
+              row.description,
+              resource?.videoUri,
+              resource?.funscriptUri,
+              row.type
+            ),
+          };
+        }),
+      [rounds]
+    );
+    const filteredRounds = useMemo(
+      () =>
+        searchSources(indexedRounds, filters, minimumVideoLengthMinutes).map((item) => item.row),
+      [indexedRounds, filters, minimumVideoLengthMinutes]
+    );
 
     // Keep each grid row uniform: if any card in a row has a thumbnail, the
     // thumbnail-less cards in that row get a 16:9 placeholder instead of a strip.
@@ -249,16 +323,11 @@ export const ConverterSourcePicker: React.FC<ConverterSourcePickerProps> = React
       return rows;
     }, [filteredRounds, gridColumns]);
 
-    const filteredHeroes = useMemo(() => {
-      const query = searchQuery.trim().toLowerCase();
-      if (!query) return heroes;
-      return heroes.filter((hero) => {
-        const searchText = [hero.name, hero.author ?? "", hero.description ?? ""]
-          .join(" ")
-          .toLowerCase();
-        return searchText.includes(query);
-      });
-    }, [heroes, searchQuery]);
+    const filteredHeroes = useMemo(
+      () => searchSources(heroes, { ...defaultFilters, query: heroSearch }),
+      [heroes, heroSearch]
+    );
+    const resultCount = section === "round" ? filteredRounds.length : filteredHeroes.length;
 
     const selectionErrorAlert = selectionError ? (
       <div
@@ -482,10 +551,36 @@ export const ConverterSourcePicker: React.FC<ConverterSourcePickerProps> = React
           >
             {selectionErrorAlert}
             <input
-              type="text"
+              ref={input}
+              type="search"
+              aria-label={section === "round" ? "Find standalone rounds" : "Find heroes"}
+              onKeyDown={(e) => {
+                if (e.nativeEvent.isComposing) return;
+                if (e.key === "ArrowDown" && resultCount) {
+                  e.preventDefault();
+                  results.current?.querySelector<HTMLElement>('[role="button"]')?.focus();
+                  return;
+                }
+                if (e.key === "Escape") {
+                  e.preventDefault();
+                  setSearchQuery("");
+                }
+                if (e.key === "Enter" && !e.repeat && !isLoading && resultCount) {
+                  e.preventDefault();
+                  if (section === "round") onSelectRound(filteredRounds[0].id);
+                  else onSelectHero(filteredHeroes[0].id);
+                }
+              }}
               value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder={t`Search ${section === "round" ? "rounds" : "heroes"}...`}
+              onChange={(e) => {
+                setLimit(60);
+                setSearchQuery(e.target.value);
+              }}
+              placeholder={
+                section === "round"
+                  ? "Search rounds, authors or filenames…"
+                  : "Search heroes, authors or round names…"
+              }
               className="w-full rounded-xl border border-zinc-700/80 bg-black/40 px-4 py-2 text-sm text-zinc-100 outline-none transition-colors focus:border-violet-400/60 focus:ring-2 focus:ring-violet-400/20"
             />
             {section === "round" ? (
@@ -533,6 +628,29 @@ export const ConverterSourcePicker: React.FC<ConverterSourcePickerProps> = React
                 <Trans>Mass Trim Heroes</Trans>
               </button>
             )}
+            <div className="col-span-full flex items-center justify-between gap-2">
+              {section === "round" ? (
+                <SourceFilterControls
+                  filters={filters}
+                  change={setFilters}
+                  minimum={minimumVideoLengthMinutes}
+                  count={resultCount}
+                  total={rounds.length}
+                  reset={() => {
+                    setFilters(defaultFilters);
+                    onMinimumVideoLengthChange(0);
+                    input.current?.focus();
+                  }}
+                />
+              ) : (
+                <span className="text-xs text-zinc-400" role="status">
+                  {resultCount} of {heroes.length} heroes
+                </span>
+              )}
+              <span className="hidden text-xs text-zinc-400 xl:block">
+                Ctrl/Cmd + F to find · Enter opens first
+              </span>
+            </div>
           </div>
         </div>
 
@@ -542,14 +660,14 @@ export const ConverterSourcePicker: React.FC<ConverterSourcePickerProps> = React
           filteredRounds.length === 0 ? (
             <div className="rounded-2xl border border-zinc-700/50 bg-black/20 p-8 text-center">
               <p className="text-sm text-zinc-400">
-                {searchQuery.trim() || minimumVideoLengthMinutes > 0
+                {searchQuery.trim() || filters.script !== "all" || minimumVideoLengthMinutes > 0
                   ? t`No rounds match your filters.`
                   : t`No standalone rounds available. Install some rounds first.`}
               </p>
             </div>
           ) : (
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              {filteredRounds.map((round, index) => {
+            <div ref={results} className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {filteredRounds.slice(0, limit).map((round, index) => {
                 const resource = pickConverterVideoResource(round.resources);
                 const durationMs = getRoundVideoDurationMs(round);
                 return (
@@ -583,8 +701,8 @@ export const ConverterSourcePicker: React.FC<ConverterSourcePickerProps> = React
             </p>
           </div>
         ) : (
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {filteredHeroes.map((hero) => (
+          <div ref={results} className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {filteredHeroes.slice(0, limit).map((hero) => (
               <ConverterSelectionCard
                 key={hero.id}
                 kind="hero"
@@ -597,6 +715,14 @@ export const ConverterSourcePicker: React.FC<ConverterSourcePickerProps> = React
               />
             ))}
           </div>
+        )}
+        {!isLoading && resultCount > limit && (
+          <button
+            className="rounded-lg border border-zinc-700 bg-zinc-900 p-3 text-sm text-white hover:bg-zinc-800"
+            onClick={() => setLimit((n) => n + 60)}
+          >
+            Show more · {resultCount - limit} remaining
+          </button>
         )}
         {massTrimOpen ? (
           <MassTrimHeroesDialog

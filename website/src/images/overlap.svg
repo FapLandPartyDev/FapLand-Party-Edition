@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="780" height="205" viewBox="0 0 780 205" font-family="system-ui, sans-serif">
+<title>Overlap on  ·  select Lake before cutting</title>
+<desc>Ridge spans 10–27 seconds. Lake spans 18–32. Both cover 18–27.</desc>
+<rect x="0" y="0" width="780" height="205" rx="9" fill="#19172b"/>
+<text x="24" y="34" font-size="20" fill="#f2effc" font-weight="700">Overlap on  ·  select Lake before cutting</text>
+<rect x="360" y="69" width="225" height="122" rx="9" fill="#393250"/><text x="22" y="109" font-size="17" fill="#f2effc" font-weight="500">Ridge</text><text x="22" y="165" font-size="17" fill="#89ead4" font-weight="500">Lake</text><rect x="160" y="82" width="425" height="42" rx="9" fill="#51427d"/><rect x="360" y="139" width="350" height="42" rx="9" fill="#195555"/><text x="380" y="109" font-size="17" fill="#f2effc" font-weight="500">9 s shared</text><text x="380" y="166" font-size="17" fill="#89ead4" font-weight="500">Selected</text><text x="148" y="62" font-size="15" fill="#c4acff" font-weight="500">10 s</text><text x="348" y="62" font-size="15" fill="#c4acff" font-weight="500">18 s</text><text x="573" y="62" font-size="15" fill="#c4acff" font-weight="500">27 s</text><text x="698" y="62" font-size="15" fill="#c4acff" font-weight="500">32 s</text>
+</svg>

@@ -1,0 +1,1112 @@
+{
+  "format": "f-land.playlist",
+  "version": 2,
+  "metadata": {
+    "name": "Astral Ruins",
+    "description": "A branching expedition through floating temples. Random rounds use the installed library."
+  },
+  "config": {
+    "playlistVersion": 4,
+    "saveMode": "checkpoint",
+    "dice": {
+      "min": 1,
+      "max": 3
+    },
+    "perkSelection": {},
+    "perkPool": {
+      "enabledPerkIds": [
+        "loaded-dice",
+        "steady-steps",
+        "high-roller",
+        "pause",
+        "skip",
+        "heal",
+        "shield",
+        "doubler"
+      ],
+      "enabledAntiPerkIds": [
+        "cold-streak",
+        "jammed-dice",
+        "score-leech"
+      ]
+    },
+    "probabilityScaling": {},
+    "economy": {
+      "startingMoney": 120
+    },
+    "boardConfig": {
+      "mode": "graph",
+      "startNodeId": "star-0",
+      "nodes": [
+        {
+          "id": "star-0",
+          "kind": "start",
+          "name": "Arrival 1",
+          "styleHint": {
+            "x": 0,
+            "y": 0,
+            "size": 1.38,
+            "color": "#74fff1"
+          }
+        },
+        {
+          "id": "star-1",
+          "kind": "randomRound",
+          "name": "Trial 2",
+          "styleHint": {
+            "x": 300,
+            "y": -277,
+            "size": 1,
+            "color": "#ffce69"
+          },
+          "selectionMode": "installed"
+        },
+        {
+          "id": "star-2",
+          "kind": "event",
+          "name": "Rift 3",
+          "styleHint": {
+            "x": 300,
+            "y": 73,
+            "size": 1,
+            "color": "#ff647f"
+          }
+        },
+        {
+          "id": "star-3",
+          "kind": "perk",
+          "name": "Relic 4",
+          "styleHint": {
+            "x": 300,
+            "y": 423,
+            "size": 1,
+            "color": "#d693ff"
+          }
+        },
+        {
+          "id": "star-4",
+          "kind": "campfire",
+          "name": "Ember 5",
+          "styleHint": {
+            "x": 600,
+            "y": -613,
+            "size": 1,
+            "color": "#ff9650"
+          },
+          "pauseBonusMs": 15000
+        },
+        {
+          "id": "star-5",
+          "kind": "randomRound",
+          "name": "Trial 6",
+          "styleHint": {
+            "x": 600,
+            "y": -263,
+            "size": 1,
+            "color": "#ffce69"
+          },
+          "selectionMode": "installed"
+        },
+        {
+          "id": "star-6",
+          "kind": "catapult",
+          "name": "Launch 7",
+          "styleHint": {
+            "x": 600,
+            "y": 87,
+            "size": 1,
+            "color": "#68dcff"
+          },
+          "catapultForward": 2,
+          "catapultLandingOnly": true
+        },
+        {
+          "id": "star-7",
+          "kind": "path",
+          "name": "Causeway 8",
+          "styleHint": {
+            "x": 600,
+            "y": 437,
+            "size": 0.84,
+            "color": "#97b9ee"
+          }
+        },
+        {
+          "id": "star-8",
+          "kind": "safePoint",
+          "name": "Haven 9",
+          "styleHint": {
+            "x": 600,
+            "y": 787,
+            "size": 1,
+            "color": "#6dffb8"
+          },
+          "checkpointRestMs": 12000
+        },
+        {
+          "id": "star-9",
+          "kind": "randomRound",
+          "name": "Trial 10",
+          "styleHint": {
+            "x": 900,
+            "y": -494,
+            "size": 1,
+            "color": "#ffce69"
+          },
+          "selectionMode": "installed"
+        },
+        {
+          "id": "star-10",
+          "kind": "path",
+          "name": "Causeway 11",
+          "styleHint": {
+            "x": 900,
+            "y": -144,
+            "size": 0.84,
+            "color": "#97b9ee"
+          }
+        },
+        {
+          "id": "star-11",
+          "kind": "randomRound",
+          "name": "Trial 12",
+          "styleHint": {
+            "x": 900,
+            "y": 206,
+            "size": 1,
+            "color": "#ffce69"
+          },
+          "selectionMode": "installed"
+        },
+        {
+          "id": "star-12",
+          "kind": "event",
+          "name": "Rift 13",
+          "styleHint": {
+            "x": 900,
+            "y": 556,
+            "size": 1,
+            "color": "#ff647f"
+          }
+        },
+        {
+          "id": "star-13",
+          "kind": "perk",
+          "name": "Relic 14",
+          "styleHint": {
+            "x": 1200,
+            "y": -400,
+            "size": 1,
+            "color": "#d693ff"
+          }
+        },
+        {
+          "id": "star-14",
+          "kind": "campfire",
+          "name": "Ember 15",
+          "styleHint": {
+            "x": 1200,
+            "y": -50,
+            "size": 1,
+            "color": "#ff9650"
+          },
+          "pauseBonusMs": 15000
+        },
+        {
+          "id": "star-15",
+          "kind": "randomRound",
+          "name": "Trial 16",
+          "styleHint": {
+            "x": 1200,
+            "y": 300,
+            "size": 1,
+            "color": "#ffce69"
+          },
+          "selectionMode": "installed"
+        },
+        {
+          "id": "star-16",
+          "kind": "catapult",
+          "name": "Launch 17",
+          "styleHint": {
+            "x": 1500,
+            "y": -616,
+            "size": 1,
+            "color": "#68dcff"
+          },
+          "catapultForward": 2,
+          "catapultLandingOnly": true
+        },
+        {
+          "id": "star-17",
+          "kind": "path",
+          "name": "Causeway 18",
+          "styleHint": {
+            "x": 1500,
+            "y": -266,
+            "size": 0.84,
+            "color": "#97b9ee"
+          }
+        },
+        {
+          "id": "star-18",
+          "kind": "safePoint",
+          "name": "Haven 19",
+          "styleHint": {
+            "x": 1500,
+            "y": 84,
+            "size": 1,
+            "color": "#6dffb8"
+          },
+          "checkpointRestMs": 12000
+        },
+        {
+          "id": "star-19",
+          "kind": "event",
+          "name": "Rift 20",
+          "styleHint": {
+            "x": 1500,
+            "y": 434,
+            "size": 1,
+            "color": "#ff647f"
+          }
+        },
+        {
+          "id": "star-20",
+          "kind": "path",
+          "name": "Causeway 21",
+          "styleHint": {
+            "x": 1800,
+            "y": -759,
+            "size": 0.84,
+            "color": "#97b9ee"
+          }
+        },
+        {
+          "id": "star-21",
+          "kind": "randomRound",
+          "name": "Trial 22",
+          "styleHint": {
+            "x": 1800,
+            "y": -409,
+            "size": 1,
+            "color": "#ffce69"
+          },
+          "selectionMode": "installed"
+        },
+        {
+          "id": "star-22",
+          "kind": "event",
+          "name": "Rift 23",
+          "styleHint": {
+            "x": 1800,
+            "y": -59,
+            "size": 1,
+            "color": "#ff647f"
+          }
+        },
+        {
+          "id": "star-23",
+          "kind": "perk",
+          "name": "Relic 24",
+          "styleHint": {
+            "x": 1800,
+            "y": 291,
+            "size": 1,
+            "color": "#d693ff"
+          }
+        },
+        {
+          "id": "star-24",
+          "kind": "campfire",
+          "name": "Ember 25",
+          "styleHint": {
+            "x": 1800,
+            "y": 641,
+            "size": 1,
+            "color": "#ff9650"
+          },
+          "pauseBonusMs": 15000
+        },
+        {
+          "id": "star-25",
+          "kind": "randomRound",
+          "name": "Trial 26",
+          "styleHint": {
+            "x": 2100,
+            "y": -330,
+            "size": 1,
+            "color": "#ffce69"
+          },
+          "selectionMode": "installed"
+        },
+        {
+          "id": "star-26",
+          "kind": "catapult",
+          "name": "Launch 27",
+          "styleHint": {
+            "x": 2100,
+            "y": 20,
+            "size": 1,
+            "color": "#68dcff"
+          },
+          "catapultForward": 2,
+          "catapultLandingOnly": true
+        },
+        {
+          "id": "star-27",
+          "kind": "path",
+          "name": "Causeway 28",
+          "styleHint": {
+            "x": 2100,
+            "y": 370,
+            "size": 0.84,
+            "color": "#97b9ee"
+          }
+        },
+        {
+          "id": "star-28",
+          "kind": "safePoint",
+          "name": "Haven 29",
+          "styleHint": {
+            "x": 2400,
+            "y": 83,
+            "size": 1.38,
+            "color": "#6dffb8"
+          },
+          "checkpointRestMs": 12000
+        },
+        {
+          "id": "star-29",
+          "kind": "randomRound",
+          "name": "Trial 30",
+          "styleHint": {
+            "x": 2700,
+            "y": -271,
+            "size": 1,
+            "color": "#ffce69"
+          },
+          "selectionMode": "installed"
+        },
+        {
+          "id": "star-30",
+          "kind": "path",
+          "name": "Causeway 31",
+          "styleHint": {
+            "x": 2700,
+            "y": 79,
+            "size": 0.84,
+            "color": "#97b9ee"
+          }
+        },
+        {
+          "id": "star-31",
+          "kind": "randomRound",
+          "name": "Trial 32",
+          "styleHint": {
+            "x": 2700,
+            "y": 429,
+            "size": 1,
+            "color": "#ffce69"
+          },
+          "selectionMode": "installed"
+        },
+        {
+          "id": "star-32",
+          "kind": "event",
+          "name": "Rift 33",
+          "styleHint": {
+            "x": 3000,
+            "y": -514,
+            "size": 1,
+            "color": "#ff647f"
+          }
+        },
+        {
+          "id": "star-33",
+          "kind": "perk",
+          "name": "Relic 34",
+          "styleHint": {
+            "x": 3000,
+            "y": -164,
+            "size": 1,
+            "color": "#d693ff"
+          }
+        },
+        {
+          "id": "star-34",
+          "kind": "campfire",
+          "name": "Ember 35",
+          "styleHint": {
+            "x": 3000,
+            "y": 186,
+            "size": 1,
+            "color": "#ff9650"
+          },
+          "pauseBonusMs": 15000
+        },
+        {
+          "id": "star-35",
+          "kind": "randomRound",
+          "name": "Trial 36",
+          "styleHint": {
+            "x": 3000,
+            "y": 536,
+            "size": 1,
+            "color": "#ffce69"
+          },
+          "selectionMode": "installed"
+        },
+        {
+          "id": "star-36",
+          "kind": "catapult",
+          "name": "Launch 37",
+          "styleHint": {
+            "x": 3300,
+            "y": -766,
+            "size": 1,
+            "color": "#68dcff"
+          },
+          "catapultForward": 2,
+          "catapultLandingOnly": true
+        },
+        {
+          "id": "star-37",
+          "kind": "path",
+          "name": "Causeway 38",
+          "styleHint": {
+            "x": 3300,
+            "y": -416,
+            "size": 0.84,
+            "color": "#97b9ee"
+          }
+        },
+        {
+          "id": "star-38",
+          "kind": "safePoint",
+          "name": "Haven 39",
+          "styleHint": {
+            "x": 3300,
+            "y": -66,
+            "size": 1,
+            "color": "#6dffb8"
+          },
+          "checkpointRestMs": 12000
+        },
+        {
+          "id": "star-39",
+          "kind": "event",
+          "name": "Rift 40",
+          "styleHint": {
+            "x": 3300,
+            "y": 284,
+            "size": 1,
+            "color": "#ff647f"
+          }
+        },
+        {
+          "id": "star-40",
+          "kind": "randomRound",
+          "name": "Trial 41",
+          "styleHint": {
+            "x": 3300,
+            "y": 634,
+            "size": 1,
+            "color": "#ffce69"
+          },
+          "selectionMode": "installed"
+        },
+        {
+          "id": "star-41",
+          "kind": "randomRound",
+          "name": "Trial 42",
+          "styleHint": {
+            "x": 3600,
+            "y": -440,
+            "size": 1,
+            "color": "#ffce69"
+          },
+          "selectionMode": "installed"
+        },
+        {
+          "id": "star-42",
+          "kind": "event",
+          "name": "Rift 43",
+          "styleHint": {
+            "x": 3600,
+            "y": -90,
+            "size": 1,
+            "color": "#ff647f"
+          }
+        },
+        {
+          "id": "star-43",
+          "kind": "perk",
+          "name": "Relic 44",
+          "styleHint": {
+            "x": 3600,
+            "y": 260,
+            "size": 1,
+            "color": "#d693ff"
+          }
+        },
+        {
+          "id": "star-44",
+          "kind": "end",
+          "name": "Crown 45",
+          "styleHint": {
+            "x": 3900,
+            "y": -42,
+            "size": 1.38,
+            "color": "#ffe191"
+          }
+        }
+      ],
+      "edges": [
+        {
+          "id": "link-0",
+          "fromNodeId": "star-0",
+          "toNodeId": "star-1",
+          "gateCost": 0,
+          "weight": 1
+        },
+        {
+          "id": "link-1",
+          "fromNodeId": "star-0",
+          "toNodeId": "star-2",
+          "gateCost": 30,
+          "weight": 1
+        },
+        {
+          "id": "link-2",
+          "fromNodeId": "star-0",
+          "toNodeId": "star-3",
+          "gateCost": 30,
+          "weight": 1
+        },
+        {
+          "id": "link-3",
+          "fromNodeId": "star-1",
+          "toNodeId": "star-4",
+          "gateCost": 0,
+          "weight": 1
+        },
+        {
+          "id": "link-4",
+          "fromNodeId": "star-1",
+          "toNodeId": "star-5",
+          "gateCost": 0,
+          "weight": 1
+        },
+        {
+          "id": "link-5",
+          "fromNodeId": "star-1",
+          "toNodeId": "star-6",
+          "gateCost": 0,
+          "weight": 1
+        },
+        {
+          "id": "link-6",
+          "fromNodeId": "star-2",
+          "toNodeId": "star-6",
+          "gateCost": 0,
+          "weight": 1
+        },
+        {
+          "id": "link-7",
+          "fromNodeId": "star-2",
+          "toNodeId": "star-7",
+          "gateCost": 0,
+          "weight": 1
+        },
+        {
+          "id": "link-8",
+          "fromNodeId": "star-3",
+          "toNodeId": "star-8",
+          "gateCost": 0,
+          "weight": 1
+        },
+        {
+          "id": "link-9",
+          "fromNodeId": "star-4",
+          "toNodeId": "star-9",
+          "gateCost": 0,
+          "weight": 1
+        },
+        {
+          "id": "link-10",
+          "fromNodeId": "star-4",
+          "toNodeId": "star-10",
+          "gateCost": 0,
+          "weight": 1
+        },
+        {
+          "id": "link-11",
+          "fromNodeId": "star-5",
+          "toNodeId": "star-9",
+          "gateCost": 0,
+          "weight": 1
+        },
+        {
+          "id": "link-12",
+          "fromNodeId": "star-5",
+          "toNodeId": "star-10",
+          "gateCost": 30,
+          "weight": 1
+        },
+        {
+          "id": "link-13",
+          "fromNodeId": "star-5",
+          "toNodeId": "star-11",
+          "gateCost": 30,
+          "weight": 1
+        },
+        {
+          "id": "link-14",
+          "fromNodeId": "star-6",
+          "toNodeId": "star-10",
+          "gateCost": 0,
+          "weight": 1
+        },
+        {
+          "id": "link-15",
+          "fromNodeId": "star-6",
+          "toNodeId": "star-11",
+          "gateCost": 0,
+          "weight": 1
+        },
+        {
+          "id": "link-16",
+          "fromNodeId": "star-7",
+          "toNodeId": "star-11",
+          "gateCost": 0,
+          "weight": 1
+        },
+        {
+          "id": "link-17",
+          "fromNodeId": "star-7",
+          "toNodeId": "star-12",
+          "gateCost": 0,
+          "weight": 1
+        },
+        {
+          "id": "link-18",
+          "fromNodeId": "star-8",
+          "toNodeId": "star-12",
+          "gateCost": 0,
+          "weight": 1
+        },
+        {
+          "id": "link-19",
+          "fromNodeId": "star-9",
+          "toNodeId": "star-13",
+          "gateCost": 0,
+          "weight": 1
+        },
+        {
+          "id": "link-20",
+          "fromNodeId": "star-9",
+          "toNodeId": "star-14",
+          "gateCost": 30,
+          "weight": 1
+        },
+        {
+          "id": "link-21",
+          "fromNodeId": "star-10",
+          "toNodeId": "star-13",
+          "gateCost": 0,
+          "weight": 1
+        },
+        {
+          "id": "link-22",
+          "fromNodeId": "star-10",
+          "toNodeId": "star-14",
+          "gateCost": 0,
+          "weight": 1
+        },
+        {
+          "id": "link-23",
+          "fromNodeId": "star-11",
+          "toNodeId": "star-14",
+          "gateCost": 0,
+          "weight": 1
+        },
+        {
+          "id": "link-24",
+          "fromNodeId": "star-11",
+          "toNodeId": "star-15",
+          "gateCost": 0,
+          "weight": 1
+        },
+        {
+          "id": "link-25",
+          "fromNodeId": "star-12",
+          "toNodeId": "star-15",
+          "gateCost": 0,
+          "weight": 1
+        },
+        {
+          "id": "link-26",
+          "fromNodeId": "star-13",
+          "toNodeId": "star-16",
+          "gateCost": 0,
+          "weight": 1
+        },
+        {
+          "id": "link-27",
+          "fromNodeId": "star-13",
+          "toNodeId": "star-17",
+          "gateCost": 0,
+          "weight": 1
+        },
+        {
+          "id": "link-28",
+          "fromNodeId": "star-14",
+          "toNodeId": "star-17",
+          "gateCost": 0,
+          "weight": 1
+        },
+        {
+          "id": "link-29",
+          "fromNodeId": "star-14",
+          "toNodeId": "star-18",
+          "gateCost": 0,
+          "weight": 1
+        },
+        {
+          "id": "link-30",
+          "fromNodeId": "star-15",
+          "toNodeId": "star-19",
+          "gateCost": 0,
+          "weight": 1
+        },
+        {
+          "id": "link-31",
+          "fromNodeId": "star-16",
+          "toNodeId": "star-20",
+          "gateCost": 0,
+          "weight": 1
+        },
+        {
+          "id": "link-32",
+          "fromNodeId": "star-16",
+          "toNodeId": "star-21",
+          "gateCost": 0,
+          "weight": 1
+        },
+        {
+          "id": "link-33",
+          "fromNodeId": "star-17",
+          "toNodeId": "star-21",
+          "gateCost": 0,
+          "weight": 1
+        },
+        {
+          "id": "link-34",
+          "fromNodeId": "star-17",
+          "toNodeId": "star-22",
+          "gateCost": 30,
+          "weight": 1
+        },
+        {
+          "id": "link-35",
+          "fromNodeId": "star-18",
+          "toNodeId": "star-22",
+          "gateCost": 0,
+          "weight": 1
+        },
+        {
+          "id": "link-36",
+          "fromNodeId": "star-18",
+          "toNodeId": "star-23",
+          "gateCost": 0,
+          "weight": 1
+        },
+        {
+          "id": "link-37",
+          "fromNodeId": "star-19",
+          "toNodeId": "star-24",
+          "gateCost": 0,
+          "weight": 1
+        },
+        {
+          "id": "link-38",
+          "fromNodeId": "star-20",
+          "toNodeId": "star-25",
+          "gateCost": 0,
+          "weight": 1
+        },
+        {
+          "id": "link-39",
+          "fromNodeId": "star-20",
+          "toNodeId": "star-26",
+          "gateCost": 30,
+          "weight": 1
+        },
+        {
+          "id": "link-40",
+          "fromNodeId": "star-21",
+          "toNodeId": "star-25",
+          "gateCost": 0,
+          "weight": 1
+        },
+        {
+          "id": "link-41",
+          "fromNodeId": "star-21",
+          "toNodeId": "star-26",
+          "gateCost": 0,
+          "weight": 1
+        },
+        {
+          "id": "link-42",
+          "fromNodeId": "star-22",
+          "toNodeId": "star-26",
+          "gateCost": 0,
+          "weight": 1
+        },
+        {
+          "id": "link-43",
+          "fromNodeId": "star-22",
+          "toNodeId": "star-27",
+          "gateCost": 0,
+          "weight": 1
+        },
+        {
+          "id": "link-44",
+          "fromNodeId": "star-23",
+          "toNodeId": "star-26",
+          "gateCost": 0,
+          "weight": 1
+        },
+        {
+          "id": "link-45",
+          "fromNodeId": "star-23",
+          "toNodeId": "star-27",
+          "gateCost": 30,
+          "weight": 1
+        },
+        {
+          "id": "link-46",
+          "fromNodeId": "star-24",
+          "toNodeId": "star-27",
+          "gateCost": 0,
+          "weight": 1
+        },
+        {
+          "id": "link-47",
+          "fromNodeId": "star-25",
+          "toNodeId": "star-28",
+          "gateCost": 0,
+          "weight": 1
+        },
+        {
+          "id": "link-48",
+          "fromNodeId": "star-26",
+          "toNodeId": "star-28",
+          "gateCost": 0,
+          "weight": 1
+        },
+        {
+          "id": "link-49",
+          "fromNodeId": "star-27",
+          "toNodeId": "star-28",
+          "gateCost": 0,
+          "weight": 1
+        },
+        {
+          "id": "link-50",
+          "fromNodeId": "star-28",
+          "toNodeId": "star-29",
+          "gateCost": 0,
+          "weight": 1
+        },
+        {
+          "id": "link-51",
+          "fromNodeId": "star-28",
+          "toNodeId": "star-30",
+          "gateCost": 0,
+          "weight": 1
+        },
+        {
+          "id": "link-52",
+          "fromNodeId": "star-28",
+          "toNodeId": "star-31",
+          "gateCost": 0,
+          "weight": 1
+        },
+        {
+          "id": "link-53",
+          "fromNodeId": "star-29",
+          "toNodeId": "star-32",
+          "gateCost": 0,
+          "weight": 1
+        },
+        {
+          "id": "link-54",
+          "fromNodeId": "star-29",
+          "toNodeId": "star-33",
+          "gateCost": 30,
+          "weight": 1
+        },
+        {
+          "id": "link-55",
+          "fromNodeId": "star-30",
+          "toNodeId": "star-33",
+          "gateCost": 0,
+          "weight": 1
+        },
+        {
+          "id": "link-56",
+          "fromNodeId": "star-30",
+          "toNodeId": "star-34",
+          "gateCost": 0,
+          "weight": 1
+        },
+        {
+          "id": "link-57",
+          "fromNodeId": "star-31",
+          "toNodeId": "star-35",
+          "gateCost": 0,
+          "weight": 1
+        },
+        {
+          "id": "link-58",
+          "fromNodeId": "star-32",
+          "toNodeId": "star-36",
+          "gateCost": 0,
+          "weight": 1
+        },
+        {
+          "id": "link-59",
+          "fromNodeId": "star-32",
+          "toNodeId": "star-37",
+          "gateCost": 0,
+          "weight": 1
+        },
+        {
+          "id": "link-60",
+          "fromNodeId": "star-33",
+          "toNodeId": "star-37",
+          "gateCost": 0,
+          "weight": 1
+        },
+        {
+          "id": "link-61",
+          "fromNodeId": "star-33",
+          "toNodeId": "star-38",
+          "gateCost": 0,
+          "weight": 1
+        },
+        {
+          "id": "link-62",
+          "fromNodeId": "star-34",
+          "toNodeId": "star-38",
+          "gateCost": 0,
+          "weight": 1
+        },
+        {
+          "id": "link-63",
+          "fromNodeId": "star-34",
+          "toNodeId": "star-39",
+          "gateCost": 30,
+          "weight": 1
+        },
+        {
+          "id": "link-64",
+          "fromNodeId": "star-35",
+          "toNodeId": "star-40",
+          "gateCost": 0,
+          "weight": 1
+        },
+        {
+          "id": "link-65",
+          "fromNodeId": "star-36",
+          "toNodeId": "star-41",
+          "gateCost": 0,
+          "weight": 1
+        },
+        {
+          "id": "link-66",
+          "fromNodeId": "star-36",
+          "toNodeId": "star-42",
+          "gateCost": 0,
+          "weight": 1
+        },
+        {
+          "id": "link-67",
+          "fromNodeId": "star-37",
+          "toNodeId": "star-41",
+          "gateCost": 0,
+          "weight": 1
+        },
+        {
+          "id": "link-68",
+          "fromNodeId": "star-37",
+          "toNodeId": "star-42",
+          "gateCost": 30,
+          "weight": 1
+        },
+        {
+          "id": "link-69",
+          "fromNodeId": "star-38",
+          "toNodeId": "star-42",
+          "gateCost": 0,
+          "weight": 1
+        },
+        {
+          "id": "link-70",
+          "fromNodeId": "star-38",
+          "toNodeId": "star-43",
+          "gateCost": 0,
+          "weight": 1
+        },
+        {
+          "id": "link-71",
+          "fromNodeId": "star-39",
+          "toNodeId": "star-42",
+          "gateCost": 0,
+          "weight": 1
+        },
+        {
+          "id": "link-72",
+          "fromNodeId": "star-39",
+          "toNodeId": "star-43",
+          "gateCost": 0,
+          "weight": 1
+        },
+        {
+          "id": "link-73",
+          "fromNodeId": "star-40",
+          "toNodeId": "star-43",
+          "gateCost": 0,
+          "weight": 1
+        },
+        {
+          "id": "link-74",
+          "fromNodeId": "star-41",
+          "toNodeId": "star-44",
+          "gateCost": 0,
+          "weight": 1
+        },
+        {
+          "id": "link-75",
+          "fromNodeId": "star-42",
+          "toNodeId": "star-44",
+          "gateCost": 0,
+          "weight": 1
+        },
+        {
+          "id": "link-76",
+          "fromNodeId": "star-43",
+          "toNodeId": "star-44",
+          "gateCost": 0,
+          "weight": 1
+        }
+      ],
+      "randomRoundPools": [],
+      "cumRoundRefs": [],
+      "textAnnotations": [],
+      "pathChoiceTimeoutMs": 15000
+    }
+  }
+}

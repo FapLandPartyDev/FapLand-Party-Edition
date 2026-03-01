@@ -123,6 +123,33 @@ export function toPortableRoundRefFromRound(round: PlaylistResolutionRoundLike):
   };
 }
 
+// A local selection can disambiguate identical titles. Imported hints must
+// still agree with the portable metadata and any supplied media fingerprint.
+function matchesLocalSelection(ref: PortableRoundRef, round: PlaylistResolutionRoundLike) {
+  const phash = normalizeText(ref.phash);
+  return (
+    normalizeText(ref.name) === normalizeText(round.name) &&
+    normalizeText(ref.author) === normalizeText(round.author) &&
+    normalizeRoundType(ref.type) === normalizeRoundType(round.type) &&
+    (!phash || resolveRoundPhash(round) === phash)
+  );
+}
+
+// Index the catalog once across draft edits, without retaining old catalogs.
+const catalogPositions = new WeakMap<readonly PlaylistResolutionRoundLike[], Map<string, number>>();
+function hintedRound<T extends PlaylistResolutionRoundLike>(rounds: readonly T[], id: string) {
+  let positions = catalogPositions.get(rounds);
+  if (!positions) {
+    positions = new Map();
+    rounds.forEach((round, index) => positions!.set(round.id, index));
+    catalogPositions.set(rounds, positions);
+  }
+  const position = positions.get(id);
+  if (position === undefined) return undefined;
+  const round = rounds[position];
+  return round?.id === id ? round : undefined;
+}
+
 export function createPortableRoundRefResolver<T extends PlaylistResolutionRoundLike>(
   installedRounds: ReadonlyArray<T>
 ): PortableRoundRefResolver<T> {
@@ -172,6 +199,8 @@ export function createPortableRoundRefResolver<T extends PlaylistResolutionRound
         if (installSourceMatch) return installSourceMatch;
       }
 
+      const local = ref.idHint ? roundById.get(ref.idHint) : undefined;
+      if (local && matchesLocalSelection(ref, local)) return local;
       const phash = normalizeText(ref.phash);
       if (phash.length > 0) {
         const phashMatch = roundByPhash.get(phash);
@@ -209,6 +238,8 @@ export function resolvePortableRoundRefExact<T extends PlaylistResolutionRoundLi
   ref: PortableRoundRef,
   installedRounds: ReadonlyArray<T>
 ): T | null {
+  const local = ref.idHint ? hintedRound(installedRounds, ref.idHint) : undefined;
+  if (local && matchesLocalSelection(ref, local)) return local;
   const phash = normalizeText(ref.phash);
   if (phash.length > 0) {
     const phashMatch = installedRounds.find((round) => resolveRoundPhash(round) === phash);

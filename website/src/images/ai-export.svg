@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="780" height="214" viewBox="0 0 780 214" font-family="system-ui, sans-serif">
+<title>Summit AI  ·  export check</title>
+<desc>Write once · Empty folder → Summit AI.fplay. Inspect file · Order and rules → No copied media. Reimport · 4 matches → 0 unresolved</desc>
+<rect x="0" y="0" width="780" height="214" rx="9" fill="#19172b"/>
+<text x="24" y="34" font-size="20" fill="#f2effc" font-weight="700">Summit AI  ·  export check</text>
+<rect x="19" y="50" width="742" height="44" rx="9" fill="#233b41"/><text x="32" y="78" font-size="16" fill="#89ead4" font-weight="700">Write once</text><text x="249" y="78" font-size="17" fill="#f2effc" font-weight="500">Empty folder</text><path d="M474 72h27m-7 -7l7 7-7 7" stroke="#c4acff" stroke-width="2.5" fill="none"/><text x="520" y="78" font-size="16" fill="#f2effc" font-weight="500">Summit AI.fplay</text>
+<rect x="19" y="101" width="742" height="44" rx="9" fill="#292541"/><text x="32" y="129" font-size="16" fill="#c4acff" font-weight="700">Inspect file</text><text x="249" y="129" font-size="17" fill="#f2effc" font-weight="500">Order and rules</text><path d="M474 123h27m-7 -7l7 7-7 7" stroke="#c4acff" stroke-width="2.5" fill="none"/><text x="520" y="129" font-size="16" fill="#f2effc" font-weight="500">No copied media</text>
+<rect x="19" y="152" width="742" height="44" rx="9" fill="#292541"/><text x="32" y="180" font-size="16" fill="#c4acff" font-weight="700">Reimport</text><text x="249" y="180" font-size="17" fill="#f2effc" font-weight="500">4 matches</text><path d="M474 174h27m-7 -7l7 7-7 7" stroke="#c4acff" stroke-width="2.5" fill="none"/><text x="520" y="180" font-size="16" fill="#f2effc" font-weight="500">0 unresolved</text>
+
+</svg>
