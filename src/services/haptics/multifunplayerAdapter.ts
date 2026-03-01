@@ -11,6 +11,7 @@ export type MultiFunPlayerSession = HapticsSession & {
   source?: string;
   actions?: FunscriptAction[];
   range?: string;
+  name?: string;
   time: number;
   speed: number;
   duration: number;
@@ -86,9 +87,17 @@ export const multifunplayerAdapter: HapticsRuntimeAdapter<MultiFunPlayerSession>
     }
     const stroke = normalizeHandyStrokeState(settings.stroke);
     const range = `${stroke.min}:${stroke.max}`;
-    if (session.source === source && session.actions === actions && session.range === range) return;
+    const name = settings.roundName;
+    if (
+      session.source === source &&
+      session.actions === actions &&
+      session.range === range &&
+      session.name === name
+    )
+      return;
     await trpc.multifunplayer.setMedia.mutate({
       key: session.key,
+      name,
       videoUri: settings.videoUri ?? source,
       scriptUri: getScriptActionsUri(actions) ?? settings.scriptUri ?? null,
       actions: actions.map(({ at, pos }) => ({
@@ -99,6 +108,7 @@ export const multifunplayerAdapter: HapticsRuntimeAdapter<MultiFunPlayerSession>
     session.source = source;
     session.actions = actions;
     session.range = range;
+    session.name = name;
     session.duration = actions.at(-1)?.at ?? 0;
   },
   async sendSync(config, session, time, speed, source, actions, options) {

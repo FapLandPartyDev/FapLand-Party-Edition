@@ -1927,6 +1927,40 @@ describe("RoundVideoOverlay", () => {
     expect(handyRuntime.createHapticsSession).toHaveBeenCalledTimes(1);
   });
 
+  it("names the MultiFunPlayer script after the playing round", async () => {
+    mocks.handy.provider = "multifunplayer";
+    mocks.handy.connected = true;
+    mocks.playback.loadFunscriptTimeline.mockResolvedValue({
+      actions: [
+        { at: 0, pos: 10 },
+        { at: 30_000, pos: 90 },
+      ],
+    });
+    mocks.playback.getFunscriptPositionAtMs.mockReturnValue(10);
+    vi.mocked(handyRuntime.createHapticsSession).mockResolvedValue(createAnyHapticsSession());
+    vi.mocked(handyRuntime.sendHapticsSync).mockResolvedValue(undefined);
+    const { container } = renderOverlay({
+      installedRounds: [
+        createInstalledRound("round-1", "/script.funscript", { name: "Edge Practice" }),
+      ],
+    });
+    const video = await waitFor(() => {
+      const candidate = container.querySelector("video");
+      expect(candidate).not.toBeNull();
+      return candidate as HTMLVideoElement;
+    });
+    primeVideoElement(video);
+    fireEvent.loadedMetadata(video);
+
+    await waitFor(() =>
+      expect(
+        vi.mocked(handyRuntime.sendHapticsSync).mock.calls.map(([config]) => config)
+      ).toContainEqual(
+        expect.objectContaining({ provider: "multifunplayer", roundName: "Edge Practice" })
+      )
+    );
+  });
+
   it("syncs the next round after a cum request ended the previous one", async () => {
     mocks.handy.provider = "multifunplayer";
     mocks.handy.connected = true;

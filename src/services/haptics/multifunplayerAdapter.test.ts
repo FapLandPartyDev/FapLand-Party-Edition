@@ -124,6 +124,21 @@ it("reloads the current scripts after the bridge restarts", async () => {
   expect(api.setMedia.mutate).toHaveBeenCalledTimes(2);
 });
 
+it("sends the round name and reloads when the next round reuses the media", async () => {
+  const session = await adapter.createSession(config);
+  await adapter.sendSync({ ...config, roundName: "Round A" }, session, 500, 1, "scene", actions);
+  expect(api.setMedia.mutate).toHaveBeenLastCalledWith(
+    expect.objectContaining({ name: "Round A" })
+  );
+  await adapter.sendSync({ ...config, roundName: "Round A" }, session, 600, 1, "scene", actions);
+  expect(api.setMedia.mutate).toHaveBeenCalledTimes(1);
+  await adapter.sendSync({ ...config, roundName: "Round B" }, session, 700, 1, "scene", actions);
+  expect(api.setMedia.mutate).toHaveBeenCalledTimes(2);
+  expect(api.setMedia.mutate).toHaveBeenLastCalledWith(
+    expect.objectContaining({ name: "Round B" })
+  );
+});
+
 it("updates offsets live while keeping the video clock and loaded media stable", async () => {
   const session = await adapter.createSession(config);
   for (const offsetMs of [100, 200, -100, 0]) {

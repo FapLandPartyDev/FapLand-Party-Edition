@@ -16,6 +16,7 @@ import {
   readEnhancementPatterns,
   saveEnhancementPattern,
   SCRIPT_ENHANCEMENT_PATTERNS_KEY,
+  flattenScriptEnhancements,
 } from "./scriptEnhancementSettings";
 
 describe("per-script enhancement persistence", () => {
@@ -67,7 +68,7 @@ describe("per-script enhancement persistence", () => {
     mocks.set.mockResolvedValue(undefined);
     await saveScriptEnhancement("one.funscript", { enabled: true, wildness: 77 });
     expect(mocks.set).toHaveBeenCalledWith({
-      key: expect.stringContaining("one.funscript"),
+      key: expect.stringContaining("one%2Efunscript"),
       value: { enabled: true, wildness: 77 },
     });
     expect(await readScriptEnhancement("one.funscript")).toEqual({ enabled: true, wildness: 77 });
@@ -132,5 +133,73 @@ describe("per-script enhancement persistence", () => {
       preset: "custom",
       customRate: 1250,
     });
+  });
+});
+
+describe("per-script enhancement keys", () => {
+  const hardMode =
+    "app://media/%2Fhome%2Fuser%2F.config%2Ff-land%2Fhardmode-funscripts%2Ffunscript-hard-mode-1.funscript";
+  const stash =
+    "app://external/stash?sourceId=s1&purpose=funscript&target=https%3A%2F%2Fstash.example.org%2Fscene%2F9%2Ffunscript";
+
+  it("stores each script under one key without dots", async () => {
+    vi.resetModules();
+    mocks.get.mockReset().mockResolvedValue(undefined);
+    mocks.set.mockReset().mockResolvedValue(undefined);
+    const settings = await import("./scriptEnhancementSettings");
+    await settings.saveScriptEnhancement(stash, { enabled: true, wildness: 80 });
+    const key = `${settings.SCRIPT_ENHANCEMENT_KEY}.${settings.scriptEnhancementEntry(stash)}`;
+    expect(key.slice(settings.SCRIPT_ENHANCEMENT_KEY.length + 1)).not.toContain(".");
+    expect(mocks.set).toHaveBeenLastCalledWith({ key, value: { enabled: true, wildness: 80 } });
+  });
+
+  it("moves split and orphaned entries to dot-free keys once, keeping the readable copy", async () => {
+    vi.resetModules();
+    const legacy = encodeURIComponent(hardMode);
+    const [root, rest] = [
+      legacy.slice(0, legacy.indexOf(".")),
+      legacy.slice(legacy.indexOf(".") + 1),
+    ];
+    const [middle] = rest.split(".");
+    const stashLegacy = encodeURIComponent(stash).split(".");
+    const nested = (path: string[], value: unknown): Record<string, unknown> =>
+      path.reduceRight<unknown>((child, key) => ({ [key]: child }), value) as Record<
+        string,
+        unknown
+      >;
+    const tree = {
+      // An entry that kept the dot in ".config" and was never read again.
+      [`${root}.${middle}`]: { funscript: { enabled: true, wildness: 100 } },
+      // The same script as the store split it: what the app read and last saved.
+      [root]: { [middle!]: { funscript: { enabled: true, wildness: 50, beatPunch: 90 } } },
+      ...nested(stashLegacy, { enabled: true, wildness: 100, delimited: 100 }),
+    };
+    mocks.get.mockReset().mockImplementation(async ({ key }: { key: string }) => {
+      if (key === "game.funscript.enhancement") return tree;
+      return undefined;
+    });
+    mocks.set.mockReset().mockResolvedValue(undefined);
+    const settings = await import("./scriptEnhancementSettings");
+
+    await settings.readScriptEnhancement(hardMode);
+    await settings.readScriptEnhancement(stash);
+
+    expect(mocks.set).toHaveBeenCalledOnce();
+    expect(mocks.set).toHaveBeenCalledWith({
+      key: "game.funscript.enhancement",
+      value: {
+        [settings.scriptEnhancementEntry(hardMode)]: {
+          enabled: true,
+          wildness: 50,
+          beatPunch: 90,
+        },
+        [settings.scriptEnhancementEntry(stash)]: { enabled: true, wildness: 100, delimited: 100 },
+      },
+    });
+  });
+
+  it("leaves already migrated settings untouched", () => {
+    const flat = { entry: { enabled: true, wildness: 40 } };
+    expect(flattenScriptEnhancements(flat)).toEqual(flat);
   });
 });

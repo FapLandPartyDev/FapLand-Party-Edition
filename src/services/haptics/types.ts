@@ -31,6 +31,8 @@ export type HapticsConnectionConfig =
       stroke: HapticsStrokeState;
       videoUri?: string;
       scriptUri?: string | null;
+      /** Shown as the script name in MultiFunPlayer. */
+      roundName?: string;
     }
   | {
       provider: "thehandy";

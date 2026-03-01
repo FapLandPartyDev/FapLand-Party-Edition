@@ -34,8 +34,7 @@ playback; it does not disconnect device outputs or override MultiFunPlayer's
 motion-provider and auto-home settings.
 A running bridge without a connected OFS player is not a connected hardware device.
 
-The active primary timeline is sent as `F-Land.funscript`, including F-Land's
-normalization and inversion. Additional local scripts are discovered beside the
+The active primary timeline includes F-Land's normalization and inversion. Additional local scripts are discovered beside the
 selected funscript, using the same base filename:
 
 ```text
@@ -46,6 +45,13 @@ scene.twist.funscript
 scene.surge.funscript
 scene.sway.funscript
 ```
+
+Every script is sent under the playing round's name, such as
+`Round Name.funscript` and `Round Name.roll.funscript`, so MultiFunPlayer shows
+which round is playing. Path separators become `-`, and dots become one dot
+leaders (`․`), so a name cannot select another axis. Without a round name the
+primary script is called `F-Land.funscript` and axis scripts keep their file
+names.
 
 Offset changes apply live to the primary script and all forwarded axes, including
 while paused. Positive values advance the script; negative values delay it.

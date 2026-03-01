@@ -89,13 +89,73 @@ export function saveEnhancementPattern(
   patternsWrite = pending.catch(() => undefined);
   return pending;
 }
-const keyFor = (uri: string) => `game.funscript.enhancement.${encodeURIComponent(uri)}`;
+export const SCRIPT_ENHANCEMENT_KEY = "game.funscript.enhancement";
+/** The store splits keys at dots, so a script's entry must not contain any. */
+export const scriptEnhancementEntry = (uri: string) =>
+  encodeURIComponent(uri).replaceAll(".", "%2E");
+const keyFor = (uri: string) => `${SCRIPT_ENHANCEMENT_KEY}.${scriptEnhancementEntry(uri)}`;
+
+const SCRIPT_ENHANCEMENT_FIELDS = new Set([
+  "enabled",
+  "wildness",
+  "beatPunch",
+  "delimited",
+  "delimitedEnabled",
+  "variation",
+  "phraseLength",
+]);
+
+/**
+ * Older builds stored each script under its encoded URI with the dots intact,
+ * which the store split into nested objects; some entries kept a dot and could
+ * no longer be read. Collect every entry under one dot-free key. When two
+ * entries name the same script, the one those builds read wins.
+ */
+export function flattenScriptEnhancements(tree: unknown): Record<string, unknown> {
+  const entries: Record<string, { value: Record<string, unknown>; readable: boolean }> = {};
+  const visit = (node: unknown, path: string[]) => {
+    if (!node || typeof node !== "object" || Array.isArray(node)) return;
+    const settings: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(node)) {
+      if (SCRIPT_ENHANCEMENT_FIELDS.has(key) && (value === null || typeof value !== "object")) {
+        settings[key] = value;
+      } else {
+        visit(value, [...path, key]);
+      }
+    }
+    if (path.length === 0 || Object.keys(settings).length === 0) return;
+    const joined = path.join(".");
+    const readable = path.length === joined.split(".").length;
+    const entry = joined.replaceAll(".", "%2E");
+    if (!entries[entry] || (readable && !entries[entry].readable)) {
+      entries[entry] = { value: settings, readable };
+    }
+  };
+  visit(tree, []);
+  return Object.fromEntries(Object.entries(entries).map(([key, { value }]) => [key, value]));
+}
+
+let migration: Promise<void> | undefined;
+function migrateScriptEnhancements(): Promise<void> {
+  migration ??= Promise.resolve()
+    .then(() => trpc.store.get.query({ key: SCRIPT_ENHANCEMENT_KEY }))
+    .then(async (tree) => {
+      if (!tree || typeof tree !== "object") return;
+      const flat = flattenScriptEnhancements(tree);
+      if (JSON.stringify(flat) === JSON.stringify(tree)) return;
+      await trpc.store.set.mutate({ key: SCRIPT_ENHANCEMENT_KEY, value: flat });
+    })
+    .catch((error: unknown) => {
+      console.warn("Failed to migrate per-script enhancement settings", error);
+    });
+  return migration;
+}
 
 export function readScriptEnhancement(uri: string): Promise<ScriptEnhancement> {
   const existing = reads.get(uri);
   if (existing) return existing;
-  const pending = trpc.store.get
-    .query({ key: keyFor(uri) })
+  const pending = migrateScriptEnhancements()
+    .then(() => trpc.store.get.query({ key: keyFor(uri) }))
     .then(normalizeScriptEnhancement)
     .catch((error: unknown) => {
       reads.delete(uri);
@@ -110,6 +170,7 @@ export async function saveScriptEnhancement(
   value: ScriptEnhancement
 ): Promise<ScriptEnhancement> {
   const normalized = normalizeScriptEnhancement(value);
+  await migrateScriptEnhancements();
   await trpc.store.set.mutate({ key: keyFor(uri), value: normalized });
   reads.set(uri, Promise.resolve(normalized));
   return normalized;

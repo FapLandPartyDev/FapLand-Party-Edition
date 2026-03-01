@@ -1,5 +1,18 @@
 # What's New
 
+## v0.6.32-beta.7
+
+### Added
+
+- **Round name in MultiFunPlayer** — MultiFunPlayer and RustyFunPlayer show the playing round's name as the script name instead of `F-Land.funscript`, including the extra axis scripts. Interjections show their own round's name.
+
+### Fixed
+
+- **Script enhancement settings** — each script's enhancement settings are kept in one store entry again. Scripts whose address contains dots no longer end up with two conflicting copies of their settings.
+- **Play time with an unfocused window** — play time is reported in whole milliseconds while the game window is in the background, so these updates are no longer rejected and no longer flood the log with errors.
+
+---
+
 ## v0.6.32-beta.6
 
 ### Fixed

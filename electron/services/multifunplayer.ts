@@ -78,6 +78,8 @@ export type MfpFrame = {
 };
 export type MfpMedia = {
   key: string;
+  /** The round's name, which MultiFunPlayer shows as the script name. */
+  name?: string;
   videoUri: string;
   scriptUri: string | null;
   actions: { at: number; pos: number }[];
@@ -110,7 +112,21 @@ function event(name: string, data: object) {
   return JSON.stringify({ type: "event", name, data });
 }
 
-export async function loadAxisScripts(uri: string | null): Promise<Script[]> {
+// MultiFunPlayer reads a script name as a file name: a path separator cuts it to
+// the last segment, and a dotted tail such as ".roll" selects another axis.
+// One dot leaders keep the dots visible without being parsed.
+export function scriptTitle(name: string | undefined) {
+  const title = (name ?? "")
+    .replace(/\s+/g, " ")
+    .replace(/[/\\]/g, "-")
+    .replace(/\./g, "\u2024")
+    .trim()
+    .slice(0, 120);
+  return title || "F-Land";
+}
+
+/** Axis scripts next to `uri`, renamed after `title` when one is given. */
+export async function loadAxisScripts(uri: string | null, title?: string): Promise<Script[]> {
   const file = uri ? fromLocalMediaUri(uri) : null;
   if (!file) return [];
   const directory = path.dirname(file);
@@ -137,7 +153,10 @@ export async function loadAxisScripts(uri: string | null): Promise<Script[]> {
           const source = await readFile(path.join(directory, name), "utf8");
           const funscript = JSON.parse(source.replace(/^\uFEFF/, "")) as Record<string, unknown>;
           if (!Array.isArray(funscript.actions)) return null;
-          return { name, funscript };
+          return {
+            name: title ? `${title}.${name.slice(base.length + 1)}` : name,
+            funscript,
+          };
         } catch {
           return null;
         }
@@ -344,7 +363,8 @@ export class MultiFunPlayerBridge {
     this.frame = null;
     this.scripts = [];
     this.broadcast(event("project_change", {}));
-    const axes = await loadAxisScripts(media.scriptUri);
+    const title = scriptTitle(media.name);
+    const axes = await loadAxisScripts(media.scriptUri, title);
     if (generation !== this.generation) return;
     this.pendingKey = null;
     this.media = media;
@@ -353,7 +373,7 @@ export class MultiFunPlayerBridge {
       ...(media.actions.length
         ? [
             {
-              name: "F-Land.funscript",
+              name: `${title}.funscript`,
               funscript: { version: "1.0", inverted: false, range: 100, actions: media.actions },
             },
           ]

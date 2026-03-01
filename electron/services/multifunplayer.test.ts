@@ -145,6 +145,40 @@ describe("MultiFunPlayer OFS bridge", () => {
     expect(await loadAxisScripts("https://example.com/clip.funscript")).toEqual([]);
   });
 
+  it("names every script after the round", async () => {
+    const directory = await mkdtemp(path.join(os.tmpdir(), "fland-mfp-"));
+    directories.push(directory);
+    const actions = [{ at: 0, pos: 50 }];
+    await writeFile(path.join(directory, "clip.TWIST.funscript"), JSON.stringify({ actions }));
+    const bridge = await start();
+    const { messages } = await connect(bridge);
+    await bridge.setMedia({
+      key: "round",
+      name: " AC/DC vs. Pitch.roll ",
+      videoUri: "clip.mp4",
+      scriptUri: pathToFileURL(path.join(directory, "clip.funscript")).href,
+      actions,
+    });
+    await vi.waitFor(() =>
+      expect(
+        messages
+          .filter((message) => message.name === "funscript_change")
+          .map((message) => message.data.name)
+          .sort()
+      ).toEqual([
+        "AC-DC vs\u2024 Pitch\u2024roll.TWIST.funscript",
+        "AC-DC vs\u2024 Pitch\u2024roll.funscript",
+      ])
+    );
+    messages.length = 0;
+    await bridge.setMedia({ key: "next", videoUri: "clip.mp4", scriptUri: null, actions });
+    await vi.waitFor(() =>
+      expect(messages.find((message) => message.name === "funscript_change")?.data.name).toBe(
+        "F-Land.funscript"
+      )
+    );
+  });
+
   it("sends scripts, time, speed and pause, and replays state on reconnect", async () => {
     const bridge = await start();
     const first = await connect(bridge);

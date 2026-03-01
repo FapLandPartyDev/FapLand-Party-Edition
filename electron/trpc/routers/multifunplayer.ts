@@ -18,6 +18,7 @@ export const multifunplayerRouter = router({
     .input(
       z.object({
         key: z.string(),
+        name: z.string().max(500).optional(),
         videoUri: z.string(),
         scriptUri: z.string().nullable(),
         actions: z.array(

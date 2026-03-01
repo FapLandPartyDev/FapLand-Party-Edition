@@ -1199,6 +1199,11 @@ export function RoundVideoOverlay({
     if (segment.kind === "intermediary") return segment.trigger.resource;
     return resolvedMainResource;
   }, [resolvedMainResource, segment]);
+  const activeSegmentRoundName = useMemo(() => {
+    if (segment.kind !== "intermediary") return resolvedRound?.name ?? activeRound?.roundName;
+    const roundId = segment.trigger.resource.roundId;
+    return roundId ? installedRounds.find((round) => round.id === roundId)?.name : undefined;
+  }, [activeRound?.roundName, installedRounds, resolvedRound?.name, segment]);
 
   useEffect(() => {
     if (!activeSegmentResource) {
@@ -1374,6 +1379,7 @@ export function RoundVideoOverlay({
             ...config,
             videoUri: activeSegmentResource?.videoUri,
             scriptUri: activeSegmentResource?.funscriptUri,
+            roundName: activeSegmentRoundName,
           }
         : config;
     }
@@ -1388,6 +1394,7 @@ export function RoundVideoOverlay({
                   ...device.config,
                   videoUri: activeSegmentResource?.videoUri,
                   scriptUri: activeSegmentResource?.funscriptUri,
+                  roundName: activeSegmentRoundName,
                 }
               : device.config,
         })),
@@ -1399,6 +1406,7 @@ export function RoundVideoOverlay({
         stroke: { min: strokeMin, max: strokeMax, minAbsolute: null, maxAbsolute: null },
         videoUri: activeSegmentResource?.videoUri,
         scriptUri: activeSegmentResource?.funscriptUri,
+        roundName: activeSegmentRoundName,
       };
     if (hapticsProvider === "intiface") {
       return {
@@ -1451,6 +1459,7 @@ export function RoundVideoOverlay({
   }, [
     activeSegmentResource?.videoUri,
     activeSegmentResource?.funscriptUri,
+    activeSegmentRoundName,
     activeDeviceTargets,
     appApiKey,
     appApiKeyOverride,

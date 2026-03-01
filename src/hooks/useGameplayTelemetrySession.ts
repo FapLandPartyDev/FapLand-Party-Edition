@@ -48,19 +48,27 @@ export function useGameplayTelemetrySession(config: SessionConfig) {
 
   const collectActiveTime = useCallback(() => {
     const activeStartedAt = activeStartedAtRef.current;
-    if (activeStartedAt === null) return activePlayMsRef.current;
-    activePlayMsRef.current += Math.max(0, performance.now() - activeStartedAt);
-    activeStartedAtRef.current = performance.now();
+    if (activeStartedAt !== null) {
+      const now = performance.now();
+      activePlayMsRef.current += Math.max(0, now - activeStartedAt);
+      activeStartedAtRef.current = now;
+    }
+    // The database stores whole milliseconds, also while the window is inactive.
     return Math.floor(activePlayMsRef.current);
   }, []);
 
   const flush = useCallback(() => {
     if (!enabled || finishedRef.current) return Promise.resolve(null);
-    return db.gameplayStats.updateActivity({
-      id: sessionId,
-      activePlayMs: collectActiveTime(),
-      lastActiveAtIso: new Date().toISOString(),
-    });
+    return db.gameplayStats
+      .updateActivity({
+        id: sessionId,
+        activePlayMs: collectActiveTime(),
+        lastActiveAtIso: new Date().toISOString(),
+      })
+      .catch((error) => {
+        console.warn("Failed to persist gameplay activity", error);
+        return null;
+      });
   }, [collectActiveTime, enabled, sessionId]);
 
   useEffect(() => {
