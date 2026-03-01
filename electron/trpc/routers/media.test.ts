@@ -1,5 +1,6 @@
 // @vitest-environment node
 
+import type { IpcMainInvokeEvent } from "electron";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("../../services/playableVideo", () => ({
@@ -21,8 +22,7 @@ describe("mediaRouter.resolvePlayableVideoUri", () => {
       cacheHit: false,
     });
 
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const caller = mediaRouter.createCaller({} as any);
+    const caller = mediaRouter.createCaller({ event: { sender: {} } as IpcMainInvokeEvent });
     const result = await caller.resolvePlayableVideoUri({
       videoUri: "app://media/%2Ftmp%2Fsource.hevc",
     });
@@ -37,8 +37,7 @@ describe("mediaRouter.resolvePlayableVideoUri", () => {
   it("maps service failures to BAD_REQUEST", async () => {
     vi.mocked(resolvePlayableVideoUri).mockRejectedValue(new Error("Transcode failed"));
 
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const caller = mediaRouter.createCaller({} as any);
+    const caller = mediaRouter.createCaller({ event: { sender: {} } as IpcMainInvokeEvent });
     await expect(
       caller.resolvePlayableVideoUri({ videoUri: "app://media/%2Ftmp%2Fsource.hevc" })
     ).rejects.toMatchObject({

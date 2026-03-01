@@ -930,6 +930,20 @@ function RoundVideoOverlayBody({
   const [handySyncState, setHandySyncState] = useState<HandySyncState>("disconnected");
   const [handySyncError, setHandySyncError] = useState<string | null>(null);
   const [failedVideoUri, setFailedVideoUri] = useState<string | null>(null);
+  const [missingLocalUri, setMissingLocalUri] = useState<string | null>(null);
+  useEffect(() => {
+    if (!isLocalFileVideoUri(failedVideoUri)) return;
+    let cancelled = false;
+    void mediaHealth
+      .getSkipRanges(failedVideoUri)
+      .then(({ fileKey }) => {
+        if (!cancelled && fileKey === null) setMissingLocalUri(failedVideoUri);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [failedVideoUri]);
   const [missingMediaAutoCloseRemainingSec, setMissingMediaAutoCloseRemainingSec] = useState<
     number | null
   >(null);
@@ -1625,6 +1639,7 @@ function RoundVideoOverlayBody({
         setFailedVideoUri(null);
         return;
       }
+      setMissingLocalUri(null);
       setFailedVideoUri(failedSrc || srcBeforeFallback || originalUri);
     },
     [getVideoSrc, handleVideoError]
@@ -6350,9 +6365,9 @@ function RoundVideoOverlayBody({
                 void bootstrapHandySyncIfReady();
                 tryPlayVideo();
               }}
-              onLoadedMetadata={() => {
+              onLoadedMetadata={(event) => {
                 if (segment.kind !== "main") return;
-                void ensurePlayableVideo(resolvedMainResource.videoUri);
+                void ensurePlayableVideo(resolvedMainResource.videoUri, event.currentTarget);
                 const video = mainVideoRef.current;
                 if (video) {
                   const mainWindow = resolveMainWindowForDuration(video.duration);
@@ -6536,8 +6551,8 @@ function RoundVideoOverlayBody({
                 void bootstrapHandySyncIfReady();
                 tryPlayVideo();
               }}
-              onLoadedMetadata={() => {
-                void ensurePlayableVideo(segment.trigger.resource.videoUri);
+              onLoadedMetadata={(event) => {
+                void ensurePlayableVideo(segment.trigger.resource.videoUri, event.currentTarget);
                 const video = intermediaryVideoRef.current;
                 if (video) {
                   const windowBounds = resolvePlaybackWindowForDuration(
@@ -6629,9 +6644,11 @@ function RoundVideoOverlayBody({
                       ? t`Stream playback failed`
                       : isMainVideoKnownDamaged
                         ? t`This video file is damaged and can’t be played`
-                        : isLocalVideoUriForFallback(failedVideoUri)
-                          ? t`Local media file not found`
-                          : t`Remote media file not found`}
+                        : isLocalFileVideoUri(failedVideoUri) && failedVideoUri !== missingLocalUri
+                          ? t`Local video playback failed`
+                          : isLocalVideoUriForFallback(failedVideoUri)
+                            ? t`Local media file not found`
+                            : t`Remote media file not found`}
                 </p>
                 {isMainVideoKnownDamaged && (
                   <p className="mt-1 max-w-xs text-center text-xs text-red-100/70">

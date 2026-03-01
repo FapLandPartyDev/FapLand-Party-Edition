@@ -60,8 +60,8 @@ function useIssueText() {
         };
       case "needs_conversion":
         return {
-          title: t`Uses a format the player can’t show directly`,
-          body: t`F-Land converts it while it plays. That works, but uses more CPU and seeking can be slower.`,
+          title: t`May need conversion`,
+          body: t`Conversion during playback uses more CPU and can make seeking slower.`,
         };
       case "damaged_sections":
         return {
@@ -124,18 +124,18 @@ function useVerdictText() {
             };
       case "needs_conversion":
         return {
-          label: t`Converted while playing`,
+          label: t`May need conversion`,
           tone: "info",
           summary: report.deep
-            ? t`No damage found. The video format needs converting while it plays.`
-            : t`The video format needs converting while it plays.`,
+            ? t`No damage found. If your device cannot play this format directly, F-Land converts it during playback.`
+            : t`If your device cannot play this format directly, F-Land converts it during playback.`,
         };
       case "damaged":
         if (playsConverted(report)) {
           return {
             label: t`Damaged`,
             tone: "warning",
-            summary: t`This file is damaged. It is converted while it plays, which works around most broken parts, but playback may stutter there. Downloading it again gives you a complete copy.`,
+            summary: t`This file is damaged. Playback may stutter or skip damaged parts. Downloading it again gives you a complete copy.`,
           };
         }
         return {

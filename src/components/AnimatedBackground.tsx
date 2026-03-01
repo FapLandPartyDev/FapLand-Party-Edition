@@ -286,8 +286,8 @@ export const AnimatedBackground: React.FC<AnimatedBackgroundProps> = React.memo(
             muted
             loop
             playsInline
-            onLoadedMetadata={() => {
-              void ensurePlayableVideo(originalSrc);
+            onLoadedMetadata={(event) => {
+              void ensurePlayableVideo(originalSrc, event.currentTarget);
             }}
             onError={() => {
               void handleVideoError(originalSrc);
@@ -313,8 +313,8 @@ export const AnimatedBackground: React.FC<AnimatedBackgroundProps> = React.memo(
           muted
           loop
           playsInline
-          onLoadedMetadata={() => {
-            void ensurePlayableVideo(originalSrc);
+          onLoadedMetadata={(event) => {
+            void ensurePlayableVideo(originalSrc, event.currentTarget);
           }}
           onError={() => {
             void handleVideoError(originalSrc);

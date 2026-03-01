@@ -9,7 +9,8 @@ import {
 } from "../../../src/constants/videoFormats";
 import { resolvePhashBinaries } from "../phash/binaries";
 import { debugLog } from "../debugLogging";
-import { getFfmpegGpuEnv, resolveGpuIndex } from "../ffmpegEnv";
+import { playbackEncoders, type PlaybackEncoder } from "../playbackTranscode";
+import { getFfmpegGpuEnv } from "../ffmpegEnv";
 import { DAMAGE_TOLERANT_AUDIO_ARGS, DAMAGE_TOLERANT_INPUT_ARGS } from "../ffmpegDamageTolerance";
 
 function resolveMediaContentType(filePath: string): string {
@@ -85,11 +86,10 @@ export async function createMediaResponse(
       ffmpegPath,
     });
 
-    type TranscodeStrategy = "cuda" | "qsv" | "software";
-    const strategies: TranscodeStrategy[] = ["cuda", "qsv", "software"];
+    const strategies = playbackEncoders("live");
     let currentStrategyIndex = 0;
 
-    const buildArgs = (strategy: TranscodeStrategy): string[] => {
+    const buildArgs = (strategy: PlaybackEncoder): string[] => {
       const args: string[] = ["-hide_banner", "-loglevel", "warning", "-nostdin"];
 
       if (seekTimeSec || startAtMs) {
@@ -99,55 +99,41 @@ export async function createMediaResponse(
         }
       }
 
-      const gpuIndex = resolveGpuIndex();
-
-      if (strategy === "cuda") {
-        args.push("-hwaccel", "cuda", "-hwaccel_output_format", "cuda", "-c:v", "hevc_cuvid");
-      } else if (strategy === "qsv") {
-        if (gpuIndex !== null && process.platform === "win32") {
-          args.push("-qsv_device", String(gpuIndex));
-        }
-        args.push("-hwaccel", "qsv", "-hwaccel_output_format", "qsv");
-      }
-
-      args.push(...DAMAGE_TOLERANT_INPUT_ARGS, "-i", filePath);
-
-      if (strategy === "cuda") {
-        args.push(
-          "-c:v", "h264_nvenc",
-          "-preset", "p1",          // fastest NVENC preset
-          "-tune", "ull",           // ultra low latency
-          "-zerolatency", "1",
-          "-pix_fmt", "yuv420p"     // Chromium requires 8-bit 4:2:0
-        );
-      } else if (strategy === "qsv") {
-        args.push(
-          "-c:v", "h264_qsv",
-          "-preset", "veryfast",
-          "-pix_fmt", "nv12"        // Standard pixel format for QSV output, Chromium supports it via GPU process.
-        );
-      } else {
-        args.push(
-          "-c:v", "libx264",
-          "-preset", "ultrafast",
-          "-pix_fmt", "yuv420p"
-        );
-      }
+      args.push(
+        ...strategy.input,
+        ...DAMAGE_TOLERANT_INPUT_ARGS,
+        "-i",
+        filePath,
+        ...strategy.output
+      );
 
       args.push(
+        "-map",
+        "0:v:0",
+        "-map",
+        "0:a:0?",
         ...DAMAGE_TOLERANT_AUDIO_ARGS,
-        "-c:a", "aac",
-        "-f", "mp4",
-        "-movflags", "frag_keyframe+empty_moov+faststart",
+        "-c:a",
+        "aac",
+        "-f",
+        "mp4",
+        "-movflags",
+        "frag_keyframe+empty_moov+default_base_moof",
+        "-frag_duration",
+        "1000000",
         "pipe:1"
       );
       return args;
     };
 
     const initialArgs = buildArgs(strategies[currentStrategyIndex]!);
-    debugLog.debug("media-transcode", `Spawning initial FFmpeg process (${strategies[currentStrategyIndex]} attempt)`, {
-      args: initialArgs,
-    });
+    debugLog.debug(
+      "media-transcode",
+      `Spawning initial FFmpeg process (${strategies[currentStrategyIndex]!.name} attempt)`,
+      {
+        args: initialArgs,
+      }
+    );
 
     const gpuEnv = getFfmpegGpuEnv();
     const ffmpegEnv = gpuEnv ? { ...process.env, ...gpuEnv } : undefined;
@@ -157,7 +143,6 @@ export async function createMediaResponse(
     let totalBytesSent = 0;
 
     let settled = false;
-    let cancelled = false;
     let receivedAnyData = false;
     let cleanup = () => {};
 
@@ -165,7 +150,6 @@ export async function createMediaResponse(
       start(controller) {
         cleanup = () => {
           ffmpeg.stdout.off("data", handleData);
-          ffmpeg.stdout.off("end", handleEnd);
           ffmpeg.stderr.off("data", handleStderr);
           ffmpeg.off("error", handleError);
           ffmpeg.off("close", handleClose);
@@ -193,30 +177,23 @@ export async function createMediaResponse(
             debugLog.info("media-transcode", "FFmpeg first stdout chunk received", {
               elapsedMs: elapsed,
               chunkLength: chunk.length,
-              strategy: strategies[currentStrategyIndex],
+              strategy: strategies[currentStrategyIndex]!.name,
             });
           }
           totalBytesSent += chunk.length;
           controller.enqueue(new Uint8Array(chunk));
+          // A long movie may encode much faster than the player consumes it.
+          if (controller.desiredSize !== null && controller.desiredSize <= 0) ffmpeg.stdout.pause();
         };
 
         const handleStderr = (chunk: Buffer) => {
           const text = chunk.toString("utf8").trim();
           if (text) {
             debugLog.warn("media-transcode-ffmpeg", `FFmpeg stderr: ${text}`, {
-              strategy: strategies[currentStrategyIndex],
+              strategy: strategies[currentStrategyIndex]!.name,
               filePath,
             });
           }
-        };
-
-        const handleEnd = () => {
-          debugLog.debug("media-transcode", "FFmpeg stdout stream end reached", {
-            totalBytesSent,
-            elapsedMs: Date.now() - spawnTime,
-            strategy: strategies[currentStrategyIndex],
-          });
-          settleClose();
         };
 
         const handleError = (error: Error) => {
@@ -225,72 +202,61 @@ export async function createMediaResponse(
             stack: error.stack,
             totalBytesSent,
             elapsedMs: Date.now() - spawnTime,
-            strategy: strategies[currentStrategyIndex],
+            strategy: strategies[currentStrategyIndex]!.name,
           });
           settleError(error);
         };
 
+        // stdout ends before the exit code is known. Only close can decide whether to retry.
         const handleClose = (code: number | null, signal: NodeJS.Signals | null) => {
           if (settled) return;
-          if (cancelled) {
-            debugLog.info("media-transcode", "FFmpeg process closed after cancellation", {
-              code,
-              signal,
-              totalBytesSent,
-              elapsedMs: Date.now() - spawnTime,
-              strategy: strategies[currentStrategyIndex],
-            });
-            settled = true;
-            cleanup();
-            return;
-          }
-          if (code === 0) {
+          if (code === 0 && receivedAnyData) {
             debugLog.info("media-transcode", "FFmpeg process exited successfully", {
               code,
               signal,
               totalBytesSent,
               elapsedMs: Date.now() - spawnTime,
-              strategy: strategies[currentStrategyIndex],
+              strategy: strategies[currentStrategyIndex]!.name,
             });
             settleClose();
             return;
           }
 
           if (currentStrategyIndex < strategies.length - 1 && !receivedAnyData) {
-            const failedStrategy = strategies[currentStrategyIndex];
+            const failedStrategy = strategies[currentStrategyIndex]!.name;
             currentStrategyIndex++;
             const nextStrategy = strategies[currentStrategyIndex]!;
-            
-            debugLog.warn("media-transcode", `${failedStrategy} attempt failed before any data was produced. Retrying with ${nextStrategy}`, {
-              code,
-              signal,
-              elapsedMs: Date.now() - spawnTime,
-            });
+
+            debugLog.warn(
+              "media-transcode",
+              `${failedStrategy} attempt failed before any data was produced. Retrying with ${nextStrategy.name}`,
+              {
+                code,
+                signal,
+                elapsedMs: Date.now() - spawnTime,
+              }
+            );
             cleanup();
-            
+
             const fallbackArgs = buildArgs(nextStrategy);
-            debugLog.info("media-transcode", `Spawning fallback FFmpeg process (${nextStrategy} decode)`, {
-              args: fallbackArgs,
-            });
+            debugLog.info(
+              "media-transcode",
+              `Spawning fallback FFmpeg process (${nextStrategy.name} decode)`,
+              {
+                args: fallbackArgs,
+              }
+            );
             ffmpeg = spawn(ffmpegPath, fallbackArgs, { env: ffmpegEnv });
             ffmpeg.stdout.on("data", handleData);
-            ffmpeg.stdout.on("end", handleEnd);
             ffmpeg.stderr.on("data", handleStderr);
             ffmpeg.on("error", handleError);
             ffmpeg.on("close", handleClose);
-            cleanup = () => {
-              ffmpeg.stdout.off("data", handleData);
-              ffmpeg.stdout.off("end", handleEnd);
-              ffmpeg.stderr.off("data", handleStderr);
-              ffmpeg.off("error", handleError);
-              ffmpeg.off("close", handleClose);
-            };
             return;
           }
-          
+
           const exitErrorMsg = `FFmpeg live transcode exited unexpectedly (code=${code ?? "null"}, signal=${signal ?? "null"}).`;
           debugLog.error("media-transcode", exitErrorMsg, {
-            strategy: strategies[currentStrategyIndex],
+            strategy: strategies[currentStrategyIndex]!.name,
             totalBytesSent,
             elapsedMs: Date.now() - spawnTime,
           });
@@ -298,20 +264,25 @@ export async function createMediaResponse(
         };
 
         ffmpeg.stdout.on("data", handleData);
-        ffmpeg.stdout.on("end", handleEnd);
         ffmpeg.stderr.on("data", handleStderr);
         ffmpeg.on("error", handleError);
         ffmpeg.on("close", handleClose);
       },
+      pull() {
+        ffmpeg.stdout.resume();
+      },
       cancel() {
         if (settled) return;
-        cancelled = true;
         settled = true;
-        debugLog.info("media-transcode", "ReadableStream cancelled by client. Killing FFmpeg process", {
-          totalBytesSent,
-          elapsedMs: Date.now() - spawnTime,
-          strategy: strategies[currentStrategyIndex],
-        });
+        debugLog.info(
+          "media-transcode",
+          "ReadableStream cancelled by client. Killing FFmpeg process",
+          {
+            totalBytesSent,
+            elapsedMs: Date.now() - spawnTime,
+            strategy: strategies[currentStrategyIndex]!.name,
+          }
+        );
         cleanup();
         ffmpeg.kill("SIGKILL");
       },

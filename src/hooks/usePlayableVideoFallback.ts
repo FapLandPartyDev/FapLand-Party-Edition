@@ -69,7 +69,10 @@ export function isLocalVideoUriForFallback(videoUri: string): boolean {
 
 export function usePlayableVideoFallback(resolver: PlayableResolver = defaultPlayableResolver): {
   getVideoSrc: (originalUri: string | null | undefined) => string | undefined;
-  ensurePlayableVideo: (originalUri: string | null | undefined) => Promise<string | null>;
+  ensurePlayableVideo: (
+    originalUri: string | null | undefined,
+    video?: HTMLVideoElement
+  ) => Promise<string | null>;
   handleVideoError: (originalUri: string | null | undefined) => Promise<string | null>;
 } {
   const fallbackByOriginalUriRef = useRef<Record<string, string>>({});
@@ -142,12 +145,6 @@ export function usePlayableVideoFallback(resolver: PlayableResolver = defaultPla
     []
   );
 
-  const ensurePlayableVideo = useCallback(
-    async (originalUri: string | null | undefined): Promise<string | null> =>
-      resolveFallback(originalUri),
-    [resolveFallback]
-  );
-
   const handleVideoError = useCallback(
     async (originalUri: string | null | undefined): Promise<string | null> => {
       const resolved = await resolveFallback(originalUri);
@@ -164,6 +161,19 @@ export function usePlayableVideoFallback(resolver: PlayableResolver = defaultPla
       return forcedTranscodeUri;
     },
     [resolveFallback]
+  );
+
+  const ensurePlayableVideo = useCallback(
+    async (originalUri: string | null | undefined, video?: HTMLVideoElement) => {
+      if (originalUri?.startsWith("app://media/") || originalUri?.startsWith("file://")) {
+        // Let Electron try the actual container, profile and platform decoder first.
+        // An unsupported video track with playable audio can load without an error.
+        if (video && !video.videoWidth && !video.videoHeight) return handleVideoError(originalUri);
+        return fallbackByOriginalUriRef.current[originalUri] ?? null;
+      }
+      return resolveFallback(originalUri);
+    },
+    [handleVideoError, resolveFallback]
   );
 
   return {

@@ -3,6 +3,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { resolvePhashBinaries } from "./phash/binaries";
+import { playbackEncoders } from "./playbackTranscode";
 import { runCommand } from "./phash/extract";
 import {
   fromLocalMediaUri,
@@ -55,12 +56,10 @@ const H264_PIXEL_FORMATS_REQUIRING_TRANSCODE = new Set([
 ]);
 const resolvedBySourceFingerprint = new Map<string, ResolvePlayableVideoUriResult>();
 const inFlightBySourceFingerprint = new Map<string, Promise<ResolvePlayableVideoUriResult>>();
-const inFlightByCacheKey = new Map<string, Promise<ResolvePlayableVideoUriResult>>();
 
 export function __resetPlayableVideoCachesForTests(): void {
   resolvedBySourceFingerprint.clear();
   inFlightBySourceFingerprint.clear();
-  inFlightByCacheKey.clear();
 }
 
 export async function clearPlayableVideoCache(): Promise<void> {
@@ -207,53 +206,48 @@ async function transcodeToPlayableMp4(input: {
   await fs.rm(tempPath, { force: true });
   const startTime = Date.now();
 
-  // Try NVDEC (hevc_cuvid) + NVENC for Nvidia GPUs to speed up 4K H.265 transcoding.
-  // Falls back to software libx264 ultrafast if hardware codecs aren't available.
-  const buildArgs = (useHardware: boolean): string[] => {
-    const args = ["-hide_banner", "-loglevel", "warning", "-nostdin", "-y"];
-    if (useHardware) {
-      args.push("-hwaccel", "cuda", "-hwaccel_output_format", "cuda", "-c:v", "hevc_cuvid");
+  for (const encoder of playbackEncoders("cache")) {
+    const args = [
+      "-hide_banner",
+      "-loglevel",
+      "warning",
+      "-nostdin",
+      "-y",
+      ...encoder.input,
+      ...DAMAGE_TOLERANT_INPUT_ARGS,
+      "-i",
+      input.sourcePath,
+      "-map",
+      "0:v:0",
+      "-map",
+      "0:a?",
+      ...encoder.output,
+      ...DAMAGE_TOLERANT_AUDIO_ARGS,
+      "-movflags",
+      "+faststart",
+      "-c:a",
+      "aac",
+      "-b:a",
+      "192k",
+      "-f",
+      "mp4",
+      tempPath,
+    ];
+    try {
+      debugLog.debug("playableVideo", "Starting background transcode", {
+        encoder: encoder.name,
+        args,
+      });
+      await runCommand(input.ffmpegPath, args);
+      if (!(await isNonEmptyFile(tempPath))) {
+        throw new Error("Transcode did not produce an output file.");
+      }
+      break;
+    } catch (error) {
+      await fs.rm(tempPath, { force: true });
+      if (encoder.name === "software") throw error;
+      debugLog.warn("playableVideo", "Hardware transcode failed", { encoder: encoder.name, error });
     }
-    args.push(...DAMAGE_TOLERANT_INPUT_ARGS, "-i", input.sourcePath, "-map", "0:v:0", "-map", "0:a?");
-    if (useHardware) {
-      args.push("-c:v", "h264_nvenc", "-preset", "p4", "-b:v", "0");
-    }
-    if (!useHardware) {
-      args.push("-c:v", "libx264", "-pix_fmt", "yuv420p", "-preset", "ultrafast");
-    }
-    args.push(...DAMAGE_TOLERANT_AUDIO_ARGS);
-    args.push("-movflags", "+faststart", "-c:a", "aac", "-b:a", "192k", tempPath);
-    return args;
-  };
-
-  debugLog.info("playableVideo", "Starting background transcode to MP4", {
-    sourcePath: input.sourcePath,
-    outputPath: input.outputPath,
-  });
-
-  let success = false;
-  try {
-    const args = buildArgs(true);
-    debugLog.debug("playableVideo", "Attempting hardware background transcode", { args });
-    await runCommand(input.ffmpegPath, args);
-    success = true;
-  } catch (error) {
-    debugLog.warn("playableVideo", "Hardware background transcode failed. Retrying with software decode", {
-      error: error instanceof Error ? error.message : String(error),
-    });
-    await fs.rm(tempPath, { force: true });
-    const args = buildArgs(false);
-    debugLog.debug("playableVideo", "Attempting software background transcode", { args });
-    await runCommand(input.ffmpegPath, args);
-    success = true;
-  }
-
-  if (!success) {
-    throw new Error("Transcode process completed but failed to finish.");
-  }
-
-  if (!(await isNonEmptyFile(tempPath))) {
-    throw new Error("Transcode did not produce an output file.");
   }
 
   await fs.rename(tempPath, input.outputPath);
@@ -400,42 +394,33 @@ export async function resolvePlayableVideoUri(
       await fs.rm(outputPath, { force: true });
     }
 
-    const existingInFlight = inFlightByCacheKey.get(cacheKey);
-    if (existingInFlight) {
-      const existingResult = await existingInFlight;
-      resolvedBySourceFingerprint.set(sourceFingerprint, existingResult);
-      return existingResult;
-    }
-
-    const transcodePromise = (async () => {
-      await transcodeToPlayableMp4({
-        ffmpegPath: binaries.ffmpegPath,
-        sourcePath: normalizedPath,
-        outputPath,
-      });
-
-      return {
-        videoUri: toLocalMediaUri(outputPath),
-        transcoded: true,
-        cacheHit: false,
-      } satisfies ResolvePlayableVideoUriResult;
-    })();
-
-    // Start the background transcode process so it can eventually use a cached file
-    void transcodePromise.catch((error) => {
-      console.warn("Background transcode failed", error);
-      debugLog.warn("playableVideo", "Background transcode failed", error);
-    });
-
-    // Return the live transcode URI immediately for instant playback
-    const liveTranscodeUri = `${videoUri}${videoUri.includes("?") ? "&" : "?"}transcode=1`;
+    // Stream now, then use the seekable file for subsequent requests in this session.
     const result = {
-      videoUri: liveTranscodeUri,
+      videoUri: toLocalMediaUri(normalizedPath) + "?transcode=1",
       transcoded: true,
       cacheHit: false,
     } satisfies ResolvePlayableVideoUriResult;
-
     resolvedBySourceFingerprint.set(sourceFingerprint, result);
+
+    void transcodeToPlayableMp4({
+      ffmpegPath: binaries.ffmpegPath,
+      sourcePath: normalizedPath,
+      outputPath,
+    })
+      .then(() => {
+        if (resolvedBySourceFingerprint.get(sourceFingerprint) === result) {
+          resolvedBySourceFingerprint.set(sourceFingerprint, {
+            videoUri: toLocalMediaUri(outputPath),
+            transcoded: true,
+            cacheHit: true,
+          });
+        }
+      })
+      .catch((error) => {
+        console.warn("Background transcode failed", error);
+        debugLog.warn("playableVideo", "Background transcode failed", error);
+      });
+
     return result;
   })();
 

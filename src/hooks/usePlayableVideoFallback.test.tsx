@@ -1,4 +1,12 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { usePlayableVideoFallback } from "./usePlayableVideoFallback";
 
@@ -27,6 +35,34 @@ function FallbackHarness(props: {
 describe("usePlayableVideoFallback", () => {
   afterEach(() => {
     cleanup();
+  });
+
+  it("keeps a natively decoded local video through activation and metadata", async () => {
+    const uri = "app://media/%2Ftmp%2Fhevc.mp4";
+    const resolver = vi.fn();
+    const { result } = renderHook(() => usePlayableVideoFallback(resolver));
+    const video = document.createElement("video");
+    Object.defineProperty(video, "videoWidth", { value: 1920 });
+    Object.defineProperty(video, "videoHeight", { value: 1080 });
+    await result.current.ensurePlayableVideo(uri);
+    await result.current.ensurePlayableVideo(uri, video);
+    expect(resolver).not.toHaveBeenCalled();
+    expect(result.current.getVideoSrc(uri)).toBe(uri);
+  });
+
+  it("falls back when Chromium accepts only the audio track", async () => {
+    const uri = "app://media/%2Ftmp%2Fhevc.mp4";
+    const resolver = vi.fn(async () => ({
+      videoUri: uri + "?transcode=1",
+      transcoded: true,
+      cacheHit: false,
+    }));
+    const { result } = renderHook(() => usePlayableVideoFallback(resolver));
+    await act(async () => {
+      await result.current.ensurePlayableVideo(uri, document.createElement("video"));
+    });
+    expect(result.current.getVideoSrc(uri)).toBe(uri + "?transcode=1");
+    expect(resolver).toHaveBeenCalledTimes(1);
   });
 
   it("resolves fallback once for local sources and swaps src", async () => {

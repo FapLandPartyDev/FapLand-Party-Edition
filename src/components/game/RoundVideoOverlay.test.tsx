@@ -1438,6 +1438,28 @@ describe("RoundVideoOverlay", () => {
     expect(screen.getByRole("button", { name: /Close/ })).not.toBeNull();
   });
 
+  it.each([
+    ["100:1", "Local video playback failed"],
+    [null, "Local media file not found"],
+  ])(
+    "distinguishes an existing file from a missing one after fallback fails (%s)",
+    async (fileKey, message) => {
+      const uri = "app://media/%2Fvideos%2Fclip.mp4";
+      const { container } = renderOverlay({
+        installedRounds: [createInstalledRound("round-1", null, { videoUri: uri })],
+      });
+      const video = container.querySelector("video") as HTMLVideoElement;
+      await waitFor(() => expect(mediaHealthMocks.getSkipRanges).toHaveBeenCalledWith(uri));
+      mediaHealthMocks.getSkipRanges.mockResolvedValueOnce({ ranges: [], fileKey });
+      Object.defineProperty(video, "currentSrc", {
+        configurable: true,
+        value: uri + "?transcode=1",
+      });
+      fireEvent.error(video);
+      expect(await screen.findByText(message)).not.toBeNull();
+    }
+  );
+
   it("does not show missing local media when the main video fallback resolves", async () => {
     mocks.playableVideo.handleVideoError.mockResolvedValue("file:///tmp/fallback-main.mp4");
 

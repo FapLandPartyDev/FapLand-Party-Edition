@@ -269,7 +269,7 @@ export function pickVideoPreviewProps(state: ConverterState): VideoPreviewProps 
       const nextDuration = Number.isFinite(video.duration) ? Math.floor(video.duration * 1000) : 0;
       state.setDurationMs(nextDuration);
       state.setCurrentTimeMs(0);
-      void state.ensurePlayableVideo(state.videoUri);
+      void state.ensurePlayableVideo(state.videoUri, video);
     },
     onTimeUpdate: (ms: number) => state.syncPreviewTimeMs(ms),
     onVideoError: () => void state.handleVideoError(state.videoUri),

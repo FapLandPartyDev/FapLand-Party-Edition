@@ -2,6 +2,15 @@
 
 import { describe, expect, it, beforeEach, vi } from "vitest";
 
+vi.mock("./ffmpegEnv", () => ({ resolveGpuIndex: () => null }));
+vi.mock("./playbackTranscode", async (importOriginal) => {
+  const { playbackEncoders } = await importOriginal<typeof import("./playbackTranscode")>();
+  return {
+    playbackEncoders: () =>
+      playbackEncoders("cache", "linux", null, [{ path: "/dev/dri/renderD128", vendor: "0x1002" }]),
+  };
+});
+
 vi.mock("electron", () => ({
   app: {
     getPath: vi.fn(() => "/tmp/f-land-tests"),
@@ -339,8 +348,11 @@ describe("playableVideo", () => {
           stderr: Buffer.alloc(0),
         };
       }
+      if (args.includes("h264_vaapi")) throw new Error("GPU unavailable");
+      expect(args).toContain("libx264");
       // FFmpeg writes to .tmp
       if (args[args.length - 1].endsWith(".tmp")) {
+        expect(args.slice(-3, -1)).toEqual(["-f", "mp4"]);
         tempFileCreated = true;
       }
       return { stdout: Buffer.alloc(0), stderr: Buffer.alloc(0) };
@@ -356,8 +368,14 @@ describe("playableVideo", () => {
       expect(fs.rename).toHaveBeenCalled();
     });
 
+    expect(vi.mocked(runCommand).mock.calls[1][1]).toContain("h264_vaapi");
+    expect(vi.mocked(runCommand).mock.calls[2][1]).toContain("libx264");
     expect(tempFileCreated).toBe(true);
     expect(outputExists).toBe(true);
+
+    const sameSession = await resolvePlayableVideoUri("app://media/%2Ftmp%2Fatomic.hevc");
+    expect(sameSession.cacheHit).toBe(true);
+    expect(sameSession.videoUri.endsWith(".mp4")).toBe(true);
 
     // 2. Second call: Reset in-memory cache to simulate a "new session"
     // where it should pick up the file from disk.

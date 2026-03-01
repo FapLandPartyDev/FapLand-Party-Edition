@@ -1,5 +1,19 @@
 # What's New
 
+## v0.6.38
+
+### Fixed
+
+- Local videos could show “Local media file not found” when playback failed even though the file was there. The player now distinguishes playback errors from missing files and retries when a GPU cannot start conversion.
+- Converted videos can now be reused as soon as the cached copy is ready, without restarting Fap Land.
+
+### Changed
+
+- Fap Land tries to play local videos directly first, including HEVC (H.265) and AV1 on supported devices. File health now explains when conversion may be needed.
+- When conversion is needed, playback and background conversion try NVIDIA NVENC, AMD AMF, Intel Quick Sync or Linux VA-API where available, then fall back to the CPU.
+
+---
+
 ## v0.6.37
 
 ### Fixed

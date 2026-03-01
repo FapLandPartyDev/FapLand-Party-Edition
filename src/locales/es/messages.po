@@ -11,8 +11,8 @@ msgstr ""
 "Content-Transfer-Encoding: \n"
 "Plural-Forms: \n"
 
-#: src/components/game/RoundVideoOverlay.tsx:2974
-#: src/components/game/RoundVideoOverlay.tsx:4408
+#: src/components/game/RoundVideoOverlay.tsx:2989
+#: src/components/game/RoundVideoOverlay.tsx:4423
 msgid "Returning to main round video."
 msgstr "Volviendo al vídeo de la ronda principal."
 
@@ -203,7 +203,7 @@ msgstr "Interjecciones"
 msgid "Delete selection"
 msgstr "Eliminar selección"
 
-#: src/components/game/RoundVideoOverlay.tsx:3652
+#: src/components/game/RoundVideoOverlay.tsx:3667
 msgid "Funscript motion restored for this round."
 msgstr "Movimiento del funscript restaurado para esta ronda."
 
@@ -443,15 +443,11 @@ msgstr "Serpiente"
 msgid "Choose file"
 msgstr "Elegir archivo"
 
-#: src/features/rounds/library/components/MediaHealthPanel.tsx:131
-msgid "The video format needs converting while it plays."
-msgstr "El formato del vídeo debe convertirse durante la reproducción."
-
 #: src/features/converter/Timeline.tsx:119
 msgid "Preview + Timeline"
 msgstr "Vista previa + Línea de tiempo"
 
-#: src/components/game/RoundVideoOverlay.tsx:3187
+#: src/components/game/RoundVideoOverlay.tsx:3202
 msgid "Cannot resync: missing haptics connection settings."
 msgstr "No se puede resincronizar: faltan los ajustes de conexión de háptica."
 
@@ -477,11 +473,11 @@ msgstr "Escaneo en curso ({summary})"
 msgid "Convert a standalone round into a hero with segments."
 msgstr "Convertir una ronda independiente en un héroe con segmentos."
 
-#: src/components/game/RoundVideoOverlay.tsx:6634
+#: src/components/game/RoundVideoOverlay.tsx:6651
 msgid "Remote media file not found"
 msgstr "Archivo multimedia remoto no encontrado"
 
-#: src/components/game/RoundVideoOverlay.tsx:6025
+#: src/components/game/RoundVideoOverlay.tsx:6040
 msgid "Haptics Menu"
 msgstr "Menú háptico"
 
@@ -579,7 +575,7 @@ msgstr "Nombre de Archivo"
 msgid "Minimum interjections per triggered round"
 msgstr "Interjecciones mínimas por ronda activada"
 
-#: src/components/game/RoundVideoOverlay.tsx:6930
+#: src/components/game/RoundVideoOverlay.tsx:6947
 msgid "Confirm what happened in this cum round."
 msgstr "Confirma qué pasó en esta ronda de corrida."
 
@@ -595,7 +591,7 @@ msgstr "No hay ventajas disponibles."
 msgid "Event"
 msgstr "Evento"
 
-#: src/components/game/RoundVideoOverlay.tsx:5200
+#: src/components/game/RoundVideoOverlay.tsx:5215
 msgid "Waiting for TheHandy sync before playback..."
 msgstr "Esperando la sincronización de TheHandy antes de la reproducción..."
 
@@ -617,7 +613,7 @@ msgstr "Se empaquetará toda la biblioteca instalada."
 msgid "Recalculate All Difficulties"
 msgstr "Recalcular todas las dificultades"
 
-#: src/components/game/RoundVideoOverlay.tsx:3442
+#: src/components/game/RoundVideoOverlay.tsx:3457
 msgid "Restoring the previous script..."
 msgstr "Restaurando el script anterior..."
 
@@ -643,8 +639,8 @@ msgstr "Las carpetas añadidas se importan inmediatamente, incluyendo la reserva
 #: src/components/game/GameScene.tsx:6225
 #: src/components/game/GameScene.tsx:6234
 #: src/components/game/GameScene.tsx:6627
-#: src/components/game/RoundVideoOverlay.tsx:6112
-#: src/components/game/RoundVideoOverlay.tsx:7168
+#: src/components/game/RoundVideoOverlay.tsx:6127
+#: src/components/game/RoundVideoOverlay.tsx:7185
 msgid "Options"
 msgstr "Opciones"
 
@@ -725,7 +721,7 @@ msgstr "Añadir etiquetas"
 
 #: src/components/game/GameScene.tsx:5945
 #: src/components/game/GameScene.tsx:5948
-#: src/components/game/RoundVideoOverlay.tsx:6173
+#: src/components/game/RoundVideoOverlay.tsx:6188
 msgid "Cum (C)"
 msgstr "Correrse (C)"
 
@@ -1107,7 +1103,7 @@ msgstr "← Atrás"
 msgid "Failed to update lobby lock state."
 msgstr "No se pudo actualizar el estado de bloqueo de la sala."
 
-#: src/components/game/RoundVideoOverlay.tsx:6715
+#: src/components/game/RoundVideoOverlay.tsx:6732
 msgid "Haptics Linkup"
 msgstr "Conexión háptica"
 
@@ -1223,7 +1219,7 @@ msgstr "Mover abajo"
 msgid "Failed to send lobby heartbeat."
 msgstr "No se pudo enviar el latido de la sala."
 
-#: src/components/game/RoundVideoOverlay.tsx:7033
+#: src/components/game/RoundVideoOverlay.tsx:7050
 msgid "Adjusted"
 msgstr "Ajustado"
 
@@ -1355,7 +1351,7 @@ msgstr "Inventario de ventajas (X)"
 msgid "Failed to purchase skill."
 msgstr "No se pudo comprar la habilidad."
 
-#: src/components/game/RoundVideoOverlay.tsx:6055
+#: src/components/game/RoundVideoOverlay.tsx:6070
 msgid "Haptics Status Off"
 msgstr "Estado de háptica desactivado"
 
@@ -1392,7 +1388,7 @@ msgstr "Descarga y almacena en caché los vídeos de las rondas web para reprodu
 msgid "Check Login"
 msgstr "Comprobar inicio de sesión"
 
-#: src/components/game/RoundVideoOverlay.tsx:3731
+#: src/components/game/RoundVideoOverlay.tsx:3746
 msgid "Inverting..."
 msgstr "Invirtiendo..."
 
@@ -1441,8 +1437,8 @@ msgstr "Primeros Pasos"
 msgid "Paste playlist or set URL"
 msgstr "Pegar URL de playlist o set"
 
-#: src/components/game/RoundVideoOverlay.tsx:5305
-#: src/components/game/RoundVideoOverlay.tsx:6214
+#: src/components/game/RoundVideoOverlay.tsx:5320
+#: src/components/game/RoundVideoOverlay.tsx:6229
 msgid "Development: intermediary ended early."
 msgstr "Desarrollo: intermedio terminó antes de tiempo."
 
@@ -1655,7 +1651,7 @@ msgstr "Instalado v{0} -> Última v{1}"
 msgid "Apply enhancement during playback for scripts with Enhance this script turned on."
 msgstr "Aplica la mejora durante la reproducción a los scripts con la opción Mejorar este script activada."
 
-#: src/components/game/RoundVideoOverlay.tsx:3710
+#: src/components/game/RoundVideoOverlay.tsx:3725
 msgid "Restore Script"
 msgstr "Restaurar script"
 
@@ -1743,7 +1739,7 @@ msgstr "Aproximado"
 msgid "Controls the range of the dice used for movement. Default is 1 to 6."
 msgstr "Controla el rango del dado usado para moverse. El predeterminado es de 1 a 6."
 
-#: src/components/game/RoundVideoOverlay.tsx:6145
+#: src/components/game/RoundVideoOverlay.tsx:6160
 #: src/components/GlobalHandyOverlay.tsx:170
 msgid "Haptics resumed."
 msgstr "Háptica reanudada."
@@ -1899,7 +1895,7 @@ msgid "{0} result{1}"
 msgstr "{0} resultado{1}"
 
 #. placeholder {0}: showProgressBarAlways ? "Pinned" : "Auto"
-#: src/components/game/RoundVideoOverlay.tsx:6129
+#: src/components/game/RoundVideoOverlay.tsx:6144
 msgid "Bar {0}"
 msgstr "Barra {0}"
 
@@ -2351,7 +2347,7 @@ msgid "Couldn't stop caching. Try again in a moment."
 msgstr "No se pudo detener el almacenamiento en caché. Inténtalo de nuevo en un momento."
 
 #. placeholder {0}: roundControl?.skipCharges ?? 0
-#: src/components/game/RoundVideoOverlay.tsx:6098
+#: src/components/game/RoundVideoOverlay.tsx:6113
 msgid "Skip {0}"
 msgstr "Saltar {0}"
 
@@ -2409,11 +2405,11 @@ msgstr "Cuando está activado, el primer inicio puede usar el idioma de tu siste
 msgid "Permanently remove saved data, such as rounds, playlists, or settings."
 msgstr "Elimina permanentemente los datos guardados, como rondas, listas de reproducción o ajustes."
 
-#: src/components/game/RoundVideoOverlay.tsx:3031
+#: src/components/game/RoundVideoOverlay.tsx:3046
 msgid "Intermediary media was not found. Returning to main video."
 msgstr "No se encontraron medios intermedios. Regresando al video principal."
 
-#: src/components/game/RoundVideoOverlay.tsx:4240
+#: src/components/game/RoundVideoOverlay.tsx:4255
 msgid "No active round."
 msgstr "No hay ronda activa."
 
@@ -2466,7 +2462,7 @@ msgstr "Función Experimental"
 msgid "Drop files to install"
 msgstr "Suelta archivos para instalar"
 
-#: src/components/game/RoundVideoOverlay.tsx:6990
+#: src/components/game/RoundVideoOverlay.tsx:7007
 #: src/components/GlobalHandyOverlay.tsx:519
 msgid "Save Offset to Round"
 msgstr "Guardar offset en la ronda"
@@ -2546,7 +2542,7 @@ msgstr "Descargando:"
 msgid "Auto-roll keeps running."
 msgstr "La tirada automática sigue activa."
 
-#: src/components/game/RoundVideoOverlay.tsx:1467
+#: src/components/game/RoundVideoOverlay.tsx:1481
 #: src/components/GlobalHandyOverlay.tsx:136
 msgid "Offset saved to round."
 msgstr "Offset guardado en la ronda."
@@ -2678,7 +2674,7 @@ msgstr "Melodía"
 msgid "Use System Language"
 msgstr "Usar idioma del sistema"
 
-#: src/components/game/RoundVideoOverlay.tsx:3452
+#: src/components/game/RoundVideoOverlay.tsx:3467
 msgid "The previous funscript attachment was empty."
 msgstr "El adjunto de funscript anterior estaba vacío."
 
@@ -2731,7 +2727,7 @@ msgstr "Confirmar migración"
 msgid "Added playlist: {0} track{1} added{2}."
 msgstr "Lista añadida: {0} pista{1} añadida{1}{2}."
 
-#: src/components/game/RoundVideoOverlay.tsx:6076
+#: src/components/game/RoundVideoOverlay.tsx:6091
 msgid "Pause ∞"
 msgstr "Pausa ∞"
 
@@ -2881,7 +2877,7 @@ msgstr "No se pudieron cargar los sitios de confianza."
 msgid "Seed ratio"
 msgstr "Proporción de sembrado"
 
-#: src/components/game/RoundVideoOverlay.tsx:6055
+#: src/components/game/RoundVideoOverlay.tsx:6070
 msgid "Haptics Status On"
 msgstr "Estado de háptica activado"
 
@@ -3160,7 +3156,7 @@ msgstr "Puente en ejecución. Reproductores conectados: {0}"
 msgid "Search free EroScripts topics, attach direct funscripts, or install discovered videos with an optional downloaded copy."
 msgstr "Busca temas gratuitos de EroScripts, adjunta funscripts directos o instala vídeos encontrados con una copia descargada opcional."
 
-#: src/components/game/RoundVideoOverlay.tsx:3259
+#: src/components/game/RoundVideoOverlay.tsx:3274
 msgid "Failed to resync timing with haptics."
 msgstr "Error al resincronizar el tiempo con háptica."
 
@@ -3173,7 +3169,7 @@ msgstr "No se necesitan credenciales para esta instancia de Stash."
 msgid "Scale"
 msgstr "Escala"
 
-#: src/components/game/RoundVideoOverlay.tsx:3097
+#: src/components/game/RoundVideoOverlay.tsx:3112
 msgid "No intermediary resources available for this round."
 msgstr "No hay recursos intermedios disponibles para esta ronda."
 
@@ -3340,7 +3336,7 @@ msgstr "Software"
 msgid "Storage"
 msgstr "Almacenamiento"
 
-#: src/components/game/RoundVideoOverlay.tsx:3388
+#: src/components/game/RoundVideoOverlay.tsx:3403
 #: src/features/rounds/library/InstalledRoundsPage.tsx:1620
 #: src/features/rounds/library/InstalledRoundsPage.tsx:1649
 msgid "Failed to convert the legacy funscript."
@@ -3419,7 +3415,7 @@ msgstr "Importar {0}"
 msgid "Stops forcing Chromium to ignore its GPU blocklist. Try this for GPU-specific rendering issues. Requires an app restart."
 msgstr "Deja de forzar a Chromium a ignorar su lista de bloqueo de GPU. Pruebe esto para problemas de renderizado específicos de GPU. Requiere reiniciar la aplicación."
 
-#: src/components/game/RoundVideoOverlay.tsx:6248
+#: src/components/game/RoundVideoOverlay.tsx:6263
 msgid "Dev Skip (K)"
 msgstr "Saltar Desarrollo (K)"
 
@@ -3441,7 +3437,7 @@ msgid "Scanning..."
 msgstr "Escaneando..."
 
 #. placeholder {0}: result.updatedResources
-#: src/components/game/RoundVideoOverlay.tsx:3511
+#: src/components/game/RoundVideoOverlay.tsx:3526
 msgid "Previous scripts restored for {0} hero rounds."
 msgstr "Scripts anteriores restaurados para {0} rondas del héroe."
 
@@ -3449,7 +3445,7 @@ msgstr "Scripts anteriores restaurados para {0} rondas del héroe."
 msgid "Activate all anti-perks"
 msgstr "Activar todos los anti-ventajas"
 
-#: src/components/game/RoundVideoOverlay.tsx:3920
+#: src/components/game/RoundVideoOverlay.tsx:3935
 msgid "Failed to initialize haptics sync."
 msgstr "Error al inicializar la sincronización de háptica."
 
@@ -3616,7 +3612,7 @@ msgstr "Configuración y preferencias de la app"
 msgid "Apply Perk"
 msgstr "Aplicar Ventaja"
 
-#: src/components/game/RoundVideoOverlay.tsx:6718
+#: src/components/game/RoundVideoOverlay.tsx:6735
 msgid "Waiting For Device Sync"
 msgstr "Esperando sincronización del dispositivo"
 
@@ -4165,7 +4161,7 @@ msgstr "Desactivar todo"
 msgid "Unavailable in Safe Mode"
 msgstr "No disponible en Modo seguro"
 
-#: src/components/game/RoundVideoOverlay.tsx:2961
+#: src/components/game/RoundVideoOverlay.tsx:2976
 msgid "Loading intermediary assets..."
 msgstr "Cargando recursos intermedios..."
 
@@ -4307,7 +4303,7 @@ msgstr "Desconectar todo"
 msgid "Scheduled Runtime"
 msgstr "Duración programada"
 
-#: src/components/game/RoundVideoOverlay.tsx:7110
+#: src/components/game/RoundVideoOverlay.tsx:7127
 msgid "Main"
 msgstr "Principal"
 
@@ -4315,8 +4311,8 @@ msgstr "Principal"
 msgid "Installing rounds can take a very long time."
 msgstr "Instalar rondas puede tardar mucho tiempo."
 
-#: src/components/game/RoundVideoOverlay.tsx:3153
-#: src/components/game/RoundVideoOverlay.tsx:4833
+#: src/components/game/RoundVideoOverlay.tsx:3168
+#: src/components/game/RoundVideoOverlay.tsx:4848
 msgid "TheHandy stopped manually."
 msgstr "TheHandy detenido manualmente."
 
@@ -4358,7 +4354,7 @@ msgstr "Fusionar el segmento seleccionado con el siguiente."
 msgid "Local"
 msgstr "Local"
 
-#: src/components/game/RoundVideoOverlay.tsx:2008
+#: src/components/game/RoundVideoOverlay.tsx:2023
 msgid "Preparing haptics synchronization."
 msgstr "Preparando sincronización de háptica."
 
@@ -4447,7 +4443,7 @@ msgstr "Máxima probabilidad de anti-ventaja permitida."
 #: src/components/ClearDataDialog.tsx:186
 #: src/components/game/GameScene.tsx:6202
 #: src/components/game/GameScene.tsx:6463
-#: src/components/game/RoundVideoOverlay.tsx:6972
+#: src/components/game/RoundVideoOverlay.tsx:6989
 #: src/components/GlobalDragOverlay.tsx:144
 #: src/components/InstallConfirmationModalHost.tsx:94
 #: src/components/PlaylistPackExportDialog.tsx:660
@@ -4492,7 +4488,7 @@ msgstr "Aún No Comprobado"
 msgid "Cum rounds play after the main playlist reaches the end. The rounds you enable here become a random selection pool, and one of them will be chosen when the run finishes."
 msgstr "Las rondas de correrse se reproducen después de que la lista principal llegue al final. Las rondas que actives aquí formarán un grupo de selección aleatoria, y se elegirá una de ellas cuando termine la partida."
 
-#: src/components/game/RoundVideoOverlay.tsx:6633
+#: src/components/game/RoundVideoOverlay.tsx:6650
 msgid "Local media file not found"
 msgstr "Archivo multimedia local no encontrado"
 
@@ -4750,7 +4746,7 @@ msgstr "Listo para unirte o crear"
 msgid "Failed to load source catalog."
 msgstr "Error al cargar el catálogo de fuentes."
 
-#: src/components/game/RoundVideoOverlay.tsx:3378
+#: src/components/game/RoundVideoOverlay.tsx:3393
 msgid "Hard mode is live for this round."
 msgstr "El modo difícil está activo para esta ronda."
 
@@ -4831,10 +4827,6 @@ msgstr "Guarda los funscripts de EroScripts descargados y las copias de vídeo o
 msgid "No cum"
 msgstr "Sin corrida"
 
-#: src/features/rounds/library/components/MediaHealthPanel.tsx:138
-msgid "This file is damaged. It is converted while it plays, which works around most broken parts, but playback may stutter there. Downloading it again gives you a complete copy."
-msgstr "Este archivo está dañado. Se convierte mientras se reproduce, lo que evita la mayoría de las partes rotas, aunque la reproducción puede entrecortarse en ellas. Si lo descargas de nuevo, tendrás una copia completa."
-
 #: src/routes/settings.tsx:9854
 #: src/routes/settings.tsx:10069
 msgid "No directory selected"
@@ -4861,7 +4853,7 @@ msgstr "Rondas Disponibles"
 msgid "Failed to delete playlist."
 msgstr "No se pudo eliminar la lista de reproducción."
 
-#: src/components/game/RoundVideoOverlay.tsx:2519
+#: src/components/game/RoundVideoOverlay.tsx:2534
 msgid "Generated sequence sync failed."
 msgstr "La sincronización de la secuencia generada falló."
 
@@ -5017,7 +5009,7 @@ msgstr "…y {hiddenCount} más"
 msgid "Warning: This cannot be undone."
 msgstr "Advertencia: Esto no se puede deshacer."
 
-#: src/components/game/RoundVideoOverlay.tsx:5812
+#: src/components/game/RoundVideoOverlay.tsx:5827
 #: src/components/GlobalHandyOverlay.tsx:283
 #: src/components/MultiFunPlayerDevicePanel.tsx:74
 #: src/routes/settings.tsx:5530
@@ -5091,7 +5083,7 @@ msgstr "Juega una ronda de correrse configurada y termina esta sesión. Tu punto
 msgid "Source: {sourceLabel}"
 msgstr "Fuente: {sourceLabel}"
 
-#: src/components/game/RoundVideoOverlay.tsx:5775
+#: src/components/game/RoundVideoOverlay.tsx:5790
 msgid "No video resource found for this round. The board is still running underneath."
 msgstr "No se encontró recurso de vídeo para esta ronda. El tablero sigue funcionando en segundo plano."
 
@@ -5124,7 +5116,7 @@ msgstr "Cortar segmento"
 msgid "Failed to update public lobby visibility."
 msgstr "No se pudo actualizar la visibilidad de la sala pública."
 
-#: src/components/game/RoundVideoOverlay.tsx:3157
+#: src/components/game/RoundVideoOverlay.tsx:3172
 msgid "No active video to resync."
 msgstr "No hay vídeo activo para resincronizar."
 
@@ -5418,7 +5410,7 @@ msgstr "{0} en caché"
 msgid "Login Status"
 msgstr "Estado de inicio de sesión"
 
-#: src/components/game/RoundVideoOverlay.tsx:7126
+#: src/components/game/RoundVideoOverlay.tsx:7143
 msgid "Video queue"
 msgstr "Cola de videos"
 
@@ -6033,6 +6025,11 @@ msgstr "Importar Contenido"
 msgid "Disable All"
 msgstr "Desactivar todo"
 
+#: src/features/rounds/library/components/MediaHealthPanel.tsx:63
+#: src/features/rounds/library/components/MediaHealthPanel.tsx:127
+msgid "May need conversion"
+msgstr "Puede requerir conversión"
+
 #: src/routes/settings.tsx:7103
 msgid "Hide {label}"
 msgstr "Ocultar {label}"
@@ -6101,10 +6098,6 @@ msgstr "Evita que Chromium almacene en caché los shaders compilados en disco. P
 msgid "Create or select a playlist before hosting."
 msgstr "Crea o selecciona una lista de reproducción antes de alojar."
 
-#: src/features/rounds/library/components/MediaHealthPanel.tsx:127
-msgid "Converted while playing"
-msgstr "Se convierte al reproducir"
-
 #: src/routes/index.tsx:683
 #: src/routes/settings.tsx:1791
 msgid "Safe Mode"
@@ -6114,7 +6107,7 @@ msgstr "Modo seguro"
 msgid "Direct"
 msgstr "Directo"
 
-#: src/components/game/RoundVideoOverlay.tsx:1641
+#: src/components/game/RoundVideoOverlay.tsx:1656
 msgid "Skipped damaged parts of the video file at {at}"
 msgstr "Se omitieron partes dañadas del archivo de vídeo en {at}"
 
@@ -6135,7 +6128,7 @@ msgstr "Multimedia incluido:"
 msgid "Failed to update skill activation."
 msgstr "No se pudo actualizar la activación de la habilidad."
 
-#: src/components/game/RoundVideoOverlay.tsx:3123
+#: src/components/game/RoundVideoOverlay.tsx:3138
 msgid "Development: forced intermediary clip."
 msgstr "Desarrollo: clip intermedio forzado."
 
@@ -6434,7 +6427,7 @@ msgstr "Los archivos originales se eliminarán después de copiar."
 
 #: src/components/game/GameScene.tsx:5945
 #: src/components/game/GameScene.tsx:5948
-#: src/components/game/RoundVideoOverlay.tsx:6173
+#: src/components/game/RoundVideoOverlay.tsx:6188
 msgid "Report finish (C)"
 msgstr "Informar de final (C)"
 
@@ -6568,7 +6561,7 @@ msgstr "Eliminar tarea"
 msgid "Connected TCode URL"
 msgstr "URL de TCode conectada"
 
-#: src/components/game/RoundVideoOverlay.tsx:7149
+#: src/components/game/RoundVideoOverlay.tsx:7166
 msgid "System Warning"
 msgstr "Advertencia del sistema"
 
@@ -6654,7 +6647,7 @@ msgstr "Fondo"
 msgid "Will replace"
 msgstr "Se reemplazará"
 
-#: src/components/game/RoundVideoOverlay.tsx:7116
+#: src/components/game/RoundVideoOverlay.tsx:7133
 #: src/components/GlobalHandyOverlay.tsx:653
 msgid "Playback"
 msgstr "Reproducción"
@@ -6676,7 +6669,7 @@ msgstr "Abajo"
 msgid "If unchecked, only sidecars and scripts are exported."
 msgstr "Si no está marcado, solo se exportan los sidecars y los scripts."
 
-#: src/components/game/RoundVideoOverlay.tsx:2005
+#: src/components/game/RoundVideoOverlay.tsx:2020
 msgid "The device reported a sync error. Retrying handshake..."
 msgstr "El dispositivo reportó un error de sincronización. Reintentando handshake..."
 
@@ -6805,7 +6798,7 @@ msgstr "Rehacer"
 msgid "Edit Tags for {selectedCount} Rounds"
 msgstr "Editar etiquetas de {selectedCount} rondas"
 
-#: src/components/game/RoundVideoOverlay.tsx:3300
+#: src/components/game/RoundVideoOverlay.tsx:3315
 #: src/features/converter/ConverterHeader.tsx:92
 #: src/features/converter/useConverterState.ts:528
 msgid "Converting attached script to hard mode..."
@@ -6936,7 +6929,7 @@ msgstr "Pegar URL de pista"
 msgid "Copy"
 msgstr "Copiar"
 
-#: src/components/game/RoundVideoOverlay.tsx:2991
+#: src/components/game/RoundVideoOverlay.tsx:3006
 msgid "Preparing main round resume..."
 msgstr "Preparando reanudación de la ronda principal..."
 
@@ -6949,7 +6942,7 @@ msgstr "$ {0}"
 msgid "Create Plaintext Settings File"
 msgstr "Crear archivo de configuración en texto plano"
 
-#: src/components/game/RoundVideoOverlay.tsx:6955
+#: src/components/game/RoundVideoOverlay.tsx:6972
 msgid "Failed instruction"
 msgstr "Instrucción fallida"
 
@@ -7037,7 +7030,7 @@ msgstr "Estadísticas"
 msgid "Filter files"
 msgstr "Filtrar archivos"
 
-#: src/components/game/RoundVideoOverlay.tsx:6203
+#: src/components/game/RoundVideoOverlay.tsx:6218
 msgid "Test Intermediary (I)"
 msgstr "Probar intermedio (I)"
 
@@ -7045,8 +7038,8 @@ msgstr "Probar intermedio (I)"
 msgid "AppImage download ready."
 msgstr "Descarga de AppImage lista."
 
-#: src/components/game/RoundVideoOverlay.tsx:4496
-#: src/components/game/RoundVideoOverlay.tsx:4514
+#: src/components/game/RoundVideoOverlay.tsx:4511
+#: src/components/game/RoundVideoOverlay.tsx:4529
 msgid "Playing video + funscript."
 msgstr "Reproduciendo vídeo + funscript."
 
@@ -7392,7 +7385,7 @@ msgstr "Abrir {0}"
 msgid "Drag to pan · Scroll to zoom · Click a node to inspect · Double-click to spend a point"
 msgstr "Arrastrar para desplazar · Desplazar para zoom · Clic en un nodo para inspeccionar · Doble clic para gastar un punto"
 
-#: src/components/game/RoundVideoOverlay.tsx:7026
+#: src/components/game/RoundVideoOverlay.tsx:7043
 msgid "Original"
 msgstr "Original"
 
@@ -7433,9 +7426,9 @@ msgstr "Anti-Ventaja Inicial %"
 msgid "Credits & License"
 msgstr "Créditos y Licencia"
 
-#: src/components/game/RoundVideoOverlay.tsx:3186
-#: src/components/game/RoundVideoOverlay.tsx:3827
-#: src/components/game/RoundVideoOverlay.tsx:4797
+#: src/components/game/RoundVideoOverlay.tsx:3201
+#: src/components/game/RoundVideoOverlay.tsx:3842
+#: src/components/game/RoundVideoOverlay.tsx:4812
 msgid "Missing haptics connection settings."
 msgstr "Faltan los ajustes de conexión de háptica."
 
@@ -7473,9 +7466,9 @@ msgstr "Interjecciones Máximas Por Activación"
 msgid "Building the export package."
 msgstr "Construyendo el paquete de exportación."
 
-#: src/components/game/RoundVideoOverlay.tsx:2686
-#: src/components/game/RoundVideoOverlay.tsx:6446
-#: src/components/game/RoundVideoOverlay.tsx:6588
+#: src/components/game/RoundVideoOverlay.tsx:2701
+#: src/components/game/RoundVideoOverlay.tsx:6461
+#: src/components/game/RoundVideoOverlay.tsx:6603
 msgid "Playback paused for transition..."
 msgstr "Reproducción en pausa para la transición..."
 
@@ -7534,7 +7527,7 @@ msgstr "Puede estar muy dañado o no ser un vídeo. Descárgalo de nuevo."
 msgid "No user-trusted domains yet."
 msgstr "Aún no hay dominios de confianza del usuario."
 
-#: src/components/game/RoundVideoOverlay.tsx:4035
+#: src/components/game/RoundVideoOverlay.tsx:4050
 msgid "Running anti-perk sequence..."
 msgstr "Ejecutando secuencia de anti-ventaja..."
 
@@ -7712,7 +7705,7 @@ msgstr "Probadores"
 msgid "Funscript attached. Save the hero to apply it to all attached rounds."
 msgstr "Funscript adjuntado. Guarda el héroe para aplicarlo a todas las rondas adjuntadas."
 
-#: src/components/game/RoundVideoOverlay.tsx:2691
+#: src/components/game/RoundVideoOverlay.tsx:2706
 msgid "Waiting for haptics sync before playback..."
 msgstr "Esperando sincronización háptica antes de la reproducción..."
 
@@ -7740,7 +7733,7 @@ msgstr "Autor desconocido"
 msgid "stacks"
 msgstr "pilas"
 
-#: src/components/game/RoundVideoOverlay.tsx:6919
+#: src/components/game/RoundVideoOverlay.tsx:6936
 msgid "Finale check"
 msgstr "Comprobación del final"
 
@@ -7999,7 +7992,7 @@ msgid "A-Z"
 msgstr "A-Z"
 
 #. placeholder {0}: result.updatedResources
-#: src/components/game/RoundVideoOverlay.tsx:3646
+#: src/components/game/RoundVideoOverlay.tsx:3661
 msgid "Funscript inverted for {0} rounds in this hero."
 msgstr "Funscript invertido en {0} rondas de este héroe."
 
@@ -8124,7 +8117,7 @@ msgid "Conversion Lab"
 msgstr "Laboratorio de Conversión"
 
 #. placeholder {0}: Math.round(pauseDurationMs / 1000)
-#: src/components/game/RoundVideoOverlay.tsx:5437
+#: src/components/game/RoundVideoOverlay.tsx:5452
 msgid "Manual pause active ({0}s)."
 msgstr "Pausa manual activa ({0}s)."
 
@@ -8268,7 +8261,7 @@ msgstr "Cómo funciona el sistema"
 msgid "Active Jobs"
 msgstr "Trabajos Activos"
 
-#: src/components/game/RoundVideoOverlay.tsx:7181
+#: src/components/game/RoundVideoOverlay.tsx:7198
 msgid "Did Not Cum"
 msgstr "No Te Corriste"
 
@@ -8292,7 +8285,7 @@ msgstr "La ronda actual ya tiene un funscript"
 msgid "Test map from here"
 msgstr "Probar mapa desde aquí"
 
-#: src/components/game/RoundVideoOverlay.tsx:4484
+#: src/components/game/RoundVideoOverlay.tsx:4499
 msgid "Playing video (no funscript)."
 msgstr "Reproduciendo vídeo (sin funscript)."
 
@@ -8363,7 +8356,7 @@ msgstr "{0} de {1} rondas"
 msgid "Map Editor"
 msgstr "Editor de Mapas"
 
-#: src/components/game/RoundVideoOverlay.tsx:5444
+#: src/components/game/RoundVideoOverlay.tsx:5459
 msgid "Manual pause ended."
 msgstr "Pausa manual finalizada."
 
@@ -8384,7 +8377,7 @@ msgstr "Vinculado"
 msgid "This {mediaLabel} is hidden while safe mode is active."
 msgstr "Este {mediaLabel} está oculto mientras el modo seguro está activo."
 
-#: src/components/game/RoundVideoOverlay.tsx:6947
+#: src/components/game/RoundVideoOverlay.tsx:6964
 msgid "Did not cum"
 msgstr "No te corriste"
 
@@ -8512,7 +8505,7 @@ msgstr "El audio se descargará como MP3 mediante yt-dlp y se añadirá a la col
 msgid "Length range"
 msgstr "Rango de duración"
 
-#: src/components/game/RoundVideoOverlay.tsx:5811
+#: src/components/game/RoundVideoOverlay.tsx:5826
 msgid "Sync Error"
 msgstr "Error de sincronización"
 
@@ -8560,11 +8553,11 @@ msgstr "Funscript local adjunto: {websiteFunscriptFileLabel}"
 msgid "Drag to reorder"
 msgstr "Arrastra para reordenar"
 
-#: src/components/game/RoundVideoOverlay.tsx:7110
+#: src/components/game/RoundVideoOverlay.tsx:7127
 msgid "Intermediary"
 msgstr "Intermedio"
 
-#: src/components/game/RoundVideoOverlay.tsx:3644
+#: src/components/game/RoundVideoOverlay.tsx:3659
 msgid "Funscript inverted for this round."
 msgstr "Funscript invertido para esta ronda."
 
@@ -8739,7 +8732,7 @@ msgstr "Exportar Fplay"
 msgid "Redo the last undone segment edit."
 msgstr "Rehace la última edición de segmento deshecha."
 
-#: src/components/game/RoundVideoOverlay.tsx:7190
+#: src/components/game/RoundVideoOverlay.tsx:7207
 msgid "Convert the attached legacy script and replace the affected round attachments with the generated hard-mode script?"
 msgstr "¿Convertir el script heredado adjunto y reemplazar los adjuntos de ronda afectados con el script de modo difícil generado?"
 
@@ -8751,7 +8744,7 @@ msgstr "✕ Limpiar"
 msgid "Enter a valid http(s) video URL."
 msgstr "Introduce una URL de vídeo http(s) válida."
 
-#: src/components/game/RoundVideoOverlay.tsx:5647
+#: src/components/game/RoundVideoOverlay.tsx:5662
 msgid "Close ({missingMediaAutoCloseRemainingSec}s)"
 msgstr "Cerrar ({missingMediaAutoCloseRemainingSec}s)"
 
@@ -8794,7 +8787,7 @@ msgstr "Nombre del mapa"
 msgid "Show project license"
 msgstr "Mostrar licencia del proyecto"
 
-#: src/components/game/RoundVideoOverlay.tsx:6160
+#: src/components/game/RoundVideoOverlay.tsx:6175
 #: src/routes/settings.tsx:5190
 msgid "Force Stop"
 msgstr "Forzar Parada"
@@ -8824,7 +8817,7 @@ msgstr "Retroceder 1 segundo."
 msgid "Save: Ctrl/Cmd+S saves the current draft."
 msgstr "Guardar: Ctrl/Cmd+S guarda el borrador actual."
 
-#: src/components/game/RoundVideoOverlay.tsx:7122
+#: src/components/game/RoundVideoOverlay.tsx:7139
 msgid "Current script position"
 msgstr "Posición actual del script"
 
@@ -8941,7 +8934,7 @@ msgstr "Velocidad"
 msgid "Remove Selected"
 msgstr "Eliminar selección"
 
-#: src/components/game/RoundVideoOverlay.tsx:6219
+#: src/components/game/RoundVideoOverlay.tsx:6234
 msgid "End Intermediary (J)"
 msgstr "Finalizar Intermedio (J)"
 
@@ -8983,7 +8976,7 @@ msgstr "Desde URL"
 msgid "Music Cache"
 msgstr "Caché de Música"
 
-#: src/components/game/RoundVideoOverlay.tsx:5986
+#: src/components/game/RoundVideoOverlay.tsx:6001
 #: src/features/map-editor/components/NodeInspectorPanel.tsx:418
 #: src/features/map-editor/components/NodeInspectorPanel.tsx:431
 #: src/features/map-editor/components/NodeInspectorPanel.tsx:562
@@ -9052,7 +9045,7 @@ msgstr "Licencia: {0}"
 msgid "Playlist"
 msgstr "Lista de reproducción"
 
-#: src/components/game/RoundVideoOverlay.tsx:7113
+#: src/components/game/RoundVideoOverlay.tsx:7130
 #: src/features/map-editor/components/TileSidebar.tsx:321
 #: src/routes/playlist-workshop.tsx:4906
 msgid "Duration"
@@ -9106,7 +9099,7 @@ msgstr "Detener el movimiento en cuanto un jugador llega a esta casilla de venta
 msgid "Select Funscript File"
 msgstr "Seleccionar archivo funscript"
 
-#: src/components/game/RoundVideoOverlay.tsx:6939
+#: src/components/game/RoundVideoOverlay.tsx:6956
 #: src/routes/highscores.tsx:999
 msgid "Came as told"
 msgstr "Corriste como te dijeron"
@@ -9341,10 +9334,6 @@ msgstr "Mantener los anti-perks de háptica disponibles por sus efectos visuales
 msgid "No auto-scan folders configured."
 msgstr "No hay carpetas de auto-escaneo configuradas."
 
-#: src/features/rounds/library/components/MediaHealthPanel.tsx:63
-msgid "Uses a format the player can’t show directly"
-msgstr "Usa un formato que el reproductor no puede mostrar directamente"
-
 #: src/features/rounds/library/dialogs/SourceLinkDialog.tsx:1079
 msgid "Load more files"
 msgstr "Cargar más archivos"
@@ -9404,7 +9393,7 @@ msgstr "URL de Funscript"
 msgid "Add Folder"
 msgstr "Añadir Carpeta"
 
-#: src/components/game/RoundVideoOverlay.tsx:6629
+#: src/components/game/RoundVideoOverlay.tsx:6644
 msgid "Stream playback failed"
 msgstr "Error al reproducir el stream"
 
@@ -9513,7 +9502,7 @@ msgstr "Ajustar el inicio del segmento seleccionado a la posición de reproducci
 msgid "No stored perks yet."
 msgstr "Aún no hay ventajas almacenadas."
 
-#: src/components/game/RoundVideoOverlay.tsx:3734
+#: src/components/game/RoundVideoOverlay.tsx:3749
 msgid "Invert Funscript"
 msgstr "Invertir funscript"
 
@@ -9625,7 +9614,7 @@ msgstr "Mejor puntuación lograda con la ayuda de guardar en cualquier lugar"
 msgid "Exact:"
 msgstr "Exacto:"
 
-#: src/components/game/RoundVideoOverlay.tsx:5809
+#: src/components/game/RoundVideoOverlay.tsx:5824
 #: src/components/GlobalHandyOverlay.tsx:282
 #: src/routes/settings.tsx:4975
 msgid "Synced"
@@ -9718,7 +9707,7 @@ msgid "Highscores and overall career progress."
 msgstr "Mejores puntuaciones y progreso general de carrera."
 
 #. placeholder {0}: result.updatedResources
-#: src/components/game/RoundVideoOverlay.tsx:3649
+#: src/components/game/RoundVideoOverlay.tsx:3664
 msgid "Funscript motion restored for {0} rounds in this hero."
 msgstr "Movimiento del funscript restaurado en {0} rondas de este héroe."
 
@@ -9732,8 +9721,8 @@ msgstr "Limpia los filtros actuales para volver a la biblioteca completa."
 msgid "Length"
 msgstr "Duración"
 
-#: src/components/game/RoundVideoOverlay.tsx:2989
-#: src/components/game/RoundVideoOverlay.tsx:4871
+#: src/components/game/RoundVideoOverlay.tsx:3004
+#: src/components/game/RoundVideoOverlay.tsx:4886
 msgid "RETURNING TO MAIN"
 msgstr "VOLVIENDO AL MENÚ"
 
@@ -9753,7 +9742,7 @@ msgstr "Adjuntando..."
 msgid "4. Export"
 msgstr "4. Exportar"
 
-#: src/components/game/RoundVideoOverlay.tsx:2007
+#: src/components/game/RoundVideoOverlay.tsx:2022
 msgid "Aligning timeline with haptics before playback starts."
 msgstr "Alineando la línea de tiempo con háptica antes de que comience la reproducción."
 
@@ -9803,7 +9792,7 @@ msgstr "Resistencia"
 msgid "F{fieldIndex}"
 msgstr "F{fieldIndex}"
 
-#: src/components/game/RoundVideoOverlay.tsx:7191
+#: src/components/game/RoundVideoOverlay.tsx:7208
 #: src/features/rounds/library/InstalledRoundsPage.tsx:2637
 #: src/features/rounds/library/InstalledRoundsPage.tsx:2671
 msgid "Convert and Attach"
@@ -9837,7 +9826,7 @@ msgstr "{0} ronda{1} web en caché"
 msgid "Add the guaranteed perk to the player's inventory instead of applying it immediately."
 msgstr "Añadir la ventaja garantizada al inventario del jugador en lugar de aplicarla inmediatamente."
 
-#: src/components/game/RoundVideoOverlay.tsx:6627
+#: src/components/game/RoundVideoOverlay.tsx:6642
 msgid "Website stream playback failed"
 msgstr "La reproducción del stream web falló"
 
@@ -9867,7 +9856,7 @@ msgstr "Probar"
 msgid "Select a search result to inspect downloadable files."
 msgstr "Selecciona un resultado para revisar los archivos descargables."
 
-#: src/components/game/RoundVideoOverlay.tsx:5803
+#: src/components/game/RoundVideoOverlay.tsx:5818
 #: src/components/GlobalHandyOverlay.tsx:278
 #: src/routes/settings.tsx:5530
 msgid "Stopped"
@@ -9922,7 +9911,7 @@ msgstr "Introduce una URL pública válida de vídeo web http(s)."
 msgid "Cached Matches"
 msgstr "Partidas en Caché"
 
-#: src/components/game/RoundVideoOverlay.tsx:3663
+#: src/components/game/RoundVideoOverlay.tsx:3678
 #: src/features/rounds/library/InstalledRoundsPage.tsx:1701
 msgid "Failed to invert the funscript."
 msgstr "No se pudo invertir el funscript."
@@ -9960,7 +9949,7 @@ msgstr "Cola reconstruida, pero no había un orden alternativo disponible."
 msgid "This export is blocking. Videos and attached funscripts are being copied, downloaded, or compressed into the package."
 msgstr "Esta exportación es bloqueante. Los vídeos y funscripts adjuntos se están copiando, descargando o comprimiendo en el paquete."
 
-#: src/components/game/RoundVideoOverlay.tsx:5195
+#: src/components/game/RoundVideoOverlay.tsx:5210
 msgid "The device reported a sync error. Retrying momentarily..."
 msgstr "El dispositivo reportó un error de sincronización. Reintentando en breve..."
 
@@ -10066,11 +10055,11 @@ msgstr "Abrir Control de la Sala"
 msgid "Continue your saved run"
 msgstr "Continuar tu partida guardada"
 
-#: src/components/game/RoundVideoOverlay.tsx:6884
+#: src/components/game/RoundVideoOverlay.tsx:6901
 msgid "Prompt:"
 msgstr "Indicación:"
 
-#: src/components/game/RoundVideoOverlay.tsx:6678
+#: src/components/game/RoundVideoOverlay.tsx:6695
 msgid "Seek video"
 msgstr "Buscar video"
 
@@ -10300,6 +10289,10 @@ msgstr "Finales multijugador"
 msgid "After connecting the OFS player, press Connect below to use the hardware controls. Stop and the cum button pause device playback. Stroke range adjusts the primary axis; configure other axes and output limits in MultiFunPlayer."
 msgstr "Tras conectar el reproductor OFS, pulsa Conectar abajo para usar los controles del dispositivo. Detener y el botón de correrse pausan la reproducción del dispositivo. El rango de recorrido ajusta el eje principal; configura los otros ejes y los límites de salida en MultiFunPlayer."
 
+#: src/features/rounds/library/components/MediaHealthPanel.tsx:138
+msgid "This file is damaged. Playback may stutter or skip damaged parts. Downloading it again gives you a complete copy."
+msgstr "El archivo está dañado. La reproducción puede entrecortarse o saltar las partes dañadas. Descárgalo de nuevo para obtener una copia completa."
+
 #: src/features/rounds/library/components/GroupHeaders.tsx:220
 msgid "Converting…"
 msgstr "Mudado…"
@@ -10395,7 +10388,7 @@ msgstr "Etiquetas"
 msgid "Failed to create legacy playlist."
 msgstr "No se pudo crear la lista de reproducción heredada."
 
-#: src/components/game/RoundVideoOverlay.tsx:6960
+#: src/components/game/RoundVideoOverlay.tsx:6977
 msgid "The round has ended — pick what happened to continue."
 msgstr "La ronda ha terminado: elige qué ocurrió para continuar."
 
@@ -11202,7 +11195,7 @@ msgstr "Tiempos y probabilidades"
 msgid "Delete \"{0}\"? This cannot be undone."
 msgstr "¿Eliminar \\\"{0}\\\"? Esto no se puede deshacer."
 
-#: src/components/game/RoundVideoOverlay.tsx:3168
+#: src/components/game/RoundVideoOverlay.tsx:3183
 msgid "Resyncing TheHandy timing..."
 msgstr "Resincronizando temporización de TheHandy..."
 
@@ -11255,7 +11248,7 @@ msgstr "Música global"
 msgid "Damaged"
 msgstr "Dañado"
 
-#: src/components/game/RoundVideoOverlay.tsx:3569
+#: src/components/game/RoundVideoOverlay.tsx:3584
 msgid "Updating funscript inversion..."
 msgstr "Actualizando inversión del funscript..."
 
@@ -11267,11 +11260,11 @@ msgstr "No se pudo reintentar la vinculación de la ronda de plantilla."
 msgid "Music disabled"
 msgstr "Música desactivada"
 
-#: src/components/game/RoundVideoOverlay.tsx:6160
+#: src/components/game/RoundVideoOverlay.tsx:6175
 msgid "Resume Haptics"
 msgstr "Reanudar hápticos"
 
-#: src/components/game/RoundVideoOverlay.tsx:2321
+#: src/components/game/RoundVideoOverlay.tsx:2336
 msgid "Failed to initialize haptics session."
 msgstr "Error al inicializar la sesión de háptica."
 
@@ -11359,6 +11352,10 @@ msgstr "Aleatorio elegible"
 #: src/routes/highscores.tsx:966
 msgid "Most watched"
 msgstr "Más vistas"
+
+#: src/components/game/RoundVideoOverlay.tsx:6648
+msgid "Local video playback failed"
+msgstr "No se pudo reproducir el vídeo local"
 
 #: src/routes/settings.tsx:2345
 msgid "Forces Chromium's ANGLE layer to use OpenGL instead of the default backend (Vulkan on Linux). Can fix GPU process crashes on NVIDIA drivers with broken Vulkan support. Requires an app restart."
@@ -11448,7 +11445,7 @@ msgstr "Multijugador"
 msgid "Adjust the active haptics stroke range."
 msgstr "Ajusta el rango de carrera de háptica activa."
 
-#: src/components/game/RoundVideoOverlay.tsx:7131
+#: src/components/game/RoundVideoOverlay.tsx:7148
 msgid "Intermediary queue"
 msgstr "Cola intermedia"
 
@@ -11526,7 +11523,7 @@ msgid "Imported \"{0}\"."
 msgstr "Se importó \\\"{0}\\\"."
 
 #. placeholder {0}: roundControl?.pauseCharges ?? 0
-#: src/components/game/RoundVideoOverlay.tsx:6078
+#: src/components/game/RoundVideoOverlay.tsx:6093
 msgid "Pause {0}"
 msgstr "Pausar {0}"
 
@@ -11691,7 +11688,7 @@ msgstr "Importar con las Resoluciones Seleccionadas"
 msgid "Expand all groups"
 msgstr "Expandir todos los grupos"
 
-#: src/components/game/RoundVideoOverlay.tsx:3201
+#: src/components/game/RoundVideoOverlay.tsx:3216
 msgid "Failed to initialize haptics session for resync."
 msgstr "Error al inicializar la sesión de háptica para resincronización."
 
@@ -11736,10 +11733,6 @@ msgstr "Selección de servidor y configuración autohospedada para multijugador.
 msgid "Export library"
 msgstr "Exportar biblioteca"
 
-#: src/features/rounds/library/components/MediaHealthPanel.tsx:64
-msgid "F-Land converts it while it plays. That works, but uses more CPU and seeking can be slower."
-msgstr "F-Land lo convierte mientras se reproduce. Funciona, pero usa más CPU y los saltos pueden ser más lentos."
-
 #: src/components/GlobalMusicOverlay.tsx:707
 msgid "Your queue is empty"
 msgstr "Tu cola está vacía"
@@ -11783,7 +11776,7 @@ msgstr "¿Restablecer grafo?"
 msgid "No round statistics for this filter yet."
 msgstr "Aún no hay estadísticas de rondas para este filtro."
 
-#: src/components/game/RoundVideoOverlay.tsx:3718
+#: src/components/game/RoundVideoOverlay.tsx:3733
 msgid "Convert to Hard Mode"
 msgstr "Convertir a modo difícil"
 
@@ -11813,7 +11806,7 @@ msgstr "público"
 msgid "Only sidecars and script files will be written. Video URIs stay as references."
 msgstr "Solo se escribirán archivos sidecar y de scripts. Las URIs de vídeo permanecen como referencias."
 
-#: src/components/game/RoundVideoOverlay.tsx:7178
+#: src/components/game/RoundVideoOverlay.tsx:7195
 #: src/routes/highscores.tsx:909
 msgid "Came as Told"
 msgstr "Corriste Como Te Dijeron"
@@ -11851,7 +11844,7 @@ msgstr "Extracción .fpack"
 msgid "The mark on your highscores cannot be removed later"
 msgstr "La marca en tus puntuaciones máximas no se puede eliminar después"
 
-#: src/components/game/RoundVideoOverlay.tsx:6149
+#: src/components/game/RoundVideoOverlay.tsx:6164
 msgid "Haptics stopped manually."
 msgstr "Hápticos detenidos manualmente."
 
@@ -11863,7 +11856,7 @@ msgstr "Volver al Menú Principal"
 msgid "Random selection"
 msgstr "Selección aleatoria"
 
-#: src/components/game/RoundVideoOverlay.tsx:3263
+#: src/components/game/RoundVideoOverlay.tsx:3278
 msgid "Resync failed: {message}"
 msgstr "Resincronización fallida: {message}"
 
@@ -12188,7 +12181,7 @@ msgstr "Los cambios son temporales, solo se aplican al modo individual y no otor
 msgid "Only Checkpoint"
 msgstr "Solo Punto de Control"
 
-#: src/components/game/RoundVideoOverlay.tsx:7110
+#: src/components/game/RoundVideoOverlay.tsx:7127
 msgid "Segment"
 msgstr "Segmento"
 
@@ -12322,7 +12315,7 @@ msgid "Enabled"
 msgstr "Activado"
 
 #. placeholder {0}: result.updatedResources
-#: src/components/game/RoundVideoOverlay.tsx:3377
+#: src/components/game/RoundVideoOverlay.tsx:3392
 msgid "Hard mode is live for {0} rounds in this hero."
 msgstr "El modo difícil está activo para {0} rondas de este héroe."
 
@@ -12330,7 +12323,7 @@ msgstr "El modo difícil está activo para {0} rondas de este héroe."
 msgid "Choose a playlist to edit, or create a new playlist first."
 msgstr "Elige una lista para editar o crea una nueva primero."
 
-#: src/components/game/RoundVideoOverlay.tsx:6638
+#: src/components/game/RoundVideoOverlay.tsx:6655
 msgid "Open Installed Rounds and run “Check file” on this round to see what is wrong."
 msgstr "Abre «Rondas Instaladas» y ejecuta «Comprobar archivo» en esta ronda para ver qué ocurre."
 
@@ -12338,7 +12331,7 @@ msgstr "Abre «Rondas Instaladas» y ejecuta «Comprobar archivo» en esta ronda
 msgid "Variation"
 msgstr "Variación"
 
-#: src/components/game/RoundVideoOverlay.tsx:1118
+#: src/components/game/RoundVideoOverlay.tsx:1132
 #: src/features/rounds/library/InstalledRoundsPage.tsx:858
 msgid "Failed to update round."
 msgstr "No se pudo actualizar la ronda."
@@ -12404,7 +12397,7 @@ msgstr "✕ Cancelar"
 msgid "Endless Run Ended"
 msgstr "Carrera Infinita Terminada"
 
-#: src/components/game/RoundVideoOverlay.tsx:5743
+#: src/components/game/RoundVideoOverlay.tsx:5758
 msgid "Anti-perk sequence"
 msgstr "Secuencia de anti-ventajas"
 
@@ -12895,7 +12888,7 @@ msgstr "Tamaño Final Esperado"
 msgid "Licenses"
 msgstr "Licencias"
 
-#: src/components/game/RoundVideoOverlay.tsx:7119
+#: src/components/game/RoundVideoOverlay.tsx:7136
 msgid "Funscript actions"
 msgstr "Acciones de Funscript"
 
@@ -13060,10 +13053,6 @@ msgstr "Eliminar"
 msgid "Trigger chance controls how often a perk choice appears. In singleplayer, the computer can also randomly hit you with one of the enabled anti-perks based on the anti-perk chance settings. The enabled lists below define what can show up during a run."
 msgstr "La probabilidad de activación controla la frecuencia con la que aparece una elección de ventaja. En el modo un jugador, el ordenador también puede lanzarte aleatoriamente una de las antiventajas habilitadas según los ajustes de probabilidad de antiventajas. Las listas habilitadas de abajo definen lo que puede aparecer durante una partida."
 
-#: src/features/rounds/library/components/MediaHealthPanel.tsx:130
-msgid "No damage found. The video format needs converting while it plays."
-msgstr "No se encontraron daños. El formato del vídeo debe convertirse durante la reproducción."
-
 #: src/components/GlobalHandyOverlay.tsx:564
 #: src/routes/settings.tsx:5736
 msgid "TheHandy stroke minimum slider"
@@ -13151,13 +13140,13 @@ msgstr "Los servidores integrados no se pueden cargar en el editor."
 msgid "Last checked:"
 msgstr "Última comprobación:"
 
-#: src/components/game/RoundVideoOverlay.tsx:7189
+#: src/components/game/RoundVideoOverlay.tsx:7206
 #: src/features/rounds/library/InstalledRoundsPage.tsx:2635
 #: src/features/rounds/library/InstalledRoundsPage.tsx:2665
 msgid "Convert Legacy Script to Hard Mode?"
 msgstr "¿Convertir script heredado a modo difícil?"
 
-#: src/components/game/RoundVideoOverlay.tsx:5807
+#: src/components/game/RoundVideoOverlay.tsx:5822
 msgid "Missing Settings"
 msgstr "Configuración faltante"
 
@@ -13173,7 +13162,7 @@ msgstr "Clasificación de jugadores"
 msgid "Select Portable Installation"
 msgstr "Seleccionar instalación portátil"
 
-#: src/components/game/RoundVideoOverlay.tsx:6631
+#: src/components/game/RoundVideoOverlay.tsx:6646
 msgid "This video file is damaged and can’t be played"
 msgstr "Este archivo de vídeo está dañado y no se puede reproducir"
 
@@ -13197,7 +13186,7 @@ msgstr "Rondas de búsqueda, héroes, autores…"
 msgid "Create a segment from the current IN and OUT markers."
 msgstr "Crear un segmento a partir de los marcadores IN y OUT actuales."
 
-#: src/components/game/RoundVideoOverlay.tsx:4284
+#: src/components/game/RoundVideoOverlay.tsx:4299
 msgid "Preparing round video..."
 msgstr "Preparando vídeo de la ronda..."
 
@@ -13442,7 +13431,7 @@ msgstr "Buscar héroes…"
 msgid "board"
 msgstr "tablero"
 
-#: src/components/game/RoundVideoOverlay.tsx:6919
+#: src/components/game/RoundVideoOverlay.tsx:6936
 msgid "Cum Round Check"
 msgstr "Comprobación de Ronda de Correrse"
 
@@ -13724,7 +13713,7 @@ msgstr "Nombre de la Sala"
 msgid "Maximum speed (units/s)"
 msgstr "Velocidad máxima (unidades/s)"
 
-#: src/components/game/RoundVideoOverlay.tsx:3718
+#: src/components/game/RoundVideoOverlay.tsx:3733
 #: src/features/rounds/library/dialogs/BulkAndConversionDialogs.tsx:85
 msgid "Converting..."
 msgstr "Convirtiendo..."
@@ -13769,7 +13758,7 @@ msgstr "Cambiar estas configuraciones puede degradar el rendimiento. Se recomien
 msgid "No Auth"
 msgstr "Sin Autenticación"
 
-#: src/components/game/RoundVideoOverlay.tsx:3522
+#: src/components/game/RoundVideoOverlay.tsx:3537
 #: src/features/rounds/library/InstalledRoundsPage.tsx:1671
 msgid "Failed to restore the previous funscript."
 msgstr "No se pudo restaurar el funscript anterior."
@@ -13815,8 +13804,8 @@ msgstr "Exportar .fplay"
 msgid "Built-in server credentials stay hidden and cannot be edited."
 msgstr "Las credenciales del servidor integrado permanecen ocultas y no se pueden editar."
 
-#: src/components/game/RoundVideoOverlay.tsx:5805
-#: src/components/game/RoundVideoOverlay.tsx:7063
+#: src/components/game/RoundVideoOverlay.tsx:5820
+#: src/components/game/RoundVideoOverlay.tsx:7080
 msgid "Paused"
 msgstr "En pausa"
 
@@ -13887,12 +13876,16 @@ msgstr "Ejemplos: {deleteSelectedRoundExamples}"
 msgid "Hide project license"
 msgstr "Ocultar licencia del proyecto"
 
+#: src/features/rounds/library/components/MediaHealthPanel.tsx:130
+msgid "No damage found. If your device cannot play this format directly, F-Land converts it during playback."
+msgstr "No se detectaron daños. Si tu dispositivo no puede reproducir este formato directamente, F-Land lo convierte durante la reproducción."
+
 #: src/routes/settings.tsx:1499
 msgid "In-game HUD, anti-perks, intermediary session behavior, and gameplay modifiers."
 msgstr "HUD del juego, anti-ventajas, comportamiento de sesiones intermedias y modificadores de juego."
 
-#: src/components/game/RoundVideoOverlay.tsx:3142
-#: src/components/game/RoundVideoOverlay.tsx:6004
+#: src/components/game/RoundVideoOverlay.tsx:3157
+#: src/components/game/RoundVideoOverlay.tsx:6019
 msgid "Resync is available when the pause ends."
 msgstr "La resincronización estará disponible cuando termine la pausa."
 
@@ -13942,9 +13935,9 @@ msgstr "el servidor multijugador"
 msgid "Calculating…"
 msgstr "Calculando…"
 
-#: src/components/game/RoundVideoOverlay.tsx:3137
-#: src/components/game/RoundVideoOverlay.tsx:7060
-#: src/components/game/RoundVideoOverlay.tsx:7061
+#: src/components/game/RoundVideoOverlay.tsx:3152
+#: src/components/game/RoundVideoOverlay.tsx:7077
+#: src/components/game/RoundVideoOverlay.tsx:7078
 msgid "Paused for report"
 msgstr "En pausa por informe"
 
@@ -13971,7 +13964,7 @@ msgstr "Orden"
 msgid "Failed to load installed rounds."
 msgstr "No se pudieron cargar las rondas instaladas."
 
-#: src/components/game/RoundVideoOverlay.tsx:3733
+#: src/components/game/RoundVideoOverlay.tsx:3748
 msgid "Uninvert Funscript"
 msgstr "Deshacer inversión del funscript"
 
@@ -14030,12 +14023,12 @@ msgstr "Reanudar"
 msgid "Max D"
 msgstr "D máx."
 
-#: src/components/game/RoundVideoOverlay.tsx:6460
-#: src/components/game/RoundVideoOverlay.tsx:6602
+#: src/components/game/RoundVideoOverlay.tsx:6475
+#: src/components/game/RoundVideoOverlay.tsx:6617
 msgid "Gameplay captions"
 msgstr "Subtítulos de jugabilidad"
 
-#: src/components/game/RoundVideoOverlay.tsx:2959
+#: src/components/game/RoundVideoOverlay.tsx:2974
 msgid "LOADING INTERMEDIARY"
 msgstr "CARGANDO INTERMEDIO"
 
@@ -14051,7 +14044,7 @@ msgstr "Cookies guardadas: {cookieCount}"
 msgid "Delete: Delete or Backspace removes the selection. X is also supported."
 msgstr "Eliminar: Supr o Retroceso elimina la selección. También se admite X."
 
-#: src/components/game/RoundVideoOverlay.tsx:3161
+#: src/components/game/RoundVideoOverlay.tsx:3176
 msgid "No active TheHandy timeline to resync."
 msgstr "No hay una línea temporal activa de TheHandy para resincronizar."
 
@@ -14198,7 +14191,7 @@ msgstr "Detección Automática"
 msgid "License Details"
 msgstr "Detalles de la licencia"
 
-#: src/components/game/RoundVideoOverlay.tsx:6152
+#: src/components/game/RoundVideoOverlay.tsx:6167
 #: src/components/GlobalHandyOverlay.tsx:173
 msgid "No connected haptics device to toggle."
 msgstr "No hay un dispositivo de háptica conectado para alternar."
@@ -14298,7 +14291,7 @@ msgstr "Nuevo nombre de lista"
 msgid "Center"
 msgstr "Centro"
 
-#: src/components/game/RoundVideoOverlay.tsx:6927
+#: src/components/game/RoundVideoOverlay.tsx:6944
 msgid "Did you finish as instructed?"
 msgstr "¿Terminaste según las instrucciones?"
 
@@ -14415,8 +14408,8 @@ msgstr "Confirmar Eliminación"
 msgid "Topic {0}"
 msgstr "Tema {0}"
 
-#: src/components/game/RoundVideoOverlay.tsx:6608
-#: src/components/game/RoundVideoOverlay.tsx:6818
+#: src/components/game/RoundVideoOverlay.tsx:6623
+#: src/components/game/RoundVideoOverlay.tsx:6835
 msgid "Show Video Once"
 msgstr "Mostrar vídeo una vez"
 
@@ -14557,7 +14550,7 @@ msgstr "Origen"
 msgid "Local run history is stored directly in the app database, including legacy rows and newer survival-time data."
 msgstr "El historial local de partidas se almacena directamente en la base de datos de la app, incluyendo filas heredadas y datos más recientes de tiempo de supervivencia."
 
-#: src/components/game/RoundVideoOverlay.tsx:3247
+#: src/components/game/RoundVideoOverlay.tsx:3262
 msgid "Haptics timing resynced."
 msgstr "Tiempo de háptica resincronizado."
 
@@ -14566,11 +14559,11 @@ msgstr "Tiempo de háptica resincronizado."
 msgid "Retry auto-link"
 msgstr "Reintentar el enlace automático"
 
-#: src/components/game/RoundVideoOverlay.tsx:6013
+#: src/components/game/RoundVideoOverlay.tsx:6028
 msgid "Resync (R)"
 msgstr "Resincronizar (R)"
 
-#: src/components/game/RoundVideoOverlay.tsx:3512
+#: src/components/game/RoundVideoOverlay.tsx:3527
 msgid "Previous script restored."
 msgstr "Script anterior restaurado."
 
@@ -14660,8 +14653,8 @@ msgstr "Instalando..."
 msgid "Weight"
 msgstr "Peso"
 
-#: src/components/game/RoundVideoOverlay.tsx:4496
-#: src/components/game/RoundVideoOverlay.tsx:4514
+#: src/components/game/RoundVideoOverlay.tsx:4511
+#: src/components/game/RoundVideoOverlay.tsx:4529
 msgid "Playing video (empty funscript)."
 msgstr "Reproduciendo vídeo (funscript vacío)."
 
@@ -14690,7 +14683,7 @@ msgstr "Sin sesión iniciada"
 msgid "📚 Library"
 msgstr "📚 Biblioteca"
 
-#: src/components/game/RoundVideoOverlay.tsx:6801
+#: src/components/game/RoundVideoOverlay.tsx:6818
 msgid "Loading captions"
 msgstr "Cargando subtítulos"
 
@@ -14796,7 +14789,7 @@ msgstr "Recuento objetivo"
 msgid "Adds extra pause when landed on"
 msgstr "Añade una pausa extra al caer aquí"
 
-#: src/components/game/RoundVideoOverlay.tsx:3093
+#: src/components/game/RoundVideoOverlay.tsx:3108
 msgid "Already inside an intermediary segment."
 msgstr "Ya dentro de un segmento intermediario."
 
@@ -14990,7 +14983,7 @@ msgstr "Aún no hay caché de resultados multijugador."
 msgid "Open the playlist workshop to build a linear playlist, or use the map editor if you want a graph-based board."
 msgstr "Abre el taller de listas de reproducción para crear una lista lineal, o usa el editor de mapas si prefieres un tablero basado en grafos."
 
-#: src/components/game/RoundVideoOverlay.tsx:4685
+#: src/components/game/RoundVideoOverlay.tsx:4700
 msgid "Intermediary clip spawned."
 msgstr "Clip intermedio generado."
 
@@ -15146,6 +15139,10 @@ msgstr "acciones"
 msgid "No installed cum rounds found."
 msgstr "No se encontraron rondas de corrida instaladas."
 
+#: src/features/rounds/library/components/MediaHealthPanel.tsx:131
+msgid "If your device cannot play this format directly, F-Land converts it during playback."
+msgstr "Si tu dispositivo no puede reproducir este formato directamente, F-Land lo convierte durante la reproducción."
+
 #: src/routes/playlist-workshop.tsx:3108
 msgid "Browse Library →"
 msgstr "Explorar biblioteca →"
@@ -15254,7 +15251,7 @@ msgstr "Coincidir héroes y rondas instalados con archivos de catálogo"
 msgid "Special thanks & inspiration."
 msgstr "Agradecimientos especiales e inspiración."
 
-#: src/components/game/RoundVideoOverlay.tsx:4089
+#: src/components/game/RoundVideoOverlay.tsx:4104
 msgid "Board sequence completed."
 msgstr "Secuencia del tablero completada."
 
@@ -15279,7 +15276,7 @@ msgstr "Cambiar esto solo afecta la ruta de caché de vídeos del sitio web. Los
 msgid "Save changes"
 msgstr "Guardar cambios"
 
-#: src/components/game/RoundVideoOverlay.tsx:5127
+#: src/components/game/RoundVideoOverlay.tsx:5142
 msgid "Failed to stream sync position to haptics."
 msgstr "Error al transmitir la posición de sincronización a háptica."
 
@@ -15382,7 +15379,7 @@ msgstr "Regalar ventaja garantizada"
 msgid "1 round"
 msgstr "1 ronda"
 
-#: src/components/game/RoundVideoOverlay.tsx:6236
+#: src/components/game/RoundVideoOverlay.tsx:6251
 msgid "Next Video"
 msgstr "Siguiente video"
 
@@ -15586,6 +15583,10 @@ msgstr "Elige archivos de música de tu ordenador, o añade vídeos y listas de 
 msgid "Failed to save server profile."
 msgstr "No se pudo guardar el perfil del servidor."
 
+#: src/features/rounds/library/components/MediaHealthPanel.tsx:64
+msgid "Conversion during playback uses more CPU and can make seeking slower."
+msgstr "La conversión durante la reproducción consume más CPU y puede ralentizar el desplazamiento por el vídeo."
+
 #: src/routes/multiplayer.tsx:1534
 msgid "Create a new custom endpoint"
 msgstr "Crear un nuevo endpoint personalizado"
@@ -15643,8 +15644,8 @@ msgstr "No hay listas de reproducción disponibles"
 msgid "LEVEL"
 msgstr "NIVEL"
 
-#: src/components/game/RoundVideoOverlay.tsx:6609
-#: src/components/game/RoundVideoOverlay.tsx:6819
+#: src/components/game/RoundVideoOverlay.tsx:6624
+#: src/components/game/RoundVideoOverlay.tsx:6836
 msgid "video"
 msgstr "vídeo"
 
@@ -15703,9 +15704,9 @@ msgstr "Borrar todo"
 #: src/components/EroScriptsFunscriptSearchDialog.tsx:369
 #: src/components/game/GameScene.tsx:5988
 #: src/components/game/GameScene.tsx:6532
-#: src/components/game/RoundVideoOverlay.tsx:5648
-#: src/components/game/RoundVideoOverlay.tsx:6189
-#: src/components/game/RoundVideoOverlay.tsx:6972
+#: src/components/game/RoundVideoOverlay.tsx:5663
+#: src/components/game/RoundVideoOverlay.tsx:6204
+#: src/components/game/RoundVideoOverlay.tsx:6989
 #: src/components/GlobalHandyOverlay.tsx:398
 #: src/components/GlobalMusicOverlay.tsx:328
 #: src/components/PlaylistPackExportDialog.tsx:220
@@ -15731,7 +15732,7 @@ msgstr "Lista añadida: {0} archivo{1} de gemidos añadido{1}{2}."
 msgid "Downloaded match results and sync queue."
 msgstr "Resultados de partidas descargados y cola de sincronización."
 
-#: src/components/game/RoundVideoOverlay.tsx:7208
+#: src/components/game/RoundVideoOverlay.tsx:7225
 #: src/features/rounds/library/InstalledRoundsPage.tsx:2659
 #: src/features/rounds/library/InstalledRoundsPage.tsx:2693
 msgid "Recalculate the difficulty of affected rounds from the converted hard-mode script"
@@ -15969,7 +15970,7 @@ msgstr "El archivo se abre con normalidad. Ejecuta una comprobación completa pa
 msgid "Level {selectedRequiredLevel}"
 msgstr "Nivel {selectedRequiredLevel}"
 
-#: src/components/game/RoundVideoOverlay.tsx:6927
+#: src/components/game/RoundVideoOverlay.tsx:6944
 msgid "Did you cum as instructed?"
 msgstr "¿Te corriste como se indicó?"
 
@@ -16050,7 +16051,7 @@ msgstr "Zona de Peligro"
 msgid "Add Folder if your packs live in one place (it is scanned now and on later starts). Import File adds a single .hero or .round file."
 msgstr "Usa Añadir carpeta si tus paquetes están en un solo lugar (se analiza ahora y en inicios posteriores). Importar archivo añade un único archivo .hero o .round."
 
-#: src/components/game/RoundVideoOverlay.tsx:1472
+#: src/components/game/RoundVideoOverlay.tsx:1486
 msgid "Failed to save offset to round."
 msgstr "Error al guardar el offset en la ronda."
 
@@ -16155,11 +16156,11 @@ msgstr "Terminar partida como derrota"
 msgid "author-one, author-two"
 msgstr "autor-uno, autor-dos"
 
-#: src/components/game/RoundVideoOverlay.tsx:3710
+#: src/components/game/RoundVideoOverlay.tsx:3725
 msgid "Restoring..."
 msgstr "Restaurando..."
 
-#: src/components/game/RoundVideoOverlay.tsx:7166
+#: src/components/game/RoundVideoOverlay.tsx:7183
 msgid "Pause Round"
 msgstr "Pausar ronda"
 
@@ -16188,7 +16189,7 @@ msgstr "Puntuación bonus otorgada al completar exitosamente una ronda de corrid
 msgid "Security settings update failed."
 msgstr "Error al actualizar los ajustes de seguridad."
 
-#: src/components/game/RoundVideoOverlay.tsx:5801
+#: src/components/game/RoundVideoOverlay.tsx:5816
 #: src/components/GlobalHandyOverlay.tsx:276
 #: src/routes/index.tsx:448
 #: src/routes/settings.tsx:4970

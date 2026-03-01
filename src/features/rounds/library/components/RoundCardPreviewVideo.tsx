@@ -104,9 +104,9 @@ export function RoundCardPreviewVideo({
       onError={() => {
         void handleVideoError(previewUri);
       }}
-      onLoadedMetadata={() => {
+      onLoadedMetadata={(event) => {
         if (!active) return;
-        void ensurePlayableVideo(previewUri);
+        void ensurePlayableVideo(previewUri, event.currentTarget);
         const video = videoRef.current;
         if (!video) return;
         const { startSec } = resolvePreviewWindow(video);
