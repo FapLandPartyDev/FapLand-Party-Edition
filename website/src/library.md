@@ -5,10 +5,10 @@
 ## Bring content in
 - Open supported file from desktop, drag into app, or **Import File**. Review install confirmation, site trust and content-format updates. Check results before retrying.
 - **Install folder** scans collection. For recurring imports add folder in **Settings › Sources & Library**. Scan connected folders, check status, abort long scan or scan again.
-- Legacy import — inspect order preview. Choose **Import Without Playlist** or name playlist and **Import and Create Playlist**. Check failures individually.
+- For legacy folders, check the import order. Choose **Import Without Playlist** or name playlist and **Import and Create Playlist**. Check failures individually.
 - Templates provide metadata. Retry auto-link after adding files. **Repair Template Round** or **Repair Template Hero** attaches installed media. Assign every missing cut before save.
 
-![One hero · three jobs — Dawn · Normal · board, Break · Interjection · insert, Sunset · Cum · finale](images/library-1.svg)
+![One hero supplies a normal round, an interjection and a finale.](images/library-1.svg)
 
 ![Install From Web pairs a public video with an optional local script.](images/online.png)
 
@@ -23,7 +23,7 @@ To return to Installed Rounds from a preview, select **Close** beside **Haptics 
 
 ![Dawn preview with Haptics Menu, Close and More on the same row](images/library-preview.svg)
 
-![Example · keep edits without drawing clip — Peak · Enabled, Exclude from random · Manual use, Disable cut · Hidden by default](images/library-2.svg)
+![Excluding Peak from random draws keeps it available for manual selection.](images/library-2.svg)
 
 **Convert to hero** opens cutting workflow. **Convert to round** collapses hero grouping. Review affected playlists first. Export backup before deletion, group conversion or replacing tags. [Export collection](share.md).
 

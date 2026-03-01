@@ -13,7 +13,7 @@
 
 ## Send a web playlist
 
-Example — **Summit Web**. Two public clips, Dawn and Lake. One rest between them.
+**Summit Web** uses two public clips, Dawn and Lake, with one rest between them.
 
 1. Open **Installed Rounds › Install From Web**. Add each supported public video. Attach matching script if allowed. Preview both. Check links work without your account. [Web setup](web.md).
 2. Open **Playlist Workshop › New › Concrete rounds**. Name playlist. Clear preset queue. In **Rounds › Library › Filters**, select **Web**. Add Dawn, then Lake. Check **Queue** contains only those two.
@@ -45,7 +45,7 @@ Open a copy of the `.fpack` as ZIP. Inspect `.fplay`, `.hero`, `.round` and scri
 
 Attach the original `.fpack` in chat or forum post. If attachments fail, upload that single file to a file host. Share a read-only link. Test access from a signed-out window. Keep the `.fpack` extension.
 
-![Attachment · Summit Web.fpack → Keep extension. Link instead · Read-only access → Test signed out. Keep private · Settings and logs → Leave out of upload](images/delivery.svg)
+![Send Summit Web.fpack as an attachment or read-only link. Leave out settings and logs.](images/delivery.svg)
 
 **Example message**
 
@@ -58,7 +58,7 @@ Attach the original `.fpack` in chat or forum post. If attachments fail, upload 
 3. Open **Settings › Website Video Cache › Cache Now**. Wait for downloads. Preview both clips. Check scripts if using a device.
 4. Open **Single Player**. Pick **Summit Web**. Check two round tiles and one safe point. Start run.
 
-![Installed Rounds · Import File → Dawn + Lake. Website Video Cache · Cache Now → 2 clips ready. Single Player · Summit Web → Dawn → rest → Lake](images/receive.svg)
+![Import Summit Web.fpack, cache both clips and check the rest between Dawn and Lake.](images/receive.svg)
 
 **Rounds appeared but no playlist?** Check import summary. Round-only packs such as [Wicked](community.md) supply clips. Build a queue or ask sender for matching `.fplay`.
 
@@ -66,11 +66,11 @@ Attach the original `.fpack` in chat or forum post. If attachments fail, upload 
 
 ## Share an existing library
 
-**Same rounds already installed** — choose **Playlist Workshop › Playlist › Export .fplay**. Send that file. Friend opens **Playlist Workshop › Import**, reviews suggested matches and applies resolutions. This shares order and rules. No videos or scripts included.
+If everyone has the rounds, choose **Playlist Workshop › Playlist › Export .fplay**. Send that file. Friend opens **Playlist Workshop › Import**, reviews suggested matches and applies resolutions. This shares order and rules. No videos or scripts included.
 
-![Import check · four clips — 2 exact · Keep, 1 suggested · Preview, 1 missing · Install and resolve, 4 ready · Test offline](images/share-2.svg)
+![Keep two exact matches, preview one suggestion and install the missing clip.](images/share-2.svg)
 
-**Only sharing rounds** — select clips in **Installed Rounds › Export Selected**. Use **Export library** for everything. Review scope. Library exports handle scripts differently. With media off, local scripts can stay behind. For a playable board with scripts, use **Playlist Workshop › Export Pack**.
+To share just the rounds, select clips in **Installed Rounds › Export Selected**. Use **Export library** for everything. Review scope. Library exports handle scripts differently. With media off, local scripts can stay behind. For a playable board with scripts, use **Playlist Workshop › Export Pack**.
 
 ## Share legacy MEGA folders
 

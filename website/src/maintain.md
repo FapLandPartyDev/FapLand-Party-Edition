@@ -16,7 +16,7 @@ Add files, folder or supported single/playlist URL. Check partial failures. Enab
 
 **Moaning** uses separate gameplay library. Add files or URL. Preview. Select voices, add/remove tags, mute tag groups or unmute. Muted voices still allow preview.
 
-![Audio example · keep preview available — Voice A · Tag quiet, Voice B · Tag quiet, Mute quiet · Gameplay muted, Preview A · Still audible](images/maintain-1.svg)
+![Muting the quiet tag silences two voices in play. Preview still works.](images/maintain-1.svg)
 
 ## Back up before changes
 1. **Data & Storage**. Create database backup and settings backup separately. Open both folders. Configure automatic local backups, frequency and retention.
@@ -27,7 +27,7 @@ Add files, folder or supported single/playlist URL. Check partial failures. Enab
 3. To move caches, choose target directory. Review data size and path. Leave original deletion off. Start migration. Test playback before deleting anything.
 4. For portable setup select installation directory, validate, then migrate. Recheck paths and settings after restart.
 
-![Backup check · three parts — Database · Rounds and playlists, Settings · Preferences and keys, Media · Original files](images/maintain-2.svg)
+![Back up the database, settings and original media separately.](images/maintain-2.svg)
 
 **Manage & Clear Data permanently deletes selected categories.** Review installed rounds, playlists, history, global stats, multiplayer queue, video/music caches, pack extractions, EroScripts, downloads and preferences separately. Clearing extractions can break media links.
 
@@ -37,9 +37,9 @@ Choose Release, Prerelease or None where available. Check current version, **Wha
 ![Data and Storage showing release channel, installed version and Check Again.](images/updates.png)
 
 ## Quick navigation and experimental settings
-Ctrl+K opens command palette. Search a screen or settings section. Pick result. Example — search Hardware to reach sync controls directly.
+Press Ctrl+K and search for a screen or setting. Type **Hardware** to jump to sync controls.
 
-**Advanced › External Tools** — choose bundled or system yt-dlp and VideoHash FFmpeg. Refresh program versions. Missing binary? Restore bundled choice and retry.
+In **Advanced › External Tools**, choose bundled or system yt-dlp and VideoHash FFmpeg. Refresh program versions. Missing binary? Restore bundled choice and retry.
 
 Experimental switches can bypass solo level gates, allow starts during caching, expose web script URLs, hide device guide and allow haptics anti-perks without device. Skipping multiplayer safeguards bypasses minimum library checks. Missing rounds can still break sessions.
 

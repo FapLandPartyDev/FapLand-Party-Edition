@@ -23,7 +23,7 @@ Start with synthetic video and script. Frames, plots, paths and metadata can lea
 }
 ```
 
-![Review one boundary · source milliseconds — 89800 · Before, 90000 · Proposed split, 90200 · After](images/ai-media-1.svg)
+![Compare frames 200 ms before and after the proposed cut at 90 seconds.](images/ai-media-1.svg)
 
 Closest count may differ. Detection leaves editor unchanged. Review proposal. Approve `fland_converter_saveSegments` only after checking names, trims, internal cuts, types and source URIs. Inspect resulting hero.
 
@@ -32,7 +32,7 @@ Closest count may differ. Detection leaves editor unchanged. Review proposal. Ap
 
 `fland_round_edit` preserves omitted fields. Example `{"id":"DEMO_ID","difficulty":2}`. Raw `fland_db_updateRound` uses replacement semantics.
 
-![Difficulty · 4 → 2. Round name · Lake → Lake. Tag count · 3 → 3](images/partial.svg)
+![Lake changes from difficulty 4 to 2. Its name and three tags stay intact.](images/partial.svg)
 
 For media swap use `fland_db_replaceRoundMedia` with `roundId` and `videoUri` or `funscriptUri`. Specify `resourceId` if needed. Copies replacements into durable storage. Keeps IDs and trims. Shorter video can fail trim check. `resetTrim: true` clears boundaries. Null script detaches. Keep previous URIs locally for rollback.
 
@@ -41,6 +41,6 @@ Use integrated EroScripts login. Check `fland_eroscripts_getLoginStatus`, then `
 
 Select candidate. `fland_eroscripts_startDownload` takes kind, topicId, postId, URL and filename for scripts. Poll `fland_eroscripts_getDownload` with jobId. Check completed URI or failure. `fland_eroscripts_listDownloads` shows recent jobs. External hosts need separate access.
 
-![Download example · one approved script — Running · Keep job ID, Completed · Inspect URI, Replace · Check preview](images/ai-media-2.svg)
+![Track the download by job ID. Check the completed file and preview the replacement.](images/ai-media-2.svg)
 
-More tasks — [tool reference](tools.md).
+See the [MCP tool directory](tools.md) for other calls.

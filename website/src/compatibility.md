@@ -16,7 +16,7 @@
 | [Supabase / Discord](multiplayer.md) | Multiplayer server / optional login | Match server auth policy. |
 | [AI clients](ai.md) | MCP Streamable HTTP or stdio bridge | Local access. Image support for visual tools. |
 
-![Three independent ports · defaults — 12345 · Intiface WebSocket, 8080 · OFS WebSocket, 32123 · MCP HTTP](images/compatibility-1.svg)
+![Default ports are 12345 for Intiface, 8080 for OFS and 32123 for MCP.](images/compatibility-1.svg)
 
 ## File types
 | Input | Meaning |
@@ -28,10 +28,14 @@
 | `.torrent` | Catalog for file selection. |
 | Folder | Scan for supported content. |
 
-Recognized video extensions — 3g2, 3gp, asf, avi, divx, f4v, flv, hevc, h265, m2ts, m2v, m4v, mkv, mov, mp4, mpeg, mpg, mts, mxf, ogm, ogv, rm, rmvb, ts, vob, webm, wmv, xvid.
+**Recognized video extensions**
+
+3g2, 3gp, asf, avi, divx, f4v, flv, hevc, h265, m2ts, m2v, m4v, mkv, mov, mp4, mpeg, mpg, mts, mxf, ogm, ogv, rm, rmvb, ts, vob, webm, wmv, xvid.
 
 Extension permits import. Codec and hardware decide direct playback. Conversion can use NVENC, AMF, Quick Sync or Linux VA-API with CPU fallback.
 
-Map backgrounds — PNG, JPG, JPEG, WebP, GIF, AVIF, BMP, SVG, MP4, WebM, MOV, M4V, MKV.
+**Map background formats**
 
-![Summit.fplay · Playlist Workshop → Import board. Summit.fpack · Installed Rounds → Import File. Dawn.funscript · Install From Web → Select Local Funscript](images/formats.svg)
+PNG, JPG, JPEG, WebP, GIF, AVIF, BMP, SVG, MP4, WebM, MOV, M4V, MKV.
+
+![Import boards in Playlist Workshop and packs in Installed Rounds. Attach scripts to videos.](images/formats.svg)

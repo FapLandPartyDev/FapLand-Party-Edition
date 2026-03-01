@@ -2,7 +2,7 @@
 
 Read `fland://guide`, `fland://schemas/playlist`, `fland://schemas/graph` and `fland://schemas/live-map` using `fland_read_resource`. Discover current input schema in client. Times usually milliseconds. UI media seek uses seconds.
 
-![Example · change one preference — Catalog · Find exact key, Read · Keep old value, Set · Use JSON boolean, Read again · Check result](images/tools-1.svg)
+![Find the setting, read its value, write the change and check the result.](images/tools-1.svg)
 
 | Task | Tools |
 |---|---|
@@ -25,150 +25,246 @@ Read `fland://guide`, `fland://schemas/playlist`, `fland://schemas/graph` and `f
 
 Choose client permissions first. Even filtered summaries may require reading full records.
 
-![Read · Settings catalog → Find exact key. Confirm · Show current value → Wait for approval. Write · Set true → Read back one key](images/permission.svg)
+![Read the FPS Counter setting. Wait for approval before changing it, then verify the value.](images/permission.svg)
 
 ## Backend calls
-Combine prefix and procedure exactly. Example — `fland_playlist_` plus `getById` gives `fland_playlist_getById`. Read job status until completed or failed. Paths go straight to desktop. Review writes before running. Never send machine identifiers, settings dumps or raw logs to shared chats.
+Keep the prefix and spelling exact. `fland_playlist_` plus `getById` gives `fland_playlist_getById`. Read job status until completed or failed. Paths go straight to desktop. Review writes before running. Never send machine identifiers, settings dumps or raw logs to shared chats.
 
-![Prefix · fland_playlist_ → Keep trailing underscore. Procedure · getById → Keep capital letters. Full name · fland_playlist_getById → Read one playlist](images/calls.svg)
+![Join fland_playlist_ and getById to call fland_playlist_getById.](images/calls.svg)
 
 ### `fland_multifunplayer_`
 
-**Queries** — `status`.
+**Queries**
 
-**Mutations** — `configure`, `setMedia`, `update`, `setRange`, `clear`.
+`status`.
+
+**Mutations**
+
+`configure`, `setMedia`, `update`, `setRange`, `clear`.
 
 ### `fland_db_`
 
 **Sessions and scores**
 
-- Queries — `getLocalHighscore`, `listSinglePlayerRuns`, `getSinglePlayerCumLoadCount`, `getRoundLossCount`, `getGameplayStats`, `listGameplaySessions`, `getSinglePlayerRunSave`, `listSinglePlayerRunSaves`.
-- Mutations — `setLocalHighscore`, `recordSinglePlayerRun`, `beginGameplaySession`, `updateGameplaySessionActivity`, `finishGameplaySession`, `upsertGameplayRoundPlay`, `upsertSinglePlayerRunSave`, `deleteSinglePlayerRunSaveByPlaylist`, `deleteSinglePlayerRun`.
+**Queries**
+
+`getLocalHighscore`, `listSinglePlayerRuns`, `getSinglePlayerCumLoadCount`, `getRoundLossCount`, `getGameplayStats`, `listGameplaySessions`, `getSinglePlayerRunSave`, `listSinglePlayerRunSaves`.
+**Mutations**
+
+`setLocalHighscore`, `recordSinglePlayerRun`, `beginGameplaySession`, `updateGameplaySessionActivity`, `finishGameplaySession`, `upsertGameplayRoundPlay`, `upsertSinglePlayerRunSave`, `deleteSinglePlayerRunSaveByPlaylist`, `deleteSinglePlayerRun`.
 
 **Multiplayer**
 
-- Queries — `getMultiplayerMatchCache`, `listMultiplayerMatchCache`, `listResultSyncLobbies`.
-- Mutations — `upsertMultiplayerMatchCache`, `enqueueResultSyncLobby`, `touchResultSyncLobby`, `removeResultSyncLobby`.
+**Queries**
+
+`getMultiplayerMatchCache`, `listMultiplayerMatchCache`, `listResultSyncLobbies`.
+**Mutations**
+
+`upsertMultiplayerMatchCache`, `enqueueResultSyncLobby`, `touchResultSyncLobby`, `removeResultSyncLobby`.
 
 **Playback and previews**
 
-- Queries — `getBackgroundVideoUris`, `getInstalledRoundCount`, `getInstalledRounds`, `getInstalledRoundCatalog`, `getInstalledRoundRuntimeCatalog`, `getInstalledRoundPlaybackEntry`, `getInstalledRoundPlaybackEntries`, `getInstalledRoundCardAssets`, `getInstalledRoundPreviewImage`, `getRoundMediaResources`.
-- Mutations — `recalculateInstalledRoundDifficulties`.
+**Queries**
+
+`getBackgroundVideoUris`, `getInstalledRoundCount`, `getInstalledRounds`, `getInstalledRoundCatalog`, `getInstalledRoundRuntimeCatalog`, `getInstalledRoundPlaybackEntry`, `getInstalledRoundPlaybackEntries`, `getInstalledRoundCardAssets`, `getInstalledRoundPreviewImage`, `getRoundMediaResources`.
+**Mutations**
+
+`recalculateInstalledRoundDifficulties`.
 
 **Web cache**
 
-- Queries — `checkWebsiteRoundVideoSupport`, `getWebsiteVideoScanStatus`, `getWebsiteVideoDownloadProgresses`, `getWebsiteVideoDownloadProgressForUrl`.
-- Mutations — `createWebsiteRound`, `startWebsiteVideoScan`, `startWebsiteVideoScanManual`, `abortWebsiteVideoScan`, `ensureWebsiteVideoCachedForConverter`, `cancelWebsiteVideoCache`.
+**Queries**
+
+`checkWebsiteRoundVideoSupport`, `getWebsiteVideoScanStatus`, `getWebsiteVideoDownloadProgresses`, `getWebsiteVideoDownloadProgressForUrl`.
+**Mutations**
+
+`createWebsiteRound`, `startWebsiteVideoScan`, `startWebsiteVideoScanManual`, `abortWebsiteVideoScan`, `ensureWebsiteVideoCachedForConverter`, `cancelWebsiteVideoCache`.
 
 **Video fingerprints**
 
-- Queries — `getPhashScanStatus`.
-- Mutations — `startPhashScan`, `startPhashScanManual`, `abortPhashScan`.
+**Queries**
+
+`getPhashScanStatus`.
+**Mutations**
+
+`startPhashScan`, `startPhashScanManual`, `abortPhashScan`.
 
 **Script and timing**
 
-- Queries — `getRoundHardModeFunscriptStatus`, `scanBeatWindow`, `calculateDifficultyFromFunscript`.
-- Mutations — `updateHeroFunscript`, `updateHeroFunscriptOffset`, `convertFunscriptToHardMode`, `convertHeroFunscriptToHardMode`, `invertHeroFunscript`, `convertRoundFunscriptToHardMode`, `revertRoundHardModeFunscript`, `invertRoundFunscript`, `updateRoundDifficulty`, `cancelBeatScan`, `updateResourceFunscriptOffset`.
+**Queries**
+
+`getRoundHardModeFunscriptStatus`, `scanBeatWindow`, `calculateDifficultyFromFunscript`.
+**Mutations**
+
+`updateHeroFunscript`, `updateHeroFunscriptOffset`, `convertFunscriptToHardMode`, `convertHeroFunscriptToHardMode`, `invertHeroFunscript`, `convertRoundFunscriptToHardMode`, `revertRoundHardModeFunscript`, `invertRoundFunscript`, `updateRoundDifficulty`, `cancelBeatScan`, `updateResourceFunscriptOffset`.
 
 **Install and repair**
 
-- Queries — `getInstallScanStatus`, `inspectInstallFolder`, `inspectInstallSidecarFile`, `getAutoScanFolders`.
-- Mutations — `abortInstallScan`, `scanInstallSources`, `scanInstallFolderOnce`, `importLegacyVideoFileAsRound`, `importInstallSidecarFile`, `retryTemplateLinking`, `repairTemplateRound`, `repairTemplateHero`, `importLegacyFolderWithPlan`, `addAutoScanFolder`, `addAutoScanFolderAndScan`, `removeAutoScanFolder`, `exportInstalledDatabase`, `openInstallExportFolder`, `openDatabaseBackupFolder`, `openSettingsBackupFolder`.
+**Queries**
+
+`getInstallScanStatus`, `inspectInstallFolder`, `inspectInstallSidecarFile`, `getAutoScanFolders`.
+**Mutations**
+
+`abortInstallScan`, `scanInstallSources`, `scanInstallFolderOnce`, `importLegacyVideoFileAsRound`, `importInstallSidecarFile`, `retryTemplateLinking`, `repairTemplateRound`, `repairTemplateHero`, `importLegacyFolderWithPlan`, `addAutoScanFolder`, `addAutoScanFolderAndScan`, `removeAutoScanFolder`, `exportInstalledDatabase`, `openInstallExportFolder`, `openDatabaseBackupFolder`, `openSettingsBackupFolder`.
 
 **Storage and export**
 
-- Queries — `analyzeLibraryExportPackage`, `getLibraryExportPackageStatus`.
-- Mutations — `exportLibraryPackage`, `abortLibraryExportPackage`, `backupDatabaseNow`, `backupSettingsNow`, `createPlaintextSettingsFile`, `openConfiguredPath`, `clearAllData`.
+**Queries**
+
+`analyzeLibraryExportPackage`, `getLibraryExportPackageStatus`.
+**Mutations**
+
+`exportLibraryPackage`, `abortLibraryExportPackage`, `backupDatabaseNow`, `backupSettingsNow`, `createPlaintextSettingsFile`, `openConfiguredPath`, `clearAllData`.
 
 **Rounds and heroes**
 
-- Queries — `getHeroes`, `getHeroAvailability`, `getHeroRounds`, `getResource`, `getResources`, `getDisabledRoundIds`.
-- Mutations — `replaceRoundMedia`, `updateHero`, `deleteHero`, `updateRound`, `bulkUpdateRoundTags`, `deleteRound`, `deleteRounds`, `createMediaRound`, `convertHeroGroupToRound`.
+**Queries**
+
+`getHeroes`, `getHeroAvailability`, `getHeroRounds`, `getResource`, `getResources`, `getDisabledRoundIds`.
+**Mutations**
+
+`replaceRoundMedia`, `updateHero`, `deleteHero`, `updateRound`, `bulkUpdateRoundTags`, `deleteRound`, `deleteRounds`, `createMediaRound`, `convertHeroGroupToRound`.
 
 ### `fland_store_`
 
-**Queries** — `get`, `getMany`.
+**Queries**
 
-**Mutations** — `set`.
+`get`, `getMany`.
+
+**Mutations**
+
+`set`.
 
 ### `fland_phash_`
 
-**Queries** — `generate`.
+**Queries**
+
+`generate`.
 
 ### `fland_booru_`
 
-**Queries** — `searchMedia`.
+**Queries**
+
+`searchMedia`.
 
 ### `fland_playlist_`
 
-**Queries** — `list`, `getById`, `getEditorDraft`, `getActive`, `analyzeExportPackage`, `getExportPackageStatus`, `getDistinctPlayedByPool`, `getPlayHistory`.
+**Queries**
 
-**Mutations** — `saveEditorDraft`, `deleteEditorDraft`, `create`, `update`, `delete`, `duplicate`, `setActive`, `ensureEndless`, `importFromFile`, `analyzeImportFile`, `exportToFile`, `exportPackage`, `abortExportPackage`, `recordRoundPlay`.
+`list`, `getById`, `getEditorDraft`, `getActive`, `analyzeExportPackage`, `getExportPackageStatus`, `getDistinctPlayedByPool`, `getPlayHistory`.
+
+**Mutations**
+
+`saveEditorDraft`, `deleteEditorDraft`, `create`, `update`, `delete`, `duplicate`, `setActive`, `ensureEndless`, `importFromFile`, `analyzeImportFile`, `exportToFile`, `exportPackage`, `abortExportPackage`, `recordRoundPlay`.
 
 ### `fland_integration_`
 
-**Queries** — `listStashFallbacks`, `listSources`, `searchStashTags`, `getSyncStatus`, `resolveMediaUri`.
+**Queries**
 
-**Mutations** — `setStashFallback`, `createStashSource`, `updateStashSource`, `deleteSource`, `setSourceEnabled`, `testStashConnection`, `syncNow`.
+`listStashFallbacks`, `listSources`, `searchStashTags`, `getSyncStatus`, `resolveMediaUri`.
+
+**Mutations**
+
+`setStashFallback`, `createStashSource`, `updateStashSource`, `deleteSource`, `setSourceEnabled`, `testStashConnection`, `syncNow`.
 
 ### `fland_converter_`
 
-**Queries** — `inspectFrames`, `inspectFunscript`, `autoDetect`.
+**Queries**
 
-**Mutations** — `massTrimHeroes`, `saveSegments`.
+`inspectFrames`, `inspectFunscript`, `autoDetect`.
+
+**Mutations**
+
+`massTrimHeroes`, `saveSegments`.
 
 ### `fland_machineId_`
 
-**Queries** — `getMachineId`.
+**Queries**
+
+`getMachineId`.
 
 ### `fland_media_`
 
-**Queries** — `resolvePlayableVideoUri`, `getMediaHealth`, `quickCheckMediaHealth`, `getMediaSkipRanges`.
+**Queries**
 
-**Mutations** — `startMediaHealthCheck`, `cancelMediaHealthCheck`, `reportPlaybackDamage`.
+`resolvePlayableVideoUri`, `getMediaHealth`, `quickCheckMediaHealth`, `getMediaSkipRanges`.
+
+**Mutations**
+
+`startMediaHealthCheck`, `cancelMediaHealthCheck`, `reportPlaybackDamage`.
 
 ### `fland_updater_`
 
-**Queries** — `getState`.
+**Queries**
 
-**Mutations** — `check`, `ensureFresh`, `openLatestDownload`.
+`getState`.
+
+**Mutations**
+
+`check`, `ensureFresh`, `openLatestDownload`.
 
 ### `fland_security_`
 
-**Queries** — `listTrustedSites`.
+**Queries**
 
-**Mutations** — `openExternal`, `setSecurityMode`, `addTrustedSite`, `removeTrustedSite`.
+`listTrustedSites`.
+
+**Mutations**
+
+`openExternal`, `setSecurityMode`, `addTrustedSite`, `removeTrustedSite`.
 
 ### `fland_eroscripts_`
 
-**Queries** — `getDownload`, `listDownloads`, `getLoginStatus`, `search`, `listTopicMedia`.
+**Queries**
 
-**Mutations** — `startDownload`, `openLoginWindow`, `clearLoginCookies`, `downloadFunscript`, `downloadVideo`, `clearCache`.
+`getDownload`, `listDownloads`, `getLoginStatus`, `search`, `listTopicMedia`.
+
+**Mutations**
+
+`startDownload`, `openLoginWindow`, `clearLoginCookies`, `downloadFunscript`, `downloadVideo`, `clearCache`.
 
 ### `fland_binaries_`
 
-**Queries** — `getResolvedVersions`.
+**Queries**
+
+`getResolvedVersions`.
 
 ### `fland_migration_`
 
-**Queries** — `detectPortableInstallation`.
+**Queries**
 
-**Mutations** — `migratePaths`, `migrateToPortable`.
+`detectPortableInstallation`.
+
+**Mutations**
+
+`migratePaths`, `migrateToPortable`.
 
 ### `fland_debug_`
 
-**Queries** — `getState`, `getAvailableGpus`, `getDiagnostics`, `getAllSettings`, `getDebugBundle`.
+**Queries**
 
-**Mutations** — `setLogLevel`, `setMaxFileSizeMb`, `copyDebugBundle`, `exportDebugBundle`, `openLogFolder`, `clearLogFile`, `relaunchApp`.
+`getState`, `getAvailableGpus`, `getDiagnostics`, `getAllSettings`, `getDebugBundle`.
+
+**Mutations**
+
+`setLogLevel`, `setMaxFileSizeMb`, `copyDebugBundle`, `exportDebugBundle`, `openLogFolder`, `clearLogFile`, `relaunchApp`.
 
 ### `fland_progression_`
 
-**Queries** — `getProfile`.
+**Queries**
 
-**Mutations** — `setCheatModeEnabled`, `activateCheatProfile`, `resetCheatProfile`, `discardCheatProfile`, `setCheatProgress`, `setCheatSkillRanks`, `applyCheatCompletionistPreset`, `awardRun`, `purchaseSkill`, `setSkillEnabled`, `setAllSkillsEnabled`, `respec`, `equipTitle`.
+`getProfile`.
+
+**Mutations**
+
+`setCheatModeEnabled`, `activateCheatProfile`, `resetCheatProfile`, `discardCheatProfile`, `setCheatProgress`, `setCheatSkillRanks`, `applyCheatCompletionistPreset`, `awardRun`, `purchaseSkill`, `setSkillEnabled`, `setAllSkillsEnabled`, `respec`, `equipTitle`.
 
 ### `fland_acquisition_`
 
-**Queries** — `getSettings`, `listSources`, `listSourceFiles`, `getLibraryLinkAnalysisStatus`, `analyzeLibraryLinks`, `searchVideoFiles`, `listJobs`, `getJob`, `analyzeExportAcquisition`, `analyzeUnresolvedImport`.
+**Queries**
 
-**Mutations** — `openDownloadRoot`, `updateSettings`, `applyLibraryLinks`, `createTorrentSource`, `inspectTorrentUri`, `inspectTorrentFile`, `createMegaSource`, `createPixeldrainSource`, `updateSource`, `setSourceEnabled`, `refreshSourceCatalog`, `deleteSource`, `queueFiles`, `pauseJob`, `resumeJob`, `retryJob`, `cancelJob`, `removeJob`, `removeJobData`, `autoLinkExportAcquisition`, `approveImportDownloads`, `mergeInstalledImportMatches`.
+`getSettings`, `listSources`, `listSourceFiles`, `getLibraryLinkAnalysisStatus`, `analyzeLibraryLinks`, `searchVideoFiles`, `listJobs`, `getJob`, `analyzeExportAcquisition`, `analyzeUnresolvedImport`.
+
+**Mutations**
+
+`openDownloadRoot`, `updateSettings`, `applyLibraryLinks`, `createTorrentSource`, `inspectTorrentUri`, `inspectTorrentFile`, `createMegaSource`, `createPixeldrainSource`, `updateSource`, `setSourceEnabled`, `refreshSourceCatalog`, `deleteSource`, `queueFiles`, `pauseJob`, `resumeJob`, `retryJob`, `cancelJob`, `removeJob`, `removeJobData`, `autoLinkExportAcquisition`, `approveImportDownloads`, `mergeInstalledImportMatches`.

@@ -2,11 +2,11 @@
 
 Ranks shown per skill. Tier gates count bought ranks in same branch. Muting keeps purchase and disables its effect. [XP and respec](progress.md).
 
-![Control branch · unlock tier 2 — Pocket Pauses · 3 ranks, Long Timeout · 1 rank, Branch total · 4 ranks](images/skills-1.svg)
+![Three Pocket Pauses ranks and one Long Timeout rank unlock tier 2.](images/skills-1.svg)
 
 ## Control
 
-![Tier 1 · Pocket Pauses or Long Timeout. Tier 2 · Quick Recovery or Skip Ticket. Tier 3 · Recycled Ticket or Camp Refill. Tier 4 · Emergency Stop or Master of Time](images/branch-control.svg)
+![Control tiers open at 0, 4, 10 and 16 purchased ranks.](images/branch-control.svg)
 
 | Skill | Tier | Max ranks | Effect |
 |---|---|---|---|
@@ -21,7 +21,7 @@ Ranks shown per skill. Tier gates count bought ranks in same branch. Muting keep
 
 ## Dicecraft
 
-![Tier 1 · Reinforced Dice or Steady Hand. Tier 2 · Advantage or Momentum. Tier 3 · Hot Streak or Bounce Back. Tier 4 · Pocket Doubler or Dice Sovereign](images/branch-dicecraft.svg)
+![Dicecraft tiers open at 0, 4, 10 and 16 purchased ranks.](images/branch-dicecraft.svg)
 
 | Skill | Tier | Max ranks | Effect |
 |---|---|---|---|
@@ -36,7 +36,7 @@ Ranks shown per skill. Tier gates count bought ranks in same branch. Muting keep
 
 ## Economy
 
-![Tier 1 · Nest Egg or Payday. Tier 2 · Coupon Book or Toll Pass. Tier 3 · Compound Interest or Treasure Tile. Tier 4 · Salvager or First One's Free](images/branch-economy.svg)
+![Economy tiers open at 0, 4, 10 and 16 purchased ranks.](images/branch-economy.svg)
 
 | Skill | Tier | Max ranks | Effect |
 |---|---|---|---|
@@ -51,7 +51,7 @@ Ranks shown per skill. Tier gates count bought ranks in same branch. Muting keep
 
 ## Fortune
 
-![Tier 1 · Open Hand or Treasure Sense. Tier 2 · Rare Taste or Mulligan. Tier 3 · Lucky Pocket or Serendipity. Tier 4 · Bad-Luck Protection or Fortune's Favorite](images/branch-fortune.svg)
+![Fortune tiers open at 0, 4, 10 and 16 purchased ranks.](images/branch-fortune.svg)
 
 | Skill | Tier | Max ranks | Effect |
 |---|---|---|---|
@@ -66,7 +66,7 @@ Ranks shown per skill. Tier gates count bought ranks in same branch. Muting keep
 
 ## Defense
 
-![Tier 1 · Pocket Shield or Reinforced Shield. Tier 2 · Low Profile or Slow Escalation. Tier 3 · Thick Skin or Camp Cleanse. Tier 4 · Hazard Pay or Guardian Angel](images/branch-defense.svg)
+![Defense tiers open at 0, 4, 10 and 16 purchased ranks.](images/branch-defense.svg)
 
 | Skill | Tier | Max ranks | Effect |
 |---|---|---|---|
@@ -81,7 +81,7 @@ Ranks shown per skill. Tier gates count bought ranks in same branch. Muting keep
 
 ## Endurance
 
-![Tier 1 · Slow Burn or Camp Regular. Tier 2 · Gentle Opening or Safety Valve. Tier 3 · Calm Mind or Steady Pulse. Tier 4 · Deep Recovery or Unshakable](images/branch-endurance.svg)
+![Endurance tiers open at 0, 4, 10 and 16 purchased ranks.](images/branch-endurance.svg)
 
 | Skill | Tier | Max ranks | Effect |
 |---|---|---|---|
@@ -96,7 +96,7 @@ Ranks shown per skill. Tier gates count bought ranks in same branch. Muting keep
 
 ## Scoring
 
-![Tier 1 · Head Start or Finisher. Tier 2 · Interjection Hunter or Living Dangerously. Tier 3 · Clutch Finish or Combo Artist. Tier 4 · Perfect Landing or Score Sovereign](images/branch-scoring.svg)
+![Scoring tiers open at 0, 4, 10 and 16 purchased ranks.](images/branch-scoring.svg)
 
 | Skill | Tier | Max ranks | Effect |
 |---|---|---|---|
@@ -111,7 +111,7 @@ Ranks shown per skill. Tier gates count bought ranks in same branch. Muting keep
 
 ## Starter Arsenal
 
-![Tier 1 · Loaded Pocket or Pause Pocket. Tier 2 · Skip Pocket or Shield Pocket. Tier 3 · Cleaner Pocket or Heal Pocket. Tier 4 · Doubler Pocket or Mystery Pocket](images/branch-starter-arsenal.svg)
+![Starter arsenal tiers open at 0, 4, 10 and 16 purchased ranks.](images/branch-starter-arsenal.svg)
 
 | Skill | Tier | Max ranks | Effect |
 |---|---|---|---|

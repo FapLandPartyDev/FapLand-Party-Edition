@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="780" height="174" viewBox="0 0 780 174" font-family="system-ui,sans-serif"><title>Example · keep edits without drawing clip — Peak · Enabled, Exclude from random · Manual use, Disable cut · Hidden by default</title>
+<svg xmlns="http://www.w3.org/2000/svg" width="780" height="174" viewBox="0 0 780 174" font-family="system-ui,sans-serif"><title>Excluding Peak from random draws keeps it available for manual selection.</title>
 <rect width="780" height="174" rx="14" fill="#19172b"/><text x="26" y="33" font-size="17" font-weight="600" fill="#edeaff">Example · keep edits without drawing clip</text>
 <rect x="24.999999999999986" y="92" width="236.66666666666666" height="66" rx="9" fill="#87e7d4" fill-opacity=".09"/>
 <text x="143.33333333333331" y="119" text-anchor="middle" fill="#87e7d4" font-weight="700" font-size="18">Peak</text>

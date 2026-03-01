@@ -11,18 +11,18 @@
 
 3. Install. Preview video. For offline use open **Website Video Cache** and **Cache Now**. Review failed list. Retry after fixing access.
 
-![Two web rounds · offline check — Dawn · Cached · preview, Lake · Failed · retry, Summit · Test offline](images/web-1.svg)
+![Dawn is cached. Retry Lake before testing offline.](images/web-1.svg)
 
 **Start With Web Fallback** or **Resume With Web Fallback** uses network when offered. Starting during cache work requires corresponding experimental setting. Streams may fail or expire.
 
 ## EroScripts
-**Settings › EroScripts** — open login window. Sign in there. **Check Login**. Search from round editor or converter. Select topic. Review video and script candidates. Match edition and duration. Install video with or without script. Attach script separately if needed.
+In **Settings › EroScripts**, open login window. Sign in there. **Check Login**. Search from round editor or converter. Select topic. Review video and script candidates. Match edition and duration. Install video with or without script. Attach script separately if needed.
 
 Direct attachments use forum session. External hosts may require other access. Skip unsupported links and archives. **Clear Login Cookies** removes saved session. Download cache has separate storage location.
 
-![Match editions · compare runtime first — Video · 04:00, Script A · 03:15 · reject, Script B · 04:00 · preview](images/web-2.svg)
+![Skip the 3:15 script. Preview the four-minute script against the four-minute video.](images/web-2.svg)
 
 ## Remote trust
-**Security & Privacy › Remote Import Trust** — review Stash hosts, yt-dlp domains and user-trusted domains. **Block** rejects untrusted sites. **Prompt** asks for decision. **Paranoid** restricts trust to Stash sources. Verify base domain before adding. Remove stale exceptions. Never paste signed URLs into shared examples.
+In **Security & Privacy › Remote Import Trust**, review Stash hosts, yt-dlp domains and user-trusted domains. **Block** rejects untrusted sites. **Prompt** asks for decision. **Paranoid** restricts trust to Stash sources. Verify base domain before adding. Remove stale exceptions. Never paste signed URLs into shared examples.
 
-![Block · Unknown domain → Request rejected. Prompt · Check base domain → Approve or decline. Paranoid · Outside Stash → Request rejected](images/trust.svg)
+![Prompt asks before import. Block rejects unknown sites. Paranoid allows only Stash sources.](images/trust.svg)

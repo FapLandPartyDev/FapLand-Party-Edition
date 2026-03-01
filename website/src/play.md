@@ -1,7 +1,7 @@
 # Play, pause and resume
 
 ## Start
-**Single Player** — pick playlist. Check estimated time, map, required level, round tile count, safe points and cache status. Locked? Earn levels. Missing? [Resolve](repair.md). **Resume** continues save. **Start Fresh replaces saved run for that playlist.**
+In **Single Player**, pick playlist. Check estimated time, map, required level, round tile count, safe points and cache status. Locked? Earn levels. Missing? [Resolve](repair.md). **Resume** continues save. **Start Fresh replaces saved run for that playlist.**
 
 ![Single Player showing a linear playlist and built-in Endless Run.](images/start.png)
 
@@ -14,7 +14,7 @@
 - In **Save and Test** or **Test Map**, click **Skip round** at the bottom or press **K**. This closes the whole round, including any remaining clips, without spending a skip or asking for an outcome. The button stays visible when the toolbar fades.
 - Interjection interrupts main video. Wait through loading and return pause. For timing drift open [beat sync](sync.md).
 
-![One interruption · main clip resumes — Dawn · 0:35, Loading · Countdown, Break · Interjection, Dawn · Resume](images/play-1.svg)
+![Dawn pauses at 0:35 for an interjection and resumes afterward.](images/play-1.svg)
 
 ## Board style and camera
 

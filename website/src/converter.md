@@ -18,9 +18,9 @@ Click the arrows beside **Find rounds** to move through the filtered list. **Alt
 
 ## Manual cut
 1. Set hero details under **Hero**. Check **Source**. Attach local script or search EroScripts if needed.
-2. **Cut** — play with Space. Mark 0:00 with I and 1:00 with O. Press Enter. Select new segment. Name it Dawn.
-3. Mark 0:20 and 0:25 inside Dawn. Press C. This excludes five seconds. **Trim** — select join, loop preview, adjust boundaries by frame. Restore range to undo exclusion.
-4. **Round** — edit times, type, BPM and difficulty. Auto restores estimate. **Script** view helps compare motion against cuts. Allow overlapping rounds only when intentional.
+2. In **Cut**, play with Space. Mark 0:00 with I and 1:00 with O. Press Enter. Select new segment. Name it Dawn.
+3. Mark 0:20 and 0:25 inside Dawn. Press C. This excludes five seconds. In **Trim**, select join, loop preview, adjust boundaries by frame. Restore range to undo exclusion.
+4. In **Round**, edit times, type, BPM and difficulty. Auto restores estimate. **Script** view helps compare motion against cuts. Allow overlapping rounds only when intentional.
 5. Repeat for Lake, Ridge and Peak. Set all four to Normal. Check order. Save with Ctrl+S. Confirm in Installed Rounds.
 
 ![One minute segment with five seconds removed and 55 seconds retained](images/cut.svg)
@@ -49,7 +49,7 @@ Keep **Overlap** enabled for an internal range. An edge range trims the source r
 ## Detect from script
 Attach matching funscript. Open **Detect**. Choose pause gap and minimum duration. Adjust automatic trimming and allowance. **Trim Existing** applies action bounds to existing segments. **A** detects. For known count use Alt+T, enter 4, then **T**. Inspect suggested starts and ends. **Shift+A** applies suggestions. Verify short gaps before saving.
 
-![Six-minute source · four proposed cuts — 0:00–1:30 · Dawn, 1:30–3:00 · Lake, 3:00–4:30 · Ridge, 4:30–6:00 · Peak](images/converter-1.svg)
+![Four 90-second cuts fill six minutes of video.](images/converter-1.svg)
 
 In the fictional **Alpine Echo** example below, Fapland proposes four rounds for a one-minute source. The teal strip above the six existing rounds shows the proposed ranges. Click a time range in **Detect** to preview its start. The six existing rounds stay in place until you apply the suggestions with **Shift + A**.
 
@@ -58,7 +58,7 @@ In the fictional **Alpine Echo** example below, Fapland proposes four rounds for
 **K** splits at playhead. **M** merges with next. Use undo/redo for recent edits. **History** restores draft version while retaining current edit in history. **Export backup** saves draft separately. Save converted rounds before [building playlist](first.md). [All keys](keys.md).
 
 ## Trim many heroes
-**Mass Trim Heroes** — search, select visible heroes and set allowance in ms. **Trim Selected Heroes** moves section boundaries toward first and last moving script actions. Skips missing scripts or unusable ranges. Section IDs and hero assignments stay intact. Back up first.
+In **Mass Trim Heroes**, search, select visible heroes and set allowance in ms. **Trim Selected Heroes** moves section boundaries toward first and last moving script actions. Skips missing scripts or unusable ranges. Section IDs and hero assignments stay intact. Back up first.
 
 ![Summit selected. Four sections affected. Alpine Echo stays unchanged.](images/trim.png)
 

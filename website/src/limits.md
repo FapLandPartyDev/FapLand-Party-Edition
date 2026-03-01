@@ -2,7 +2,7 @@
 
 Schema defaults below. Presets, skills, saves and editor values can override them.
 
-![One normal completion · base economy — Start · 120 money · 0 score, Reward · +50 money · +100 score, Balance · 170 money · 100 score](images/limits-1.svg)
+![One normal round raises the balance from 120 to 170 and adds 100 points.](images/limits-1.svg)
 
 | Field | Default or range |
 |---|---|

@@ -13,7 +13,7 @@
 | Two Invasions | [Author’s reply #199](https://discuss.eroscripts.com/t/308265/199) | Check installed entries before adding to queue. |
 | FLP heroes | [Community reply #240](https://discuss.eroscripts.com/t/308265/240) | Converted cuts. Match source videos separately. |
 
-**Build web playlist** — open downloaded `.fpack` in **Installed Rounds › Import File**. Review requested downloads. Wait for completion. Open **Playlist Workshop › New › Concrete rounds**. Clear preset queue. Add installed clips in desired order. Set count to match queue. **Save and Test**.
+To build a web playlist, open the downloaded `.fpack` in **Installed Rounds › Import File**. Review requested downloads. Wait for completion. Open **Playlist Workshop › New › Concrete rounds**. Clear preset queue. Add installed clips in desired order. Set count to match queue. **Save and Test**.
 
 ![Round-only pack example. Add installed clips to Queue before testing.](images/queue.png)
 
@@ -34,10 +34,10 @@
 
 ## Already installed Legacy 103?
 
-Choose one guide-made playlist. Both follow published file order. No media, scripts or download links inside.
+Both practice boards follow the published file order. Neither includes media, scripts or download links.
 
-- [First ten](examples/legacy-10.fplay) — quick check. Starts at 1. Ends at 10.
-- [Full order](examples/legacy-103.fplay) — all 103, no checkpoint gaps.
+- [First ten](examples/legacy-10.fplay) tests clips 1 through 10.
+- [Full order](examples/legacy-103.fplay) plays all 103 clips without checkpoints.
 
 Save file. Open **Playlist Workshop › Import**. Check matches before applying. Both use rolls of one, zero start delay and Everywhere saves. Runs count as assisted. Change [session rules](rules.md) for normal play.
 
@@ -53,7 +53,7 @@ Save file. Open **Playlist Workshop › Import**. Check matches before applying.
 2. Import pack. Review proposed files and total size. Approve only authorized downloads.
 3. Wait for jobs. Check **Installed Rounds**. Preview one clip. [Repair missing links](repair.md) before playing.
 
-![Pack · Small archive → Read download list. Selected files · 4 × 500 MB → 2 GB needed. Free space · 1 GB → Stop. Free space first.](images/torrent.svg)
+![Four 500 MB files need 2 GB. Only 1 GB is free.](images/torrent.svg)
 
 ## Draw 100 from 300
 

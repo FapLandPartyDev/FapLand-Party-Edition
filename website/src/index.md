@@ -1,12 +1,12 @@
 # Fapland user guide
 
-Adults only. Start offline. Device optional. English labels below. Screens use fictional test data. Diagrams show examples. In the web guide, click any picture to enlarge. Click again to close.
+Adults only. You can play offline without a device. Screenshots use fictional data and English labels. Click a picture to enlarge it. Click again to close.
 
-[Make first playlist](first.md) · [Share a web playlist](share.md) · [Fix failed launch](repair.md) · [Connect AI](ai.md) · [Check compatibility](compatibility.md)
+[Make your first playlist](first.md) · [Share a web playlist](share.md) · [Fix failed launch](repair.md) · [Connect AI](ai.md) · [Check compatibility](compatibility.md)
 
-![Summit · one playlist, four clips — Install · 4 normal rounds, Arrange · 5 spaces, Test · 1 checkpoint, Share · Review files](images/index-1.svg)
+![Build Summit with four rounds and one checkpoint. Test all five spaces before sharing.](images/index-1.svg)
 
-**Tutorials** teach by doing. **How-to guides** solve one task. **Reference** lists controls and limits. **Explanation** covers why results differ.
+New to Fapland? Start with [four short clips](setup.md). Already have a pack? [Import it and check the rounds](share.md#receive-and-play).
 
 ## Try the 0.7.00 beta
 
@@ -22,9 +22,9 @@ Save file with `.fplay` extension. Open **Playlist Workshop › Import**. Exampl
 
 ![Use Import in the Playlist Workshop to load a practice board.](images/manage.png)
 
-- [Summit](examples/summit.fplay) — fixed order and checkpoint.
-- [Summit Mix](examples/mix.fplay) — two stages. Use rated Summit hero.
-- [Summit Fork](examples/fork.fplay) — free camp or paid Dawn shortcut.
+- [Summit](examples/summit.fplay) plays four clips in order with a checkpoint at 3.
+- [Summit Mix](examples/mix.fplay) draws from the rated Summit hero in two stages.
+- [Summit Fork](examples/fork.fplay) offers a free camp route and a paid shortcut to Dawn.
 
 ## Tutorials
 

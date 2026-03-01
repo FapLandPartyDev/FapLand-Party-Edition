@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="780" height="242" viewBox="0 0 780 242" font-family="system-ui, sans-serif">
 <title>Starter Arsenal  ·  ranks needed in branch</title>
-<desc>Tier 1 · Loaded Pocket or Pause Pocket. Tier 2 · Skip Pocket or Shield Pocket. Tier 3 · Cleaner Pocket or Heal Pocket. Tier 4 · Doubler Pocket or Mystery Pocket</desc>
+<desc>Starter arsenal tiers open at 0, 4, 10 and 16 purchased ranks.</desc>
 <rect x="0" y="0" width="780" height="242" rx="9" fill="#19172b"/>
 <text x="24" y="34" font-size="20" fill="#f2effc" font-weight="700">Starter Arsenal  ·  ranks needed in branch</text>
 <path d="M42 53v47" stroke="#c4acff" stroke-width="2.5" fill="none"/><rect x="25" y="53" width="34" height="34" rx="9" fill="#564783"/><text x="36" y="76" font-size="17" fill="#f2effc" font-weight="500">1</text><text x="80" y="76" font-size="17" fill="#c4acff" font-weight="700">0 ranks</text><rect x="189" y="53" width="277" height="35" rx="9" fill="#2c2747"/><text x="201" y="76" font-size="17" fill="#89ead4" font-weight="500">Loaded Pocket</text><rect x="475" y="53" width="277" height="35" rx="9" fill="#2c2747"/><text x="487" y="76" font-size="17" fill="#f2effc" font-weight="500">Pause Pocket</text>

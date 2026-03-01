@@ -2,7 +2,7 @@
 
 Base costs below. Availability depends on mode, playlist, output and audio. Opponent-only effects need multiplayer. Dice effects unavailable in Endless. Pause overflow disables direct skip grants.
 
-![Example · shield and cleanup — Shield · Block incoming effects, Cleaner · Remove active effects](images/perks-1.svg)
+![Shield blocks incoming effects. Cleaner removes active effects.](images/perks-1.svg)
 
 ## When the computer hits you
 
@@ -47,7 +47,7 @@ After the first hit, press **Esc** on the board and expand **Recent anti-perks**
 | Breather | 160 | common | Reduce intermediary chance by 5% and gain one pause charge. |
 | Lucky Momentum | 170 | rare | Increase perk offer chance and luck for 3 rounds. |
 
-![Before · Maximum 6 → Buy for 120. Next 3 rounds · 6 + 2 → Maximum 8. Effect ends · Bonus expires → Maximum 6](images/loaded.svg)
+![Loaded Dice raises the maximum roll from 6 to 8 for three rounds.](images/loaded.svg)
 
 ## Anti-perks
 
@@ -73,4 +73,4 @@ After the first hit, press **Esc** on the board and expand **Recent anti-perks**
 | Snake Eyes | 320 | legendary | cap the next dice roll to 2. |
 | Antigravity | 270 | epic | invert the funscript for the next round. Needs haptics. |
 
-![Normal speed · 1.0× → 60 seconds. One round · 1.2× → 50 seconds. Next round · 1.0× → 60 seconds](images/speed.svg)
+![Highspeed cuts a 60-second round to 50 seconds. The next round runs at normal speed.](images/speed.svg)

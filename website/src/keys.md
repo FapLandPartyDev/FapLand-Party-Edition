@@ -4,9 +4,7 @@ Leave text fields first. Use Cmd in place of Ctrl where supported. See **Setting
 
 ![Settings Help shows shortcut groups for the current build.](images/help.png)
 
-| Context ![Converter example · make one clip — I · Start, O · End, Enter · Create, Ctrl+S · Save](images/keys-1.svg)
-
-| Keys | Action |
+| Context | Keys | Action |
 |---|---|---|
 | App | Ctrl+K / M / H / R | Command palette / music / hardware / reconnect Handy |
 | App | F11, Ctrl + plus/minus, Ctrl+0 or Ctrl+O | Fullscreen, zoom, reset zoom |
@@ -24,6 +22,8 @@ Leave text fields first. Use Cmd in place of Ctrl where supported. See **Setting
 | Map and converter | Ctrl+Z, Ctrl+Shift+Z, Ctrl+S | Undo, redo, save. Map also accepts Ctrl+Y. |
 
 ## Converter
+
+![Press I and O to mark a clip, Enter to create it and Ctrl+S to save.](images/keys-1.svg)
 
 Press **?** and type a key or action, such as **trim** or **Ctrl+S**. Press **?** again or **Esc** to close the guide. On a Mac use **Cmd** for **Ctrl** and **Option** for **Alt**.
 

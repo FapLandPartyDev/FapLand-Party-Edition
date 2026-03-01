@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="780" height="174" viewBox="0 0 780 174" font-family="system-ui,sans-serif"><title>Two slots · same Central server — Index 0 · Position, Index 1 · Vibration</title>
+<svg xmlns="http://www.w3.org/2000/svg" width="780" height="174" viewBox="0 0 780 174" font-family="system-ui,sans-serif"><title>On one Intiface server, slot 0 controls position and slot 1 controls vibration.</title>
 <rect width="780" height="174" rx="14" fill="#19172b"/><text x="26" y="33" font-size="17" font-weight="600" fill="#edeaff">Two slots · same Central server</text>
 <rect x="25" y="92" width="360" height="66" rx="9" fill="#87e7d4" fill-opacity=".09"/>
 <text x="205" y="119" text-anchor="middle" fill="#87e7d4" font-weight="700" font-size="18">Index 0</text>

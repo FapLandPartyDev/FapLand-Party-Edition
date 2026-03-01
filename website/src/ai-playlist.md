@@ -5,14 +5,14 @@ Use [isolated demo library](setup.md). Replace names with fictional test entries
 ## 1. Plan without writes
 > Read playlist schema and installed demo rounds. Use only playable Normal entries named Dawn, Lake, Ridge, Peak. Check ratings and duplicates. Propose five spaces with checkpoint at 3. Show positions and missing matches only. No writes, screenshots, playback or downloads.
 
-![Expected plan · board counts from one — 1 · Dawn, 2 · Lake, 3 · Checkpoint, 4 · Ridge, 5 · Peak](images/ai-playlist-1.svg)
+![Dawn and Lake come before checkpoint 3. Ridge and Peak follow it.](images/ai-playlist-1.svg)
 
 Stop if duplicate names, missing media or wrong type. Resolve in [library](library.md). Recheck list before creating.
 
 ## 2. Create new copy
 > Create new linear playlist Summit AI only if name unused. Read returned config. Keep unrelated defaults. Set five fields, safe point 3, concrete order Dawn, Lake, Ridge, Peak. Use installed portable references. Clear other normal assignments and source mode on new copy. Disable shuffle. Set both rolls to 1, start delay 0, save mode checkpoint. Save new copy only. Read back config. Do not start game.
 
-Typical calls — `fland_playlist_list`, `fland_playlist_create`, `fland_playlist_getById`, `fland_playlist_update`, then `fland_playlist_getById` again. **Update replaces complete config.** Never submit fragment below alone.
+The client usually calls `fland_playlist_list`, `fland_playlist_create`, `fland_playlist_getById`, `fland_playlist_update`, then `fland_playlist_getById` again. **Update replaces complete config.** Never submit fragment below alone.
 
 ```json
 {
@@ -40,7 +40,7 @@ Board fragment shows shape. Preserve real matching details from demo records. Ch
 {"playlistId":"DEMO_ID","pool":"normalRoundOrder","order":[1,0,2,3]}
 ```
 
-![After swap · checkpoint consumes no queue index — 1 · Lake, 2 · Dawn, 3 · Checkpoint, 4 · Ridge, 5 · Peak](images/ai-playlist-2.svg)
+![Lake now plays before Dawn. The checkpoint stays at 3.](images/ai-playlist-2.svg)
 
 Missing, repeated or out-of-range index fails. Pinned board assignments stay put. Use `cumRoundRefs` for finale list. Reordering candidates does not force final choice.
 
@@ -49,7 +49,7 @@ Missing, repeated or out-of-range index fails. Pinned board assignments stay put
 
 Check `heroSources`, `difficultySections` and empty `normalRoundOrder`. Open **Sources › Preview draw** twice. Compare eligible clips across both draws.
 
-**Check before saving** — `fland_playlist_duplicate` takes original playlistId. Rename returned copy with `fland_playlist_update`. Keep source clips in `heroSources[].roundRefs`. Set `specific` false for whole hero. Compare with [complete example](examples/mix.fplay).
+Before saving, check the copy. `fland_playlist_duplicate` takes original playlistId. Rename returned copy with `fland_playlist_update`. Keep source clips in `heroSources[].roundRefs`. Set `specific` false for whole hero. Compare with [complete example](examples/mix.fplay).
 
 ![Preview draw to check which clips landed in each stage.](images/draw.png)
 
@@ -58,4 +58,4 @@ Check `heroSources`, `difficultySections` and empty `normalRoundOrder`. Open **S
 
 Use `fland_playlist_exportToFile` with `playlistId` and `filePath`. Reimport using `fland_playlist_importFromFile` in test profile. Check [privacy list](share.md) before sharing.
 
-![Write once · Empty folder → Summit AI.fplay. Inspect file · Order and rules → No copied media. Reimport · 4 matches → 0 unresolved](images/ai-export.svg)
+![Export Summit AI.fplay to an empty folder. Import it again and check all four matches.](images/ai-export.svg)

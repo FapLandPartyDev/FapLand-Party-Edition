@@ -5,7 +5,7 @@
 2. No match? Install missing content, repair templates or [link sources](downloads.md). Refresh library. Save resolutions.
 3. For similar videos use **Video Fingerprint Scanner**. Manual scan processes backlog. Background pHash scans use configured batch size. Deferred hashes can finish later.
 
-![One missing reference · same title twice — Lake · 2 candidates, Check duration · 60 seconds, Preview · Correct cut, Apply · Reopen playlist](images/repair-1.svg)
+![Two clips have the name Lake. Preview the 60-second cut before applying the match.](images/repair-1.svg)
 
 ## Diagnose playback
 | Symptom | Check |
@@ -26,11 +26,11 @@ Damage skips leave original file unchanged. Recheck after replacement. For wides
 ## Recover graphics
 Apply weak hardware preset. Limit preview FFmpeg to one thread. Reduce background hashing. Restart after graphics changes. Test one change at a time.
 
-- Flicker — check zero-copy, GPU compositing, rasterization, VSync and Chromium GPU blocklist.
-- Video crashes — disable accelerated decode or encode separately. Check GPU preference.
-- Driver issues — try OpenGL ANGLE backend, disable shader disk cache or WebGL 2. Advanced boards require WebGL 2.
-- Persistent issue — **Graphics Safe Mode** disables acceleration. **Always Start in Recovery Mode** keeps recovery on launch. **Start Normally** bypasses once. Disable persistent option after repair.
+- For flicker, check zero-copy, GPU compositing, rasterization, VSync and Chromium GPU blocklist.
+- If video crashes, disable accelerated decode or encode separately. Check GPU preference.
+- For driver problems, try OpenGL ANGLE backend, disable shader disk cache or WebGL 2. Advanced boards require WebGL 2.
+- If problems persist, use **Graphics Safe Mode** to disable acceleration. **Always Start in Recovery Mode** keeps recovery on launch. **Start Normally** bypasses once. Disable persistent option after repair.
 
-![Black board · isolate renderer — 2D view · Check baseline, Graphics Safe Mode · Restart, One setting · Retest](images/repair-2.svg)
+![For a black board, try the 2D view and Graphics Safe Mode.](images/repair-2.svg)
 
-**Debug** — inspect log folder, level and file size limit. Clear log only after saving necessary diagnostic details privately.
+In **Debug**, inspect log folder, level and file size limit. Clear log only after saving necessary diagnostic details privately.

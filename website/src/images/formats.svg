@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="780" height="214" viewBox="0 0 780 214" font-family="system-ui, sans-serif">
 <title>Same project  ·  three different files</title>
-<desc>Summit.fplay · Playlist Workshop → Import board. Summit.fpack · Installed Rounds → Import File. Dawn.funscript · Install From Web → Select Local Funscript</desc>
+<desc>Import boards in Playlist Workshop and packs in Installed Rounds. Attach scripts to videos.</desc>
 <rect x="0" y="0" width="780" height="214" rx="9" fill="#19172b"/>
 <text x="24" y="34" font-size="20" fill="#f2effc" font-weight="700">Same project  ·  three different files</text>
 <rect x="19" y="50" width="742" height="44" rx="9" fill="#233b41"/><text x="32" y="78" font-size="16" fill="#89ead4" font-weight="700">Summit.fplay</text><text x="249" y="78" font-size="17" fill="#f2effc" font-weight="500">Playlist Workshop</text><path d="M474 72h27m-7 -7l7 7-7 7" stroke="#c4acff" stroke-width="2.5" fill="none"/><text x="520" y="78" font-size="16" fill="#f2effc" font-weight="500">Import board</text>

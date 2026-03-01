@@ -1,6 +1,6 @@
 # Make a different draw each run
 
-Use four rated cuts from one [hero](converter.md), or add individual rated cuts from several heroes. Goal — two easy draws, rest, two harder draws.
+Use four rated cuts from one [hero](converter.md), or add individual rated cuts from several heroes. Draw two easy rounds, rest, then draw two harder rounds.
 
 1. Select Summit in **Playlist**. **Duplicate**. Rename copy **Summit Mix**. Check active name before editing.
 2. Open **Rounds**. Switch to **Sources**. Saving replaces concrete queue. Switch back before saving to keep old mode.
@@ -14,8 +14,8 @@ Use four rated cuts from one [hero](converter.md), or add individual rated cuts 
 
 ![Sample draw with a checkpoint between two groups](images/draw.png)
 
-**Try one change** — choose specific rounds. Select Dawn and Lake only. Stage 2 now lacks matches. Restore Ridge or widen range before saving.
+Switch to specific rounds. Select Dawn and Lake only. Stage 2 now lacks matches. Restore Ridge or widen range before saving.
 
-Next — [mix sources and pins](sources.md) or [build same board with AI](ai-playlist.md).
+Try [mixing sources and pins](sources.md) or [building the same board with AI](ai-playlist.md).
 
 [Summit Mix example file](examples/mix.fplay) uses these ranges. Check hero match after import.

@@ -47,14 +47,14 @@ Select a step in **Build** for inline controls. Choose **Details** for all tile 
 | Perk | Random or guaranteed effect. Gift to inventory or apply directly. |
 | Catapult | Forward step count. Landing-only switch prevents boost while passing. |
 
-![Safe Point · +5 seconds → Checkpoint. Campfire · +5000 ms → No checkpoint](images/stops.svg)
+![Both stops add five seconds. Only the Safe Point saves a checkpoint.](images/stops.svg)
 
 ## Style map
 The editor saves the layout, node colors, roads and background with the playlist. To see the same map with different platforms, open **Options** during play and switch [board style or camera](play.md#board-style-and-camera). Existing maps work without conversion. **Reset View** affects the editor camera only.
 
 Select node for name, kind, color and size. For round transitions set countdown, overline and palette. Customize roads, rails, center, glow, gates and markers. Fixed rounds show the [installed round name](play.md#read-round-names-and-follow-the-lights) during play. The node name remains available on hover. The gate color also sets the lights on [animated toll gates](play.md#try-it-at-a-fork). Save custom palette or reset.
 
-**Map Appearance** — choose image or video. Set fit, position, opacity, dim, blur, scale and offsets. Fixed stays still. Parallax moves with camera. Reset position if obscured. **Playlist Music** — add local tracks or supported URLs. Reorder, loop or clear. Review asset rights before export.
+In **Map Appearance**, choose image or video. Set fit, position, opacity, dim, blur, scale and offsets. Fixed stays still. Parallax moves with camera. Reset position if obscured. In **Playlist Music**, add local tracks or supported URLs. Reorder, loop or clear. Review asset rights before export.
 
 ![Contain shows full picture with bars. Cover fills frame and crops sides.](images/appearance.svg)
 

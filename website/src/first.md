@@ -1,6 +1,6 @@
 # Build and play a five-space playlist
 
-Goal — play Dawn, Lake, rest, Ridge, Peak. Need [four installed rounds](setup.md).
+[Install four rounds](setup.md). Play Dawn and Lake, rest, then play Ridge and Peak.
 
 ## Create Summit
 1. Open **Creation & Workshop › Playlist Workshop**. Choose **New** or **Create Playlist**.
@@ -30,8 +30,8 @@ Goal — play Dawn, Lake, rest, Ridge, Peak. Need [four installed rounds](setup.
 2. Expect checkpoint at 3. No clip there. At End, eligible final rounds may still appear. [Control finale](rules.md).
 3. Return to **Single Player**. Pick Summit. Check map preview, four round tiles and one safe point. Start run.
 
-![Summit · expected board with rolls of one — D1 · 1 · Dawn, D2 · 2 · Lake, Rest · 3 · Safe Point, D3 · 4 · Ridge, D4 · 5 · Peak](images/first-1.svg)
+![With rolls of one, play Dawn, Lake, rest, Ridge, then Peak.](images/first-1.svg)
 
-Wrong order? Check shuffle, dice and queue. Extra clips? Check Round Count and [draw rules](draws.md). Next — [make replayable copy](remix.md) or [export](share.md).
+Wrong order? Check shuffle, dice and queue. Extra clips? Check Round Count and [draw rules](draws.md). Now [make a replayable copy](remix.md) or [export](share.md).
 
 Compare with [Summit example file](examples/summit.fplay). Import only if you need another copy.

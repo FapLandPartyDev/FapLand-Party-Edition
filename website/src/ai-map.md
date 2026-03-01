@@ -1,11 +1,11 @@
 # Edit maps and visible controls with AI
 
 ## Choose target
-- New graph — `fland_map_create` with name, optional description and board matching `fland://schemas/graph`.
-- Closed playlist — read by ID. Duplicate. Replace full config on copy. Backend draft storage uses `fland_playlist_saveEditorDraft`.
-- Open editor — work on live draft. Backend update leaves unsaved editor state separate.
+- Call `fland_map_create` with a name, optional description and a board matching `fland://schemas/graph`.
+- For a closed playlist, read it by ID and duplicate it. Replace full config on copy. Backend draft storage uses `fland_playlist_saveEditorDraft`.
+- If the editor is open, work on the live draft. Backend update leaves unsaved editor state separate.
 
-![Example · change one selected tile — Inspect · Revision 12, Patch · Rename tile, Inspect again · Check validation, Save draft · Keep unpublished](images/ai-map-1.svg)
+![Inspect revision 12, rename one tile and check the draft before saving.](images/ai-map-1.svg)
 
 ## Patch selected tile
 1. Open existing playlist in **Map Editor**. Select target.
@@ -39,6 +39,6 @@ Canvas needs image-capable client. **Screenshots include visible media and dialo
 {"action":"drag","screenshotId":"FRESH_ID","point":{"x":200,"y":150},"to":{"x":320,"y":150},"durationMs":400}
 ```
 
-![Drag example · same height — Start · 200, 150, Move right · 120 pixels, End · 320, 150](images/ai-map-2.svg)
+![Drag from (200, 150) to (320, 150). Keep the same height.](images/ai-map-2.svg)
 
-Other actions — move, click, scroll, type, key. Use fresh returned screenshot ID after each action. IDs expire after two minutes. Recapture after resize, zoom, navigation or async changes. Native OS pickers and account windows need local interaction.
+You can also move, click, scroll, type or press a key. Use fresh returned screenshot ID after each action. IDs expire after two minutes. Recapture after resize, zoom, navigation or async changes. Native OS pickers and account windows need local interaction.

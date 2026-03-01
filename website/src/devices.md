@@ -8,7 +8,7 @@
 3. Connect. Check selected device and connection status. Start with narrow stroke range. Test briefly. Stop test.
 4. Preview scripted round. Open global device overlay with Ctrl+H. Adjust minimum, maximum and sync offset. Reset stroke if needed. Ctrl+R reconnects saved device.
 
-![Connection check · each step separate — Saved key · Configured, Connect · Online, Scripted preview · Check timing, Stop · Verify motion stops](images/devices-1.svg)
+![Connect with the saved key, preview a script and check that Stop halts motion.](images/devices-1.svg)
 
 ![Hardware and Sync with TheHandy selected. Connection field empty.](images/hardware.png)
 
@@ -17,7 +17,7 @@ Start Central 3.0 or newer. Start server. Pair and scan device there. In Fapland
 
 Position-capable device follows timed positions. Vibration-capable device uses intensity. Tune vibration sensitivity. No compatible device? Check capabilities and index after reconnect. Multiple entries can share server.
 
-![Two slots · same Central server — Index 0 · Position, Index 1 · Vibration](images/devices-2.svg)
+![On one Intiface server, slot 0 controls position and slot 1 controls vibration.](images/devices-2.svg)
 
 **Disconnect all** ends configured connections. Removing entry changes saved list. Experimental **Device Animation Test** can move hardware. Use **Stop Test** before leaving. For serial or multi-axis output see [OFS bridge](bridge.md).
 

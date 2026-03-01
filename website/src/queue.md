@@ -10,10 +10,10 @@
 
 ![Empty Available Rounds after all four clips moved into Queue](images/full.png)
 
-**Example** — choose Local, Normal, Script installed and D1–2. Select tags Dawn and Lake. Either tag matches. Other filters must also pass. Hero tags count too. Interjection and Cum start hidden. Reveal them under Types.
+To find easy local clips with scripts, choose **Local**, **Normal**, **Script installed** and **D1–2**. Select tags Dawn and Lake. Either tag matches. Other filters must also pass. Hero tags count too. Interjection and Cum start hidden. Reveal them under Types.
 
 ## Keep order
-**Queue** — drag, remove one, or clear all. Check minimum count. Session grows to fit selection. Reduce count after removing clips if needed.
+In **Queue**, drag, remove one, or clear all. Check minimum count. Session grows to fit selection. Reduce count after removing clips if needed.
 
 ![Handpicked queue. Read from top down before sorting.](images/queue.png)
 
@@ -32,6 +32,6 @@
 3. Choose whether to use current filters. Without them, rebuild can pull other normal rounds from library.
 4. Enable rebuild shuffle for variation. **Rebuild Queue From Sections** replaces queue. Inspect actual ratings. Save.
 
-![Four slots · two sections — D1 · Dawn, D2 · Lake, D3 · Ridge, D4 · Peak](images/queue-1.svg)
+![Dawn and Lake fill the easy section. Ridge and Peak fill the harder one.](images/queue-1.svg)
 
 Short on matches? Rebuild prefers unused clips, then closest difficulty. May repeat after exhaustion. For strict bounds use [stages](sources.md).
