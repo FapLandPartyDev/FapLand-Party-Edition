@@ -89,6 +89,8 @@ contextBridge.exposeInMainWorld("electronAPI", {
       ipcRenderer.invoke("dialog:selectMusicCacheDirectory") as Promise<string | null>,
     selectMoaningCacheDirectory: () =>
       ipcRenderer.invoke("dialog:selectMoaningCacheDirectory") as Promise<string | null>,
+    selectStashFallbackFiles: () =>
+      ipcRenderer.invoke("dialog:selectStashFallbackFiles") as Promise<string[]>,
     selectConverterVideoFile: () =>
       ipcRenderer.invoke("dialog:selectConverterVideoFile") as Promise<string | null>,
     selectMapBackgroundFile: () =>

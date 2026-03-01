@@ -1,5 +1,14 @@
 # What's New
 
+## v0.6.41
+
+### Added
+
+- Keep playing during Stash outages with local videos and funscripts. In Settings → Sources & Library, leave Stash enabled and open Local fallbacks. FapLand automatically tries Stash again on later playbacks.
+- Match several downloads at once by scene ID, round name or original download filename. Review matches, repair missing links and see why files were skipped.
+
+---
+
 ## v0.6.40
 
 ### Added

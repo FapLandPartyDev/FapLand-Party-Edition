@@ -1437,6 +1437,17 @@ function registerDialogIpc() {
     return result.filePaths[0] ?? null;
   });
 
+  ipcMain.handle("dialog:selectStashFallbackFiles", async (event) => {
+    const win = BrowserWindow.fromWebContents(event.sender);
+    const options: OpenDialogOptions = {
+      title: "Select Local Stash Copies",
+      properties: ["openFile", "multiSelections"],
+      filters: [{ name: "Videos and Funscripts", extensions: [...SUPPORTED_VIDEO_EXTENSIONS, "funscript"] }],
+    };
+    const result = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options);
+    return result.canceled ? [] : result.filePaths;
+  });
+
   ipcMain.handle("dialog:selectConverterVideoFile", async (event) => {
     const win = BrowserWindow.fromWebContents(event.sender);
     const options: OpenDialogOptions = {

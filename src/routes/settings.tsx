@@ -1,3 +1,4 @@
+import { StashFallbacks } from "../components/StashFallbacks";
 import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
 import type { I18n } from "@lingui/core";
 import {
@@ -7682,6 +7683,7 @@ function SourceIntegrationsCard() {
                   )}
                 </div>
 
+                <StashFallbacks key={source.baseUrl} source={source} />
                 <div className="mb-3">
                   <div className="mb-2 text-xs uppercase tracking-[0.2em] text-zinc-400">
                     <Trans>Tags</Trans>
@@ -7800,6 +7802,9 @@ function SourceIntegrationsCard() {
                   >
                     {source.enabled ? t`Disable` : t`Enable`}
                   </button>
+                  <span className="self-center text-xs text-zinc-400">
+                    <Trans>Keep enabled during outages to use local fallbacks.</Trans>
+                  </span>
                   <button
                     type="button"
                     disabled={pendingSourceId === source.id}

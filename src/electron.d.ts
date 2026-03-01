@@ -24,6 +24,7 @@ declare global {
         selectEroScriptsCacheDirectory: () => Promise<string | null>;
         selectMusicCacheDirectory: () => Promise<string | null>;
         selectMoaningCacheDirectory: () => Promise<string | null>;
+        selectStashFallbackFiles?: () => Promise<string[]>;
         selectConverterVideoFile: () => Promise<string | null>;
         selectMapBackgroundFile: () => Promise<string | null>;
         selectMusicFiles: () => Promise<string[]>;

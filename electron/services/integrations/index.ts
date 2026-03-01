@@ -1,3 +1,4 @@
+import { stashFallbackFor } from "./stashFallback";
 import { getDb } from "../db";
 import { getStore } from "../store";
 import { eq, inArray, and } from "drizzle-orm";
@@ -1156,6 +1157,111 @@ async function createWebsiteVideoResponse(request: Request, parsedRequest: URL):
   }
 }
 
+const retryAfter = new Map<string, number>();
+// Range requests for one video must all read the same representation, even after recovery.
+const playbacks = new Map<string, Promise<string | null>>();
+
+export function resetStashPlaybackState() {
+  retryAfter.clear();
+  playbacks.clear();
+}
+
+async function serveStashMedia(source: ExternalSource, target: string, request: Request) {
+  const fallback = stashFallbackFor(source, target);
+  const params = new URL(request.url).searchParams;
+  const server = source.baseUrl;
+  async function fetchWithTimeout() {
+    // Limit time to headers only. A successful stream can run indefinitely.
+    const timeout = new AbortController();
+    const timer = setTimeout(() => timeout.abort(), 3000);
+    try {
+      return await fetchStashMediaWithAuth(
+        source,
+        target,
+        new Request(request, {
+          signal: AbortSignal.any([request.signal, timeout.signal]),
+        })
+      );
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  const remote = async () => {
+    const response = await fetchStashMediaWithAuth(source, target, request);
+    if (response.ok) retryAfter.delete(server);
+    return response;
+  };
+
+  const local = async (file: string) => {
+    const response = await createMediaResponse(file, request);
+    response.headers.set("Cache-Control", "no-store");
+    return response;
+  };
+  const playback = request.method === "GET" && params.has("playback") ? request.url : null;
+  if (playback) {
+    const existing = playbacks.get(playback);
+    if (existing) {
+      const file = await existing;
+      if (file) return local(file);
+      // A pinned stream must fail cleanly so the player can reload the local file at the same time.
+      return fetchWithTimeout();
+    }
+  }
+
+  if (!fallback) return remote();
+  const video = fallback.kind === "video";
+  let firstResponse: Response | undefined;
+  async function chooseSource(file: string) {
+    let upstream: Response | undefined;
+    if (!params.has("retryLocal") && (retryAfter.get(server) ?? 0) <= Date.now()) {
+      try {
+        upstream = await fetchWithTimeout();
+        if (upstream.ok && !upstream.headers.get("content-type")?.includes("text/html")) {
+          retryAfter.delete(server);
+          firstResponse = upstream;
+          return null;
+        }
+        if (upstream.status >= 500) retryAfter.set(server, Date.now() + 30_000);
+      } catch (error) {
+        if (request.signal.aborted) throw error;
+        retryAfter.set(server, Date.now() + 30_000);
+      }
+    }
+    try {
+      if (video) {
+        const playable = await resolvePlayableVideoUri(toLocalMediaUri(file));
+        file = toLocalVideoPath(playable.videoUri) ?? file;
+      }
+      firstResponse = await local(file);
+      if (firstResponse.status === 404) {
+        firstResponse = upstream ?? (await remote());
+        return null;
+      }
+      void upstream?.body?.cancel().catch(() => {});
+      return file;
+    } catch (error) {
+      if (!upstream && !retryAfter.has(server)) throw error;
+      firstResponse = upstream ?? (await remote());
+      return null;
+    }
+  }
+
+  const decision = chooseSource(fallback.file);
+  if (playback) {
+    // Limit memory even if a renderer goes away without releasing its player.
+    if (playbacks.size >= 256) playbacks.delete(playbacks.keys().next().value!);
+    playbacks.set(playback, decision);
+  }
+  try {
+    await decision;
+    if (!firstResponse) throw new Error("Missing Stash media response.");
+    return firstResponse;
+  } finally {
+    if (playback && !firstResponse?.ok && playbacks.get(playback) === decision)
+      playbacks.delete(playback);
+  }
+}
+
 export async function proxyExternalRequest(request: Request): Promise<Response> {
   const parsedRequest = new URL(request.url);
   const providerSlug = parsedRequest.pathname.replace(/^\/+/, "").toLowerCase();
@@ -1194,8 +1300,7 @@ export async function proxyExternalRequest(request: Request): Promise<Response> 
   }
 
   try {
-    const upstream = await fetchStashMediaWithAuth(source, target, request);
-    return upstream;
+    return await serveStashMedia(source, target, request);
   } catch (error) {
     const message = error instanceof Error ? error.message : "External proxy error.";
     return new Response(message, { status: 502 });

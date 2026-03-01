@@ -1,3 +1,8 @@
+import {
+  listStashFallbacks,
+  setStashFallback,
+  setStashFallbackInput,
+} from "../../services/integrations/stashFallback";
 import { TRPCError } from "@trpc/server";
 import * as z from "zod";
 import {
@@ -46,6 +51,12 @@ const ZUpdateStashSourceInput = z.object({
 });
 
 export const integrationRouter = router({
+  listStashFallbacks: publicProcedure
+    .input(z.object({ sourceId: z.string().min(1) }))
+    .query(({ input }) => listStashFallbacks(input.sourceId)),
+  setStashFallback: publicProcedure
+    .input(setStashFallbackInput)
+    .mutation(({ input }) => setStashFallback(input)),
   listSources: publicProcedure.query(() => {
     return listSources();
   }),

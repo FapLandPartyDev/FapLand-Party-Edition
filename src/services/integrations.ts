@@ -14,6 +14,9 @@ async function withInstalledRoundCacheInvalidation<T>(action: () => Promise<T>):
 }
 
 export const integrations = {
+  listStashFallbacks: (sourceId: string) => trpc.integration.listStashFallbacks.query({ sourceId }),
+  setStashFallback: (input: Parameters<typeof trpc.integration.setStashFallback.mutate>[0]) =>
+    trpc.integration.setStashFallback.mutate(input),
   listSources: () => trpc.integration.listSources.query(),
   createStashSource: (input: {
     name: string;

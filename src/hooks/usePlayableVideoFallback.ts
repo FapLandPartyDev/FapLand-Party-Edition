@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { isLikelyVideoUrl } from "../constants/videoFormats";
 
 type PlayableResolverResult = {
@@ -67,7 +67,10 @@ export function isLocalVideoUriForFallback(videoUri: string): boolean {
   );
 }
 
-export function usePlayableVideoFallback(resolver: PlayableResolver = defaultPlayableResolver): {
+export function usePlayableVideoFallback(
+  resolver: PlayableResolver = defaultPlayableResolver,
+  playbackKey = ""
+): {
   getVideoSrc: (originalUri: string | null | undefined) => string | undefined;
   ensurePlayableVideo: (
     originalUri: string | null | undefined,
@@ -80,12 +83,31 @@ export function usePlayableVideoFallback(resolver: PlayableResolver = defaultPla
   const attemptedOriginalUrisRef = useRef(new Set<string>());
   const inFlightByOriginalUriRef = useRef(new Map<string, Promise<string | null>>());
   const resolverRef = useRef(resolver);
-  resolverRef.current = resolver;
+  useLayoutEffect(() => {
+    resolverRef.current = resolver;
+  }, [resolver]);
 
-  const getVideoSrc = useCallback((originalUri: string | null | undefined): string | undefined => {
-    if (!originalUri) return undefined;
-    return fallbackByOriginalUriRef.current[originalUri] ?? getDefaultVideoSrc(originalUri);
-  }, []);
+  const playbackId = useMemo(
+    () => encodeURIComponent(playbackKey) + "-" + crypto.randomUUID(),
+    [playbackKey]
+  );
+  const [retried, setRetried] = useState<Record<string, string>>({});
+  const forPlayback = useCallback(
+    (uri: string | undefined) =>
+      uri?.startsWith("app://external/stash?")
+        ? uri + "&playback=" + playbackId + (retried[uri] === playbackId ? "&retryLocal=1" : "")
+        : uri,
+    [playbackId, retried]
+  );
+  const getVideoSrc = useCallback(
+    (originalUri: string | null | undefined): string | undefined => {
+      if (!originalUri) return undefined;
+      return forPlayback(
+        fallbackByOriginalUriRef.current[originalUri] ?? getDefaultVideoSrc(originalUri)
+      );
+    },
+    [forPlayback]
+  );
 
   const resolveFallback = useCallback(
     async (originalUri: string | null | undefined): Promise<string | null> => {
@@ -147,8 +169,14 @@ export function usePlayableVideoFallback(resolver: PlayableResolver = defaultPla
 
   const handleVideoError = useCallback(
     async (originalUri: string | null | undefined): Promise<string | null> => {
+      // Restart the media element once, so a failed remote stream never splices local bytes into an existing response.
+      if (originalUri?.startsWith("app://external/stash?")) {
+        if (retried[originalUri] === playbackId) return null;
+        setRetried((current) => ({ ...current, [originalUri]: playbackId }));
+        return forPlayback(originalUri) + "&retryLocal=1";
+      }
       const resolved = await resolveFallback(originalUri);
-      if (resolved || !originalUri) return resolved;
+      if (resolved || !originalUri) return forPlayback(resolved ?? undefined) ?? null;
 
       const forcedTranscodeUri = buildForcedLocalTranscodeUri(originalUri);
       if (!forcedTranscodeUri) return null;
@@ -160,7 +188,7 @@ export function usePlayableVideoFallback(resolver: PlayableResolver = defaultPla
       attemptedOriginalUrisRef.current.add(originalUri);
       return forcedTranscodeUri;
     },
-    [resolveFallback]
+    [resolveFallback, forPlayback, playbackId, retried]
   );
 
   const ensurePlayableVideo = useCallback(

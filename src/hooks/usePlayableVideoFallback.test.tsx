@@ -227,3 +227,28 @@ describe("usePlayableVideoFallback", () => {
     });
   });
 });
+
+it("keeps Stash requests on one playback ID until the round changes", () => {
+  const uri = "app://external/stash?sourceId=a&target=stream";
+  const { result, rerender } = renderHook(
+    (key: string) => usePlayableVideoFallback(undefined, key),
+    { initialProps: "first" }
+  );
+  const first = result.current.getVideoSrc(uri);
+  expect(first).toContain("&playback=");
+  rerender("first");
+  expect(result.current.getVideoSrc(uri)).toEqual(first);
+  rerender("second");
+  expect(result.current.getVideoSrc(uri)).not.toEqual(first);
+});
+
+it("restarts a failed Stash stream once with a separate local URL", async () => {
+  const uri = "app://external/stash?sourceId=a&target=stream";
+  const { result } = renderHook(() => usePlayableVideoFallback());
+  const first = result.current.getVideoSrc(uri);
+  await act(async () => {
+    expect(await result.current.handleVideoError(uri)).toBe(first + "&retryLocal=1");
+  });
+  expect(result.current.getVideoSrc(uri)).toBe(first + "&retryLocal=1");
+  expect(await result.current.handleVideoError(uri)).toBeNull();
+});

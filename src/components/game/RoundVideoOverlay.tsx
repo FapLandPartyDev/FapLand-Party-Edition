@@ -950,7 +950,10 @@ function RoundVideoOverlayBody({
   >(null);
   const [playlistIndex, setPlaylistIndex] = useState(0);
   const [awaitingPlaybackUnmute, setAwaitingPlaybackUnmute] = useState(false);
-  const { getVideoSrc, ensurePlayableVideo, handleVideoError } = usePlayableVideoFallback();
+  const { getVideoSrc, ensurePlayableVideo, handleVideoError } = usePlayableVideoFallback(
+    undefined,
+    `${reportRoundKey}:${playlistIndex}`
+  );
 
   useEffect(() => {
     handyOffsetRevisionRef.current += 1;
@@ -1721,6 +1724,9 @@ function RoundVideoOverlayBody({
     // Only the original file can be "damaged"; a failed live conversion is not.
     if (video?.error?.code === MEDIA_ERR_DECODE && isPlayingOriginalFile(video)) {
       setDamagedVideoUri(originalUri);
+    }
+    if (originalUri.startsWith("app://external/stash?") && video && video.currentTime > 0) {
+      pendingVideoSeekSecRef.current = video.currentTime;
     }
     void handlePlayableVideoError(originalUri, video?.currentSrc);
   }, [
