@@ -8,6 +8,7 @@ import {
   type ReactNode,
 } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
+import { useLingui } from "@lingui/react/macro";
 import type { RoundRenderRow } from "@/routes/roundRows";
 import type { RoundLibraryEntry } from "@/routes/roundRows";
 
@@ -15,6 +16,14 @@ export type RoundCardItem = {
   key: string;
   round: RoundLibraryEntry;
   renderIndex: number;
+  /**
+   * True when some round in the same group (or the standalone block) has a
+   * thumbnail: every card in that group then uses the full 16:9 media area so
+   * rows stay even. False → all cards in the group use the slim strip.
+   */
+  posterLayout: boolean;
+  /** Which kind of block the card is rendered in. */
+  groupKind: "hero" | "playlist" | "standalone";
 };
 
 export type RoundGridShelf =
@@ -23,7 +32,9 @@ export type RoundGridShelf =
       key: string;
       row: Extract<RoundRenderRow, { kind: "hero-group" | "playlist-group" }>;
     }
-  | { kind: "card-row"; key: string; items: RoundCardItem[] };
+  | { kind: "card-row"; key: string; items: RoundCardItem[] }
+  /** Separates standalone rounds that follow a group so they don't read as part of it. */
+  | { kind: "standalone-header"; key: string; count: number };
 
 const GROUP_HEADER_ESTIMATE_PX = 58;
 const CARD_ROW_CHROME_ESTIMATE_PX = 76;
@@ -35,16 +46,32 @@ const SCROLL_SETTLE_DELAY_MS = 150;
 function buildShelves(
   rows: RoundRenderRow[],
   columns: number,
-  expandedGroupKeys: ReadonlySet<string>
+  expandedGroupKeys: ReadonlySet<string>,
+  hasPoster: (round: RoundLibraryEntry) => boolean
 ): RoundGridShelf[] {
   const safeColumns = Math.max(1, Math.floor(columns));
   const shelves: RoundGridShelf[] = [];
   let pendingStandalone: RoundCardItem[] = [];
   let nextRenderIndex = 0;
   let nextStandaloneRowIndex = 0;
+  let hasEmittedGroup = false;
+  let nextStandaloneHeaderIndex = 0;
 
   const flushStandalone = () => {
     if (pendingStandalone.length === 0) return;
+    const standalonePosterLayout = pendingStandalone.some((item) => hasPoster(item.round));
+    pendingStandalone = pendingStandalone.map((item) => ({
+      ...item,
+      posterLayout: standalonePosterLayout,
+    }));
+    if (hasEmittedGroup) {
+      shelves.push({
+        kind: "standalone-header",
+        key: `standalone:header:${nextStandaloneHeaderIndex}`,
+        count: pendingStandalone.length,
+      });
+      nextStandaloneHeaderIndex += 1;
+    }
     for (let index = 0; index < pendingStandalone.length; index += safeColumns) {
       const slice = pendingStandalone.slice(index, index + safeColumns);
       shelves.push({
@@ -63,12 +90,15 @@ function buildShelves(
         key: row.round.id,
         round: row.round,
         renderIndex: nextRenderIndex,
+        posterLayout: false,
+        groupKind: "standalone",
       });
       nextRenderIndex += 1;
       continue;
     }
 
     flushStandalone();
+    hasEmittedGroup = true;
     shelves.push({
       kind: "group-header",
       key: `${row.groupKey}:header`,
@@ -77,11 +107,14 @@ function buildShelves(
 
     if (!expandedGroupKeys.has(row.groupKey)) continue;
 
+    const groupPosterLayout = row.rounds.some((round: RoundLibraryEntry) => hasPoster(round));
     const groupRounds = row.rounds.map((round: RoundLibraryEntry) => {
       const item: RoundCardItem = {
         key: `${row.groupKey}:${round.id}`,
         round,
         renderIndex: nextRenderIndex,
+        posterLayout: groupPosterLayout,
+        groupKind: row.kind === "hero-group" ? "hero" : "playlist",
       };
       nextRenderIndex += 1;
       return item;
@@ -113,8 +146,23 @@ function estimateCardRowHeight(columns: number, containerWidth: number): number 
   return mediaHeight + CARD_ROW_CHROME_ESTIMATE_PX + SHELF_GAP_PX;
 }
 
+/**
+ * Shelf height for the virtualizer. Inside ResizeObserver callbacks the observed border box is
+ * already known, so use it: calling getBoundingClientRect() there forces a synchronous layout
+ * whenever an earlier callback in the same batch re-rendered the grid, which turned the first
+ * load (dozens of shelves settling their height) into a layout-thrash loop. Falls back to a
+ * live measurement when a shelf first mounts.
+ */
+export function measureShelfHeight(element: Element, entry?: ResizeObserverEntry): number {
+  const box = entry?.borderBoxSize?.[0];
+  if (box && Number.isFinite(box.blockSize)) {
+    return box.blockSize;
+  }
+  return element.getBoundingClientRect().height;
+}
+
 function collectRoundIdsFromShelf(shelf: RoundGridShelf | undefined): string[] {
-  if (!shelf || shelf.kind === "group-header") return [];
+  if (!shelf || shelf.kind !== "card-row") return [];
   return shelf.items.map((item) => item.round.id);
 }
 
@@ -126,7 +174,11 @@ export type RoundGridProps = {
   renderGroupHeader: (shelf: Extract<RoundGridShelf, { kind: "group-header" }>) => ReactNode;
   onVisibleRoundIdsChange?: (roundIds: string[]) => void;
   onScrollingChange?: (isScrolling: boolean) => void;
+  /** Whether a round currently has a thumbnail; decides poster vs. strip layout per group. */
+  hasPoster?: (round: RoundLibraryEntry) => boolean;
 };
+
+const NEVER_HAS_POSTER = () => false;
 
 export function RoundGrid({
   rows,
@@ -136,7 +188,9 @@ export function RoundGrid({
   renderGroupHeader,
   onVisibleRoundIdsChange,
   onScrollingChange,
+  hasPoster = NEVER_HAS_POSTER,
 }: RoundGridProps) {
+  const { t } = useLingui();
   const layoutContainerRef = useRef<HTMLDivElement | null>(null);
   const [columns, setColumns] = useState(MAX_COLUMNS);
   const [containerWidth, setContainerWidth] = useState(0);
@@ -211,8 +265,9 @@ export function RoundGrid({
     };
   }, [scrollContainer]);
 
-  // Update column count + width based on the layout container's actual size.
-  useEffect(() => {
+  // Update column count + width based on the layout container's actual size. Layout effect so
+  // the first painted frame already uses the real width for row estimates (no second pass).
+  useLayoutEffect(() => {
     const layoutContainer = layoutContainerRef.current;
     if (!layoutContainer) return;
 
@@ -237,8 +292,8 @@ export function RoundGrid({
   }, [scrollContainer]);
 
   const shelves = useMemo(
-    () => buildShelves(rows, columns, expandedGroupKeys),
-    [columns, expandedGroupKeys, rows]
+    () => buildShelves(rows, columns, expandedGroupKeys, hasPoster),
+    [columns, expandedGroupKeys, hasPoster, rows]
   );
   const hasGroupedRows = useMemo(() => rows.some((row) => row.kind !== "standalone"), [rows]);
 
@@ -248,14 +303,14 @@ export function RoundGrid({
     getItemKey: (index) => shelves[index]?.key ?? index,
     estimateSize: (index) => {
       const shelf = shelves[index];
-      return shelf?.kind === "group-header"
+      return shelf?.kind === "group-header" || shelf?.kind === "standalone-header"
         ? GROUP_HEADER_ESTIMATE_PX + SHELF_GAP_PX
         : estimateCardRowHeight(columns, containerWidth);
     },
     // Updated only when layout changes; ordinary scrolling must not change it.
     scrollMargin,
     overscan: 2,
-    measureElement: (element) => element.getBoundingClientRect().height,
+    measureElement: measureShelfHeight,
   });
 
   const virtualItems = virtualizer.getVirtualItems();
@@ -301,10 +356,29 @@ export function RoundGrid({
       if (shelf.kind === "group-header") {
         return renderGroupHeader(shelf);
       }
+      if (shelf.kind === "standalone-header") {
+        return (
+          <div className="round-shelf-header" data-testid="standalone-rounds-header">
+            {/* Same structure as the hero/playlist headers (chevron slot + title + count). */}
+            <span aria-hidden="true" className="invisible inline-block w-3 text-xs">
+              ›
+            </span>
+            <div className="ml-[0.2rem] min-w-0">
+              <span className="font-[family-name:var(--font-jetbrains-mono)] text-[9px] uppercase tracking-[0.16em] text-zinc-600">
+                {t`Not in a collection`}
+              </span>
+              <h2 className="truncate text-base font-bold tracking-tight text-zinc-100">
+                {t`Other rounds`}
+              </h2>
+            </div>
+            <span className="round-library-count-badge">{shelf.count}</span>
+          </div>
+        );
+      }
       const fillerCount = Math.max(0, columns - shelf.items.length);
       return (
         <div
-          className="grid gap-3.5"
+          className="grid items-start gap-3.5"
           style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}
         >
           {shelf.items.map((item) => renderCard(item))}
@@ -318,7 +392,7 @@ export function RoundGrid({
         </div>
       );
     },
-    [columns, renderCard, renderGroupHeader]
+    [columns, renderCard, renderGroupHeader, t]
   );
 
   // No scroll container mounted yet: render a stable, non-measured placeholder so

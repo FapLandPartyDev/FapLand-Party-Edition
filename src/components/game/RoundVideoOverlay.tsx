@@ -1,4 +1,27 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { createLiveTextStore, createPlaybackTimeLabelFormatter } from "./roundVideoOverlayLiveStore";
+import { LiveText, ManualPauseCountdownLabel } from "./RoundVideoOverlayLiveText";
+import { useStableOverlayProps } from "./useStableOverlayProps";
+import { useModalFocusScope } from "./useModalFocusScope";
+import { getInputModality } from "./inputModality";
+import { shouldWakeToolbarOnKey } from "./toolbarWake";
+
+/**
+ * True while any modal dialog is open anywhere (Haptics Controls, Options, confirmations,
+ * the outcome dialog): background playback shortcuts and the toolbar's Tab wake-up yield.
+ */
+function anyModalDialogOpen(): boolean {
+  if (typeof document === "undefined") return false;
+  return (
+    document.body.dataset.hapticsControlsOpen === "true" ||
+    document.querySelector('[aria-modal="true"]') !== null
+  );
+}
+import {
+  createMotionGuard,
+  deviceMotionBlocked,
+  selectReportedPlayback,
+} from "./cumReportSnapshot";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useControllerSurface, useControllerSubscription } from "../../controller";
 import type {
@@ -71,7 +94,6 @@ import {
   DEFAULT_ROUND_PROGRESS_BAR_ALWAYS_VISIBLE,
   HAPTICS_DISCONNECTED_STATUS_VISIBLE_KEY,
 } from "../../constants/roundVideoOverlaySettings";
-import { formatDurationLabel } from "../../utils/duration";
 import { isGameDevelopmentMode } from "../../utils/devFeatures";
 import { useSfwMode } from "../../hooks/useSfwMode";
 import { abbreviateNsfwText } from "../../utils/sfwText";
@@ -94,6 +116,10 @@ import { chooseIntermediaryCount } from "./intermediarySelection";
 import { inheritScriptIdentity } from "../../services/haptics/scriptEnhancement";
 import { syncedHapticsTrajectories } from "../../services/haptics/syncedTrajectory";
 import { ScriptEnhancementControl } from "../ScriptEnhancementControl";
+
+// Module constant: a fresh `[]` default on every render invalidated sessionModifiers and
+// restarted the per-frame playback loop on each re-render.
+const EMPTY_EXTRA_MODIFIERS: PlaybackModifier[] = [];
 
 const DEFAULT_INTERMEDIARY_SELECTION = {
   minPerTriggeredRound: 1,
@@ -133,6 +159,17 @@ export type RoundVideoOverlayProps = {
   cumRequestSignal?: number;
   showCumRoundOutcomeMenuOnCumRequest?: boolean;
   onOpenOptions?: () => void;
+  /** A game dialog (Options, confirmations) is open above the video: ignore playback hotkeys. */
+  shortcutsSuspended?: boolean;
+  /**
+   * The host confirms a normal-round cum report itself ("End run as a loss") and bumps
+   * `manualLossSignal` only once the player confirms; the overlay then records
+   * `manual_loss`. Without it the overlay records the loss when the report is made.
+   */
+  deferManualLossAnnotation?: boolean;
+  manualLossSignal?: number;
+  /** Bumped by the host when its report confirmation is cancelled: resume device sync. */
+  resumeAfterReportSignal?: number;
   onOptionsActionsChange?: (actions: RoundOverlayOptionsAction[]) => void;
   onDifficultyControlChange?: (control: RoundOverlayDifficultyControl | null) => void;
   allowDebugRoundControls?: boolean;
@@ -162,6 +199,15 @@ export type RoundOverlayDifficultyControl = {
   difficulty: number | null;
   saving: boolean;
   onChange: (difficulty: number) => void;
+};
+
+// Ignore answer input (A / Enter / Space / X / Y) for this long after the cum-outcome
+// dialog opens, so the press that opened it cannot also pick an answer.
+const CUM_OUTCOME_INPUT_GRACE_MS = 350;
+
+type ActiveCumReport = {
+  /** Playback record of the media on screen at report time (null while loading). */
+  playback: RoundPlaybackTelemetryEvent | null;
 };
 
 function toPublicPlaybackTelemetryEvent(
@@ -399,7 +445,21 @@ function RoundLossCount({ roundId }: { roundId: string }) {
   );
 }
 
-export function RoundVideoOverlay({
+/**
+ * Host-facing entry point. Hosts (GameScene especially) rebuild inline callbacks and
+ * option objects on every render; the overlay body is large, so it is memoised and only
+ * re-renders when a prop meaningfully changes (callbacks are forwarded to their latest
+ * version through stable proxies).
+ */
+export function RoundVideoOverlay(props: RoundVideoOverlayProps) {
+  const stableProps = useStableOverlayProps(props, {
+    valueObjectKeys: ["roundControl", "intermediarySelection"],
+    valueArrayKeys: ["extraModifiers", "installedRounds"],
+  });
+  return <MemoizedRoundVideoOverlayBody {...stableProps} />;
+}
+
+function RoundVideoOverlayBody({
   activeRound,
   installedRounds,
   currentPlayer,
@@ -423,10 +483,14 @@ export function RoundVideoOverlay({
   cumRequestSignal,
   showCumRoundOutcomeMenuOnCumRequest = false,
   onOpenOptions,
+  shortcutsSuspended = false,
+  deferManualLossAnnotation = false,
+  manualLossSignal,
+  resumeAfterReportSignal,
   onOptionsActionsChange,
   onDifficultyControlChange,
   allowDebugRoundControls = false,
-  extraModifiers = [],
+  extraModifiers = EMPTY_EXTRA_MODIFIERS,
   onFunscriptFrame,
   onUiVisibilityChange,
   onPreviewStateChange,
@@ -594,7 +658,10 @@ export function RoundVideoOverlay({
   const [activeVideoUri, setActiveVideoUri] = useState<string | null>(null);
   const [status, setStatus] = useState(t`Preparing playback...`);
   const [playbackRateLabel, setPlaybackRateLabel] = useState("1.00");
-  const [playbackTimeLabel, setPlaybackTimeLabel] = useState("0:00 / 0:00");
+  // The playback timer changes every second; it lives in a tiny store read by leaf
+  // components so the tick never re-renders this whole overlay.
+  const [playbackTimeLabelStore] = useState(() => createLiveTextStore("0:00 / 0:00"));
+  const [formatPlaybackTimeLabel] = useState(createPlaybackTimeLabelFormatter);
   const playbackProgressElementRef = useRef<HTMLDivElement | null>(null);
   const playbackSeekElementRef = useRef<HTMLInputElement | null>(null);
   const playbackProgressRef = useRef(0);
@@ -659,6 +726,8 @@ export function RoundVideoOverlay({
   const [loadingMedia, setLoadingMedia] = useState<LoadingMediaItem[]>([]);
   const [loadingMediaIndex, setLoadingMediaIndex] = useState(0);
   const [isUiVisible, setIsUiVisible] = useState(true);
+  const isUiVisibleRef = useRef(true);
+  const toolbarRef = useRef<HTMLDivElement | null>(null);
   const [showProgressBarAlways, setShowProgressBarAlways] = useState(initialShowProgressBarAlways);
   const [showAntiPerkBeatbar, setShowAntiPerkBeatbar] = useState(initialShowAntiPerkBeatbar);
   const [showDisconnectedHapticsStatus, setShowDisconnectedHapticsStatus] = useState(
@@ -676,6 +745,80 @@ export function RoundVideoOverlay({
   );
   const overlayRef = useRef<HTMLDivElement | null>(null);
   const cumOutcomeRef = useRef<HTMLDivElement | null>(null);
+  // True when the cum-outcome dialog was opened by a report during playback (it can be
+  // dismissed); false when playback ended and an outcome is mandatory.
+  const [cumOutcomeDismissible, setCumOutcomeDismissible] = useState(false);
+  const [cumOutcomeRequiredHint, setCumOutcomeRequiredHint] = useState(false);
+  const cumOutcomeOpenedAtRef = useRef(0);
+  /**
+   * The one in-flight cum report, created when a report is made and cleared on every
+   * resolution (answer, close, confirm, cancel). Nothing about a report outlives it.
+   */
+  const activeReportRef = useRef<ActiveCumReport | null>(null);
+  /**
+   * A pending report suspends device sync exactly like a manual stop does for the sync
+   * logic (shouldUseHandySync is false, so the start gate never pauses the video), but
+   * without touching the player's real manual-stop state. Cancelling lifts it and the
+   * normal sync path takes over (respecting pauses); a real manual stop stays in force.
+   */
+  // Lives exactly as long as the pending report (until Cancel or the confirmed teardown),
+  // not the round: a round ending / auto-rolling under an open dialog must not resume motion.
+  // Hosts that never resolve reports (no deferManualLossAnnotation, e.g. multiplayer) keep
+  // the old behaviour: the suspension lapses with the round it was made in.
+  // State (for the UI) and ref (for async paths) always change together.
+  const reportRoundKey = activeRound ? `${activeRound.roundId}:${activeRound.fieldId}` : "board";
+  const [reportSuspendedRoundKey, setReportSuspendedRoundKey] = useState<string | null>(null);
+  const reportSuspendedRoundKeyRef = useRef<string | null>(null);
+  const reportSuspended =
+    reportSuspendedRoundKey !== null &&
+    (deferManualLossAnnotation || reportSuspendedRoundKey === reportRoundKey);
+  const reportSuspendedRef = useRef(false);
+  // Bumped on every report: device commands started earlier are discarded before dispatch.
+  const motionEpochRef = useRef(0);
+  const isReportSuspendedNow = useCallback(() => reportSuspendedRef.current, []);
+  const setReportSuspension = useCallback(
+    (value: boolean) => {
+      reportSuspendedRef.current = value;
+      reportSuspendedRoundKeyRef.current = value ? reportRoundKey : null;
+      setReportSuspendedRoundKey(value ? reportRoundKey : null);
+    },
+    [reportRoundKey]
+  );
+  useEffect(() => {
+    if (deferManualLossAnnotation) return;
+    if (
+      reportSuspendedRoundKeyRef.current !== null &&
+      reportSuspendedRoundKeyRef.current !== reportRoundKey
+    ) {
+      reportSuspendedRef.current = false;
+    }
+  }, [deferManualLossAnnotation, reportRoundKey]);
+  // Resolves a report. `resume` (cancel paths) lifts the device suspension.
+  // Every resolution lifts the suspension: on cancel the normal sync path resumes; on an
+  // answer / close / confirmed loss the round is ending and its own stop takes over.
+  const endReport = useCallback(() => {
+    activeReportRef.current = null;
+    setReportSuspension(false);
+  }, [setReportSuspension]);
+  // Focus moves into the outcome dialog and stays there: Cancel for a dismissible report,
+  // the heading (nothing pre-selected) when an outcome is required.
+  useModalFocusScope({
+    open: Boolean(pendingCumRoundSummary),
+    containerRef: cumOutcomeRef,
+    initialFocusSelector: cumOutcomeDismissible
+      ? '[data-controller-focus-id="round-cum-outcome-close"]'
+      : "#round-cum-outcome-title",
+  });
+  // When an open report dialog turns mandatory (the video ended), its focused Cancel
+  // button unmounts: move focus to the heading instead of letting it drop to the page.
+  useEffect(() => {
+    if (!pendingCumRoundSummary || cumOutcomeDismissible) return;
+    const container = cumOutcomeRef.current;
+    if (!container || container.contains(document.activeElement)) return;
+    container
+      .querySelector<HTMLElement>("#round-cum-outcome-title")
+      ?.focus({ preventScroll: true });
+  }, [cumOutcomeDismissible, pendingCumRoundSummary]);
   const lastShownAntiPerkAlertRef = useRef<string | null>(null);
 
   const [timeline, setTimeline] = useState<Awaited<ReturnType<typeof loadFunscriptTimeline>>>(null);
@@ -1118,8 +1261,18 @@ export function RoundVideoOverlay({
   );
 
   const annotateLastMainCumOutcome = useCallback(
-    (cumOutcome: RoundCumOutcome) => {
-      const current = playbackTelemetryRef.current.main ?? lastMainTelemetryRef.current;
+    (cumOutcome: RoundCumOutcome, target?: RoundPlaybackTelemetryEvent | null) => {
+      // With a target (the playback that was running when the report was made), annotate
+      // that record — even if the video has since ended — using its freshest copy.
+      const live = playbackTelemetryRef.current.main;
+      const last = lastMainTelemetryRef.current;
+      const current = target
+        ? live?.id === target.id
+          ? live
+          : last?.id === target.id
+            ? last
+            : target
+        : (live ?? last);
       if (!current) return;
       const updated: RoundPlaybackTelemetryEvent = {
         ...toPublicPlaybackTelemetryEvent(current),
@@ -1128,8 +1281,11 @@ export function RoundVideoOverlay({
         status: current.status === "playing" ? "completed" : current.status,
       };
       emitPlaybackTelemetry(updated);
-      lastMainTelemetryRef.current = updated;
-      if (playbackTelemetryRef.current.main) {
+      if (!target || last?.id === current.id || !last) lastMainTelemetryRef.current = updated;
+      if (
+        playbackTelemetryRef.current.main &&
+        playbackTelemetryRef.current.main.id === current.id
+      ) {
         playbackTelemetryRef.current.main = {
           ...playbackTelemetryRef.current.main,
           cumOutcome,
@@ -1305,9 +1461,7 @@ export function RoundVideoOverlay({
           : 0;
 
       setPlaybackProgress(effectiveProgress);
-      setPlaybackTimeLabel(
-        `${formatDurationLabel(elapsedInWindowSec)} / ${formatDurationLabel(effectiveDurationSec)}`
-      );
+      playbackTimeLabelStore.set(formatPlaybackTimeLabel(elapsedInWindowSec, effectiveDurationSec));
     },
     [
       allowTimelineSeeking,
@@ -1316,6 +1470,8 @@ export function RoundVideoOverlay({
       resolvedMainResource?.cutRanges,
       segment.kind,
       setPlaybackProgress,
+      formatPlaybackTimeLabel,
+      playbackTimeLabelStore,
     ]
   );
   const resolvedMainVideoSrc = resolvedMainResource
@@ -1505,6 +1661,7 @@ export function RoundVideoOverlay({
     hasUsableActiveTimeline &&
     handyConnected &&
     !handyManuallyStopped &&
+    !reportSuspended &&
     hasRequiredHapticsConnection;
   const isWaitingForHandyStart = shouldUseHandySync && handySyncState !== "synced";
   const shouldGatePlaybackForHandyStart =
@@ -1590,11 +1747,15 @@ export function RoundVideoOverlay({
     }
   }, []);
 
+  // Mirrors manualPauseTimerRef for the UI (Resync is disabled during a paid pause).
+  const [manualPauseActive, setManualPauseActive] = useState(false);
+  const [manualPauseEndsAtMs, setManualPauseEndsAtMs] = useState(0);
   const clearManualPauseTimer = useCallback(() => {
     if (manualPauseTimerRef.current !== null) {
       window.clearTimeout(manualPauseTimerRef.current);
       manualPauseTimerRef.current = null;
     }
+    setManualPauseActive(false);
   }, []);
 
   const clearGeneratedSequenceTimer = useCallback(() => {
@@ -1629,9 +1790,25 @@ export function RoundVideoOverlay({
     (durationMs: number) => {
       clearUiHideTimer();
       setIsUiVisible(true);
-      uiHideTimerRef.current = window.setTimeout(() => {
-        setIsUiVisible(false);
-      }, durationMs);
+      isUiVisibleRef.current = true;
+      const hideLater = () => {
+        uiHideTimerRef.current = window.setTimeout(() => {
+          // Stay visible while a paid pause counts down on the toolbar, or while keyboard /
+          // controller focus is inside the toolbar (focus left there by a mouse click does
+          // not pin it).
+          if (
+            manualPauseTimerRef.current !== null ||
+            (toolbarRef.current?.contains(document.activeElement) &&
+              getInputModality() !== "pointer")
+          ) {
+            hideLater();
+            return;
+          }
+          isUiVisibleRef.current = false;
+          setIsUiVisible(false);
+        }, durationMs);
+      };
+      hideLater();
     },
     [clearUiHideTimer]
   );
@@ -1678,17 +1855,20 @@ export function RoundVideoOverlay({
   }, [hapticsConfig]);
   disconnectHandySessionRef.current = disconnectHandySessionIfNeeded;
 
-  const abortHandySyncLocally = useCallback(() => {
-    handySessionGenerationRef.current += 1;
-    handyManuallyStoppedRef.current = true;
-    handyBootstrapKeyRef.current = null;
-    handyBootstrapInFlightRef.current = null;
-    handyPushInFlightRef.current = false;
-    forceHandySyncMsRef.current = null;
-    setHandySyncState("disconnected");
-    setHandySyncError(null);
-    setSyncStatus({ synced: false, error: null });
-  }, [setSyncStatus]);
+  const abortHandySyncLocally = useCallback(
+    (options?: { manualStop?: boolean }) => {
+      handySessionGenerationRef.current += 1;
+      if (options?.manualStop !== false) handyManuallyStoppedRef.current = true;
+      handyBootstrapKeyRef.current = null;
+      handyBootstrapInFlightRef.current = null;
+      handyPushInFlightRef.current = false;
+      forceHandySyncMsRef.current = null;
+      setHandySyncState("disconnected");
+      setHandySyncError(null);
+      setSyncStatus({ synced: false, error: null });
+    },
+    [setSyncStatus]
+  );
 
   const stopHandyIfNeeded = useCallback(async () => {
     if (!handyConnected) return;
@@ -1718,7 +1898,12 @@ export function RoundVideoOverlay({
   const resumeHandyIfNeeded = useCallback(async () => {
     if (!handyConnected) return;
     if (!hasRequiredHapticsConnection) return;
-    if (handyManuallyStoppedRef.current) return;
+    const isCurrent = createMotionGuard(
+      handyManuallyStoppedRef,
+      reportSuspendedRef,
+      motionEpochRef
+    );
+    if (!isCurrent()) return;
     const session = handySessionRef.current;
     if (!session) return;
     const config = handySessionConfigRef.current ?? hapticsConfig;
@@ -1729,7 +1914,7 @@ export function RoundVideoOverlay({
       const timeMs = Math.max(0, video.currentTime * 1000);
       const effectiveTimeMs = applyHandyOffsetMs(timeMs);
       const playbackRate = video.playbackRate ?? 1;
-      if (handyManuallyStoppedRef.current) return;
+      if (!isCurrent()) return;
 
       await resumeHapticsPlayback(config, session, effectiveTimeMs, playbackRate);
     } catch {
@@ -1779,6 +1964,8 @@ export function RoundVideoOverlay({
         return session;
       })
       .catch((error) => {
+        // A stale (superseded) session attempt must not reset the newer sync state.
+        if (handySessionGenerationRef.current !== generation) return null;
         const message =
           error instanceof Error ? error.message : t`Failed to initialize haptics session.`;
         resetHandySync("error", message);
@@ -1841,8 +2028,17 @@ export function RoundVideoOverlay({
       };
 
       const runSync = (elapsedMs: number) => {
+        const motionEpochAtStart = motionEpochRef.current;
         if (generatedSequenceSyncTokenRef.current !== syncToken) return;
-        if (handyManuallyStoppedRef.current) return;
+        if (
+          deviceMotionBlocked(
+            handyManuallyStoppedRef,
+            reportSuspendedRef,
+            motionEpochRef,
+            motionEpochAtStart
+          )
+        )
+          return;
         if (syncInFlight) {
           queuedElapsedMs = elapsedMs;
           return;
@@ -1851,12 +2047,25 @@ export function RoundVideoOverlay({
         syncInFlight = true;
         void (async () => {
           try {
-            if (handyManuallyStoppedRef.current) return;
+            if (
+              deviceMotionBlocked(
+                handyManuallyStoppedRef,
+                reportSuspendedRef,
+                motionEpochRef,
+                motionEpochAtStart
+              )
+            )
+              return;
             const session = await ensureHandySession();
             if (
               !session ||
               generatedSequenceSyncTokenRef.current !== syncToken ||
-              handyManuallyStoppedRef.current
+              deviceMotionBlocked(
+                handyManuallyStoppedRef,
+                reportSuspendedRef,
+                motionEpochRef,
+                motionEpochAtStart
+              )
             ) {
               return;
             }
@@ -1870,7 +2079,12 @@ export function RoundVideoOverlay({
                 await stopHapticsPlayback(hapticsConfig, session);
                 if (
                   generatedSequenceSyncTokenRef.current !== syncToken ||
-                  handyManuallyStoppedRef.current
+                  deviceMotionBlocked(
+                    handyManuallyStoppedRef,
+                    reportSuspendedRef,
+                    motionEpochRef,
+                    motionEpochAtStart
+                  )
                 ) {
                   return;
                 }
@@ -1878,7 +2092,12 @@ export function RoundVideoOverlay({
               await preloadHapticsScript(hapticsConfig, session, sourceId, input.actions, 0);
               if (
                 generatedSequenceSyncTokenRef.current !== syncToken ||
-                handyManuallyStoppedRef.current
+                deviceMotionBlocked(
+                  handyManuallyStoppedRef,
+                  reportSuspendedRef,
+                  motionEpochRef,
+                  motionEpochAtStart
+                )
               ) {
                 return;
               }
@@ -1886,21 +2105,40 @@ export function RoundVideoOverlay({
             const effectiveElapsedMs = getCurrentElapsedMs();
             if (
               generatedSequenceSyncTokenRef.current !== syncToken ||
-              handyManuallyStoppedRef.current
+              deviceMotionBlocked(
+                handyManuallyStoppedRef,
+                reportSuspendedRef,
+                motionEpochRef,
+                motionEpochAtStart
+              )
             ) {
               return;
             }
-            await sendHapticsSync(
+            const syncResult = await sendHapticsSync(
               hapticsConfig,
               session,
               effectiveElapsedMs,
               1,
               sourceId,
-              input.actions
+              input.actions,
+              {
+                isCurrent: createMotionGuard(
+                  handyManuallyStoppedRef,
+                  reportSuspendedRef,
+                  motionEpochRef
+                ),
+              }
             );
+            // Dropped as stale before dispatch: never publish success for it.
+            if (syncResult === "cancelled") return;
             if (
               generatedSequenceSyncTokenRef.current !== syncToken ||
-              handyManuallyStoppedRef.current
+              deviceMotionBlocked(
+                handyManuallyStoppedRef,
+                reportSuspendedRef,
+                motionEpochRef,
+                motionEpochAtStart
+              )
             ) {
               return;
             }
@@ -1917,7 +2155,12 @@ export function RoundVideoOverlay({
           } catch (error) {
             if (
               generatedSequenceSyncTokenRef.current !== syncToken ||
-              handyManuallyStoppedRef.current
+              deviceMotionBlocked(
+                handyManuallyStoppedRef,
+                reportSuspendedRef,
+                motionEpochRef,
+                motionEpochAtStart
+              )
             ) {
               return;
             }
@@ -2072,6 +2315,9 @@ export function RoundVideoOverlay({
   );
 
   const tryPlayVideo = useCallback(() => {
+    // A paid timed pause is never cut short (e.g. when a report lifts the sync gate);
+    // its timer calls this again once it expires.
+    if (manualPauseTimerRef.current !== null) return;
     const video = segment.kind === "main" ? mainVideoRef.current : intermediaryVideoRef.current;
     if (!video) return;
     const originalUri =
@@ -2097,7 +2343,11 @@ export function RoundVideoOverlay({
     void video
       .play()
       .then(() => {
-        if (shouldUseHandySync && !handyManuallyStoppedRef.current && handySyncState === "synced") {
+        if (
+          shouldUseHandySync &&
+          !deviceMotionBlocked(handyManuallyStoppedRef, reportSuspendedRef) &&
+          handySyncState === "synced"
+        ) {
           void resumeHandyIfNeeded();
         }
       })
@@ -2177,6 +2427,12 @@ export function RoundVideoOverlay({
       activeAntiPerkCount: antiPerkCountAtRoundStartRef.current,
     };
     if (activeRound?.phaseKind === "cum" || activeRound?.phaseKind === "cumPoint") {
+      // If a report dialog is already open it becomes mandatory: say so right away (its
+      // Cancel button disappears; focus moves to the heading).
+      const reportDialogWasOpen = Boolean(pendingCumRoundSummary);
+      if (!reportDialogWasOpen) cumOutcomeOpenedAtRef.current = performance.now();
+      setCumOutcomeDismissible(false);
+      setCumOutcomeRequiredHint(reportDialogWasOpen);
       setPendingCumRoundSummary(summary);
       void stopHandyIfNeeded();
       return;
@@ -2184,7 +2440,7 @@ export function RoundVideoOverlay({
     void stopHandyIfNeeded().finally(() => {
       onFinishRound(summary);
     });
-  }, [activeRound?.phaseKind, onFinishRound, stopHandyIfNeeded]);
+  }, [activeRound?.phaseKind, onFinishRound, pendingCumRoundSummary, stopHandyIfNeeded]);
 
   const advancePlaylistOrFinish = useCallback(() => {
     if (hasNextPlaylistVideo) {
@@ -2216,6 +2472,9 @@ export function RoundVideoOverlay({
         activeAntiPerkCount: antiPerkCountAtRoundStartRef.current,
       };
       setPendingCumRoundSummary(null);
+      // The round is ending: no sync may restart in the moment before it unmounts.
+      finishRequestedRef.current = true;
+      endReport();
       void stopHandyIfNeeded().finally(() => {
         onFinishRound({
           ...summary,
@@ -2223,25 +2482,50 @@ export function RoundVideoOverlay({
         });
       });
     },
-    [annotateLastMainCumOutcome, onFinishRound, pendingCumRoundSummary, stopHandyIfNeeded]
+    [
+      annotateLastMainCumOutcome,
+      endReport,
+      onFinishRound,
+      pendingCumRoundSummary,
+      stopHandyIfNeeded,
+    ]
   );
 
   const handleCloseCumDialog = useCallback(() => {
     setPendingCumRoundSummary(null);
+    endReport();
     if (!onClose) return;
     void stopHandyIfNeeded().finally(() => {
       onClose();
     });
-  }, [onClose, stopHandyIfNeeded]);
+  }, [endReport, onClose, stopHandyIfNeeded]);
 
   const handleCumRequest = useCallback(() => {
-    abortHandySyncLocally();
+    // A report stops the device at once (player intent / safety) by suspending sync; it
+    // snapshots the playback the report is about: the media on screen right now (main
+    // video or interjection), or nothing while the next media is loading.
+    // Nothing is on screen during an interjection countdown / loading screen.
+    const foreground = selectReportedPlayback({
+      countdownActive: isIntermediaryScreenActive,
+      segmentKind: segment.kind,
+      main: playbackTelemetryRef.current.main,
+      intermediary: playbackTelemetryRef.current.intermediary,
+    });
+    activeReportRef.current = {
+      playback: foreground ? toPublicPlaybackTelemetryEvent(foreground) : null,
+    };
+    setReportSuspension(true);
+    motionEpochRef.current += 1;
+    abortHandySyncLocally({ manualStop: false });
     void stopHandyIfNeeded();
     if (
       showCumRoundOutcomeMenuOnCumRequest &&
       (activeRound?.phaseKind === "cum" || activeRound?.phaseKind === "cumPoint")
     ) {
       if (pendingCumRoundSummary) return;
+      cumOutcomeOpenedAtRef.current = performance.now();
+      setCumOutcomeDismissible(true);
+      setCumOutcomeRequiredHint(false);
       setPendingCumRoundSummary({
         intermediaryCount: firedTriggersRef.current.size,
         activeAntiPerkCount: antiPerkCountAtRoundStartRef.current,
@@ -2249,17 +2533,63 @@ export function RoundVideoOverlay({
       void stopHandyIfNeeded();
       return;
     }
-    annotateLastMainCumOutcome("manual_loss");
+    if (!deferManualLossAnnotation) annotateLastMainCumOutcome("manual_loss");
     onRequestCum?.();
   }, [
     abortHandySyncLocally,
     activeRound?.phaseKind,
     annotateLastMainCumOutcome,
+    deferManualLossAnnotation,
+    isIntermediaryScreenActive,
     onRequestCum,
     pendingCumRoundSummary,
+    segment.kind,
+    setReportSuspension,
     showCumRoundOutcomeMenuOnCumRequest,
     stopHandyIfNeeded,
   ]);
+
+  // Recorded only once the host's "End run as a loss" confirmation is accepted, on the
+  // playback that was running when the report was made.
+  const lastHandledManualLossSignalRef = useRef(manualLossSignal);
+  useEffect(() => {
+    if (manualLossSignal === undefined) return;
+    if (manualLossSignal === lastHandledManualLossSignalRef.current) return;
+    lastHandledManualLossSignalRef.current = manualLossSignal;
+    // No playback of the active media at report time: the run loss is still recorded by the
+    // engine, just without a per-playback annotation.
+    const playback = activeReportRef.current?.playback ?? null;
+    if (playback) annotateLastMainCumOutcome("manual_loss", playback);
+    endReport();
+  }, [annotateLastMainCumOutcome, endReport, manualLossSignal]);
+
+  // Cancelled report (host confirmation): resume device sync for the current video.
+  const lastHandledResumeSignalRef = useRef(resumeAfterReportSignal);
+  useEffect(() => {
+    if (resumeAfterReportSignal === undefined) return;
+    if (resumeAfterReportSignal === lastHandledResumeSignalRef.current) return;
+    lastHandledResumeSignalRef.current = resumeAfterReportSignal;
+    endReport();
+  }, [endReport, resumeAfterReportSignal]);
+
+  // Esc / B / Close on the outcome dialog: a report made during playback is only dismissed
+  // (no outcome recorded, the round continues). Once playback has ended an outcome is
+  // required, so the dialog stays and points the player at the choices.
+  const dismissCumOutcomeDialog = useCallback(() => {
+    if (!pendingCumRoundSummary) return;
+    if (cumOutcomeDismissible) {
+      setPendingCumRoundSummary(null);
+      setCumOutcomeRequiredHint(false);
+      endReport();
+      return;
+    }
+    // Preview shells (onClose, no run at stake) may still close the whole overlay.
+    if (onClose) {
+      handleCloseCumDialog();
+      return;
+    }
+    setCumOutcomeRequiredHint(true);
+  }, [cumOutcomeDismissible, endReport, handleCloseCumDialog, onClose, pendingCumRoundSummary]);
 
   const lastHandledCumRequestSignalRef = useRef(cumRequestSignal);
   useEffect(() => {
@@ -2450,7 +2780,24 @@ export function RoundVideoOverlay({
   ]);
 
   const resyncHandyTiming = useCallback(async () => {
-    if (handyManuallyStoppedRef.current) {
+    const motionEpochAtStart = motionEpochRef.current;
+    if (isReportSuspendedNow()) {
+      setStatus(t`Paused for report`);
+      return;
+    }
+    // A paid timed pause is never bypassed: resync waits until the pause timer ends.
+    if (manualPauseTimerRef.current !== null) {
+      setStatus(t`Resync is available when the pause ends.`);
+      return;
+    }
+    if (
+      deviceMotionBlocked(
+        handyManuallyStoppedRef,
+        reportSuspendedRef,
+        motionEpochRef,
+        motionEpochAtStart
+      )
+    ) {
       setStatus(t`TheHandy stopped manually.`);
       return;
     }
@@ -2472,7 +2819,15 @@ export function RoundVideoOverlay({
     setSyncStatus({ synced: false, error: null });
 
     try {
-      if (handyManuallyStoppedRef.current) return;
+      if (
+        deviceMotionBlocked(
+          handyManuallyStoppedRef,
+          reportSuspendedRef,
+          motionEpochRef,
+          motionEpochAtStart
+        )
+      )
+        return;
 
       if (!hasRequiredHapticsConnection) {
         setHandySyncState("missing-key");
@@ -2482,7 +2837,15 @@ export function RoundVideoOverlay({
       }
 
       const session = await ensureHandySession();
-      if (!session || handyManuallyStoppedRef.current) {
+      if (
+        !session ||
+        deviceMotionBlocked(
+          handyManuallyStoppedRef,
+          reportSuspendedRef,
+          motionEpochRef,
+          motionEpochAtStart
+        )
+      ) {
         setStatus(t`Failed to initialize haptics session for resync.`);
         return;
       }
@@ -2490,7 +2853,7 @@ export function RoundVideoOverlay({
       const timeMs = Math.max(0, video.currentTime * 1000);
       const effectiveTimeMs = applyHandyOffsetMs(timeMs);
       const playbackRate = video.playbackRate ?? 1;
-      await sendHapticsSync(
+      const syncResult = await sendHapticsSync(
         hapticsConfig,
         session,
         effectiveTimeMs,
@@ -2498,13 +2861,29 @@ export function RoundVideoOverlay({
         `${activeVideoUri}:${segment.kind}`,
         actions,
         {
+          isCurrent: createMotionGuard(
+            handyManuallyStoppedRef,
+            reportSuspendedRef,
+            motionEpochRef,
+            () => manualPauseTimerRef.current === null
+          ),
           forceTimeSync: true,
           forceClockSync: true,
           timeFilter: null,
           ...getPlayerPlaybackState(hapticsConfig, video, offsetMs),
         }
       );
-      if (handyManuallyStoppedRef.current) return;
+      // Dropped as stale before dispatch: never publish success for it.
+      if (syncResult === "cancelled") return;
+      if (
+        deviceMotionBlocked(
+          handyManuallyStoppedRef,
+          reportSuspendedRef,
+          motionEpochRef,
+          motionEpochAtStart
+        )
+      )
+        return;
 
       const syncedAt = Date.now();
       handyLastPushAtRef.current = syncedAt;
@@ -2515,7 +2894,15 @@ export function RoundVideoOverlay({
       setSyncStatus({ synced: true, error: null });
       setStatus(t`Haptics timing resynced.`);
     } catch (error) {
-      if (handyManuallyStoppedRef.current) return;
+      if (
+        deviceMotionBlocked(
+          handyManuallyStoppedRef,
+          reportSuspendedRef,
+          motionEpochRef,
+          motionEpochAtStart
+        )
+      )
+        return;
       const message =
         error instanceof Error ? error.message : t`Failed to resync timing with haptics.`;
       setHandySyncState("error");
@@ -2524,6 +2911,7 @@ export function RoundVideoOverlay({
       setStatus(t`Resync failed: ${message}`);
     }
   }, [
+    isReportSuspendedNow,
     activeRound,
     activeVideoUri,
     applyHandyOffsetMs,
@@ -2592,7 +2980,7 @@ export function RoundVideoOverlay({
 
         if (
           handyReconnected &&
-          !handyManuallyStoppedRef.current &&
+          !deviceMotionBlocked(handyManuallyStoppedRef, reportSuspendedRef) &&
           hasRequiredHapticsConnection &&
           nextTimeline?.actions.length
         ) {
@@ -2607,15 +2995,24 @@ export function RoundVideoOverlay({
               nextTimeline.actions,
               effectiveTimeMs
             );
-            await sendHapticsSync(
+            const syncResult = await sendHapticsSync(
               hapticsConfig,
               session,
               effectiveTimeMs,
               video?.playbackRate ?? 1,
               scriptId,
               nextTimeline.actions,
-              video ? getPlayerPlaybackState(hapticsConfig, video, offsetMs) : undefined
+              {
+                ...(video ? getPlayerPlaybackState(hapticsConfig, video, offsetMs) : undefined),
+                isCurrent: createMotionGuard(
+                  handyManuallyStoppedRef,
+                  reportSuspendedRef,
+                  motionEpochRef
+                ),
+              }
             );
+            // Dropped as stale before dispatch: never publish success for it.
+            if (syncResult === "cancelled") return;
             handyBootstrapKeyRef.current = null;
             setHandySyncState("synced");
             setHandySyncError(null);
@@ -2718,7 +3115,7 @@ export function RoundVideoOverlay({
 
       if (
         handyConnected &&
-        !handyManuallyStoppedRef.current &&
+        !deviceMotionBlocked(handyManuallyStoppedRef, reportSuspendedRef) &&
         hasRequiredHapticsConnection &&
         nextTimeline?.actions.length
       ) {
@@ -2733,15 +3130,24 @@ export function RoundVideoOverlay({
             nextTimeline.actions,
             effectiveTimeMs
           );
-          await sendHapticsSync(
+          const syncResult = await sendHapticsSync(
             hapticsConfig,
             session,
             effectiveTimeMs,
             video?.playbackRate ?? 1,
             scriptId,
             nextTimeline.actions,
-            video ? getPlayerPlaybackState(hapticsConfig, video, offsetMs) : undefined
+            {
+              ...(video ? getPlayerPlaybackState(hapticsConfig, video, offsetMs) : undefined),
+              isCurrent: createMotionGuard(
+                handyManuallyStoppedRef,
+                reportSuspendedRef,
+                motionEpochRef
+              ),
+            }
           );
+          // Dropped as stale before dispatch: never publish success for it.
+          if (syncResult === "cancelled") return;
           setHandySyncState("synced");
           setHandySyncError(null);
           setSyncStatus({ synced: true, error: null });
@@ -2843,7 +3249,7 @@ export function RoundVideoOverlay({
 
       if (
         handyReconnected &&
-        !handyManuallyStoppedRef.current &&
+        !deviceMotionBlocked(handyManuallyStoppedRef, reportSuspendedRef) &&
         hasRequiredHapticsConnection &&
         nextTimeline?.actions.length
       ) {
@@ -2858,15 +3264,24 @@ export function RoundVideoOverlay({
             nextTimeline.actions,
             effectiveTimeMs
           );
-          await sendHapticsSync(
+          const syncResult = await sendHapticsSync(
             hapticsConfig,
             session,
             effectiveTimeMs,
             video?.playbackRate ?? 1,
             scriptId,
             nextTimeline.actions,
-            video ? getPlayerPlaybackState(hapticsConfig, video, offsetMs) : undefined
+            {
+              ...(video ? getPlayerPlaybackState(hapticsConfig, video, offsetMs) : undefined),
+              isCurrent: createMotionGuard(
+                handyManuallyStoppedRef,
+                reportSuspendedRef,
+                motionEpochRef
+              ),
+            }
           );
+          // Dropped as stale before dispatch: never publish success for it.
+          if (syncResult === "cancelled") return;
           handyBootstrapKeyRef.current = null;
           setHandySyncState("synced");
           setHandySyncError(null);
@@ -2989,7 +3404,18 @@ export function RoundVideoOverlay({
   ]);
 
   const bootstrapHandySyncIfReady = useCallback(async (): Promise<boolean> => {
-    if (handyManuallyStoppedRef.current) return false;
+    const motionEpochAtStart = motionEpochRef.current;
+    if (
+      deviceMotionBlocked(
+        handyManuallyStoppedRef,
+        reportSuspendedRef,
+        motionEpochRef,
+        motionEpochAtStart
+      )
+    )
+      return false;
+    // No device bootstrap during a paid timed pause; the timer resumes playback (and sync).
+    if (manualPauseTimerRef.current !== null) return false;
     if (!shouldUseHandySync) return false;
     if (!activeRound || !activeVideoUri) return false;
     if (isIntermediaryScreenActive) return false;
@@ -3022,7 +3448,15 @@ export function RoundVideoOverlay({
     setSyncStatus({ synced: false, error: null });
 
     try {
-      if (handyManuallyStoppedRef.current) return false;
+      if (
+        deviceMotionBlocked(
+          handyManuallyStoppedRef,
+          reportSuspendedRef,
+          motionEpochRef,
+          motionEpochAtStart
+        )
+      )
+        return false;
       const timeMs =
         forceHandySyncMsRef.current ??
         Math.max(
@@ -3054,7 +3488,17 @@ export function RoundVideoOverlay({
       }
 
       const session = await ensureHandySession();
-      if (!session || handyManuallyStoppedRef.current || !isCurrentBootstrap()) return false;
+      if (
+        !session ||
+        deviceMotionBlocked(
+          handyManuallyStoppedRef,
+          reportSuspendedRef,
+          motionEpochRef,
+          motionEpochAtStart
+        ) ||
+        !isCurrentBootstrap()
+      )
+        return false;
 
       await preloadHapticsScript(
         hapticsConfig,
@@ -3063,8 +3507,17 @@ export function RoundVideoOverlay({
         actions,
         effectiveTimeMs
       );
-      if (handyManuallyStoppedRef.current || !isCurrentBootstrap()) return false;
-      await sendHapticsSync(
+      if (
+        deviceMotionBlocked(
+          handyManuallyStoppedRef,
+          reportSuspendedRef,
+          motionEpochRef,
+          motionEpochAtStart
+        ) ||
+        !isCurrentBootstrap()
+      )
+        return false;
+      const syncResult = await sendHapticsSync(
         hapticsConfig,
         session,
         effectiveTimeMs,
@@ -3072,12 +3525,24 @@ export function RoundVideoOverlay({
         `${activeVideoUri}:${segment.kind}`,
         actions,
         {
+          isCurrent: createMotionGuard(handyManuallyStoppedRef, reportSuspendedRef, motionEpochRef),
           forceTimeSync: true,
           timeFilter: null,
           ...getPlayerPlaybackState(hapticsConfig, video, offsetMs),
         }
       );
-      if (handyManuallyStoppedRef.current || !isCurrentBootstrap()) return false;
+      // Dropped as stale before dispatch: never publish success for it.
+      if (syncResult === "cancelled") return false;
+      if (
+        deviceMotionBlocked(
+          handyManuallyStoppedRef,
+          reportSuspendedRef,
+          motionEpochRef,
+          motionEpochAtStart
+        ) ||
+        !isCurrentBootstrap()
+      )
+        return false;
 
       const syncedAt = Date.now();
       handyLastPushAtRef.current = syncedAt;
@@ -3090,7 +3555,15 @@ export function RoundVideoOverlay({
       setSyncStatus({ synced: true, error: null });
       return true;
     } catch (error) {
-      if (handyManuallyStoppedRef.current) return false;
+      if (
+        deviceMotionBlocked(
+          handyManuallyStoppedRef,
+          reportSuspendedRef,
+          motionEpochRef,
+          motionEpochAtStart
+        )
+      )
+        return false;
       const message =
         error instanceof Error ? error.message : t`Failed to initialize haptics sync.`;
       setHandySyncState("error");
@@ -3777,8 +4250,7 @@ export function RoundVideoOverlay({
             startSec * 1000,
             resolvedMainResource?.cutRanges
           ) / 1000;
-        const nextTimeLabel = `${formatDurationLabel(elapsedInWindowSec)} / ${formatDurationLabel(boundedDurationSec)}`;
-        setPlaybackTimeLabel((current) => (current === nextTimeLabel ? current : nextTimeLabel));
+        playbackTimeLabelStore.set(formatPlaybackTimeLabel(elapsedInWindowSec, boundedDurationSec));
         const nextProgress =
           boundedDurationSec > 0
             ? Math.max(0, Math.min(1, elapsedInWindowSec / boundedDurationSec))
@@ -3841,8 +4313,7 @@ export function RoundVideoOverlay({
               ? Math.max(0, knownDurationSec - startSec)
               : 0;
         const elapsedInWindowSec = Math.max(0, intermediaryCurrentTimeSec - startSec);
-        const nextTimeLabel = `${formatDurationLabel(elapsedInWindowSec)} / ${formatDurationLabel(boundedDurationSec)}`;
-        setPlaybackTimeLabel((current) => (current === nextTimeLabel ? current : nextTimeLabel));
+        playbackTimeLabelStore.set(formatPlaybackTimeLabel(elapsedInWindowSec, boundedDurationSec));
         const nextProgress =
           boundedDurationSec > 0
             ? Math.max(0, Math.min(1, elapsedInWindowSec / boundedDurationSec))
@@ -3885,13 +4356,15 @@ export function RoundVideoOverlay({
     timeline,
     timelineUri,
     updateHandyPreview,
+    formatPlaybackTimeLabel,
+    playbackTimeLabelStore,
   ]);
 
   useEffect(() => {
-    setPlaybackTimeLabel("0:00 / 0:00");
+    playbackTimeLabelStore.set("0:00 / 0:00");
     playbackProgressRef.current = -1;
     setPlaybackProgress(0);
-  }, [activeRound?.roundId, activeRound?.phaseKind, segment.kind]);
+  }, [activeRound?.roundId, activeRound?.phaseKind, segment.kind, playbackTimeLabelStore]);
 
   useEffect(() => {
     if (handledHandySessionRevisionRef.current === handySessionRevision) return;
@@ -4031,7 +4504,7 @@ export function RoundVideoOverlay({
           mainActions,
           resumeMs
         );
-        if (cancelled || handyManuallyStoppedRef.current) return;
+        if (cancelled || deviceMotionBlocked(handyManuallyStoppedRef, reportSuspendedRef)) return;
       } catch {
         // Best-effort preload — errors are not fatal; normal sync will retry.
       }
@@ -4118,11 +4591,21 @@ export function RoundVideoOverlay({
 
     let cancelled = false;
     const pushSync = () => {
+      const motionEpochAtStart = motionEpochRef.current;
       if (cancelled) return;
       if (finishRequestedRef.current) return;
       if (manualPauseTimerRef.current !== null) return;
       if (handyPushInFlightRef.current) return;
-      if (handyManuallyStoppedRef.current) return;
+      if (
+        deviceMotionBlocked(
+          handyManuallyStoppedRef,
+          reportSuspendedRef,
+          motionEpochRef,
+          motionEpochAtStart
+        )
+      )
+        return;
+      if (isReportSuspendedNow()) return;
 
       const video = segment.kind === "main" ? mainVideoRef.current : intermediaryVideoRef.current;
       const actions = timeline?.actions ?? [];
@@ -4149,14 +4632,31 @@ export function RoundVideoOverlay({
 
       void (async () => {
         try {
-          if (handyManuallyStoppedRef.current) return;
+          if (
+            deviceMotionBlocked(
+              handyManuallyStoppedRef,
+              reportSuspendedRef,
+              motionEpochRef,
+              motionEpochAtStart
+            )
+          )
+            return;
           if (!hasRequiredHapticsConnection) return;
 
           const session = await ensureHandySession();
-          if (!session || handyManuallyStoppedRef.current || manualPauseTimerRef.current !== null)
+          if (
+            !session ||
+            deviceMotionBlocked(
+              handyManuallyStoppedRef,
+              reportSuspendedRef,
+              motionEpochRef,
+              motionEpochAtStart
+            ) ||
+            manualPauseTimerRef.current !== null
+          )
             return;
 
-          await sendHapticsSync(
+          const syncResult = await sendHapticsSync(
             hapticsConfig,
             session,
             effectiveTimeMs,
@@ -4164,11 +4664,26 @@ export function RoundVideoOverlay({
             `${activeVideoUri}:${segment.kind}`,
             actions,
             {
+              isCurrent: createMotionGuard(
+                handyManuallyStoppedRef,
+                reportSuspendedRef,
+                motionEpochRef
+              ),
               ...(shouldForceTimeSync ? { forceTimeSync: true, timeFilter: null } : {}),
               ...getPlayerPlaybackState(hapticsConfig, video, offsetMs),
             }
           );
-          if (handyManuallyStoppedRef.current) return;
+          // Dropped as stale before dispatch: never publish success for it.
+          if (syncResult === "cancelled") return;
+          if (
+            deviceMotionBlocked(
+              handyManuallyStoppedRef,
+              reportSuspendedRef,
+              motionEpochRef,
+              motionEpochAtStart
+            )
+          )
+            return;
 
           const sentAt = Date.now();
           handyLastPushAtRef.current = sentAt;
@@ -4187,7 +4702,15 @@ export function RoundVideoOverlay({
           setHandySyncError(null);
           setSyncStatus({ synced: true, error: null });
         } catch (error) {
-          if (handyManuallyStoppedRef.current) return;
+          if (
+            deviceMotionBlocked(
+              handyManuallyStoppedRef,
+              reportSuspendedRef,
+              motionEpochRef,
+              motionEpochAtStart
+            )
+          )
+            return;
           handyBootstrapKeyRef.current = null;
           // A temporary Handy timeout must not stop and flush a healthy stream.
           // Keep its session so the next tick retries the failed command.
@@ -4218,6 +4741,7 @@ export function RoundVideoOverlay({
       window.clearInterval(timer);
     };
   }, [
+    isReportSuspendedNow,
     activeRound,
     activeVideoUri,
     applyHandyOffsetMs,
@@ -4244,7 +4768,7 @@ export function RoundVideoOverlay({
   useEffect(() => {
     if (!handyConnected) return;
     const timer = window.setInterval(() => {
-      if (handyManuallyStoppedRef.current) return;
+      if (deviceMotionBlocked(handyManuallyStoppedRef, reportSuspendedRef)) return;
       if (handySyncState !== "synced") return;
       if (Date.now() - handyLastSuccessAtRef.current <= HANDY_SYNC_STALE_MS) return;
       setHandySyncState("connecting");
@@ -4321,7 +4845,7 @@ export function RoundVideoOverlay({
   ]);
 
   useEffect(() => {
-    if (!activeRound) return;
+    if (!activeRound || shortcutsSuspended) return;
     const onKeyDown = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null;
       if (
@@ -4330,6 +4854,8 @@ export function RoundVideoOverlay({
       )
         return;
       if (event.repeat) return;
+      // A dialog / overlay on top (e.g. Haptics Controls) suspends playback shortcuts.
+      if (anyModalDialogOpen()) return;
 
       const key = event.key.toLowerCase();
       if ((event.ctrlKey || event.metaKey) && event.shiftKey && key === "s") {
@@ -4370,6 +4896,7 @@ export function RoundVideoOverlay({
     };
   }, [
     activeRound,
+    shortcutsSuspended,
     canSaveOffsetToRound,
     endIntermediaryAndResume,
     finishWithSummary,
@@ -4425,6 +4952,9 @@ export function RoundVideoOverlay({
 
   const handleUsePauseControl = useCallback(() => {
     if (!canUsePauseControl || !roundControl) return;
+    // A paid pause is already running: pressing again (button, keyboard or controller Y)
+    // must not spend another charge or restart the timer.
+    if (manualPauseTimerRef.current !== null) return;
     if (!hasAvailablePause) return;
     if (isIntermediaryScreenActive) return;
 
@@ -4444,8 +4974,11 @@ export function RoundVideoOverlay({
     );
     setStatus(t`Manual pause active (${Math.round(pauseDurationMs / 1000)}s).`);
 
+    setManualPauseActive(true);
+    setManualPauseEndsAtMs(Date.now() + pauseDurationMs);
     manualPauseTimerRef.current = window.setTimeout(() => {
       manualPauseTimerRef.current = null;
+      setManualPauseActive(false);
       setStatus(t`Manual pause ended.`);
       tryPlayVideo();
     }, pauseDurationMs);
@@ -4474,12 +5007,22 @@ export function RoundVideoOverlay({
     priority: pendingCumRoundSummary ? 120 : 90,
     enabled: Boolean(activeRound),
     initialFocusId: pendingCumRoundSummary
-      ? "round-cum-outcome-came"
+      ? cumOutcomeDismissible
+        ? "round-cum-outcome-close"
+        : "round-cum-outcome-title"
       : handyConnected
         ? "round-overlay-handy-toggle"
         : "round-overlay-progress-bar",
+    // The press that opened the outcome dialog must not also pick an answer.
+    onBeforeDomAction: (action) =>
+      Boolean(pendingCumRoundSummary) &&
+      action === "PRIMARY" &&
+      performance.now() - cumOutcomeOpenedAtRef.current < CUM_OUTCOME_INPUT_GRACE_MS,
     onBack: pendingCumRoundSummary
-      ? undefined
+      ? () => {
+          dismissCumOutcomeDialog();
+          return true;
+        }
       : onClose
         ? () => {
             void stopHandyIfNeeded();
@@ -4493,15 +5036,36 @@ export function RoundVideoOverlay({
             }
           : undefined,
     onUnhandledAction: (action) => {
+      // Rule: a controller face button that maps to a toolbar action (X report, Y pause,
+      // Start options) only wakes the hidden toolbar on that press; the next press acts.
+      // Open dialogs handle their own input. Explicit keyboard keys printed on the buttons
+      // (C report, R resync) act immediately — they are never pressed just to wake the UI.
+      // A modal on top (Haptics Controls, Options, confirmations) owns the controller.
+      if (anyModalDialogOpen() && !pendingCumRoundSummary) return true;
+      const toolbarWasHidden = !isUiVisible;
       showUiTemporarily(UI_SHOW_AFTER_MOUSEMOVE_MS);
+      if (
+        toolbarWasHidden &&
+        !pendingCumRoundSummary &&
+        (action === "ACTION_X" || action === "ACTION_Y" || action === "START")
+      ) {
+        return true;
+      }
 
       if (pendingCumRoundSummary) {
+        const withinGrace =
+          performance.now() - cumOutcomeOpenedAtRef.current < CUM_OUTCOME_INPUT_GRACE_MS;
+        if ((action === "ACTION_X" || action === "ACTION_Y") && withinGrace) return true;
         if (action === "ACTION_X") {
           resolveCumRoundOutcome("came_as_told");
           return true;
         }
-        if (action === "ACTION_Y" || action === "SECONDARY") {
+        if (action === "ACTION_Y") {
           resolveCumRoundOutcome("did_not_cum");
+          return true;
+        }
+        if (action === "SECONDARY" || action === "BACK") {
+          dismissCumOutcomeDialog();
           return true;
         }
         return false;
@@ -4532,10 +5096,43 @@ export function RoundVideoOverlay({
     },
   });
 
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  useControllerSubscription((_action) => {
+  // Keyboard wake-up during playback, wherever focus is (board, body, overlay): any key
+  // reveals the hidden toolbar, and the first Tab goes straight to its first control.
+  // Open dialogs (outcome dialog here, Options / confirmations above) keep priority.
+  useEffect(() => {
+    if (!activeRound || shortcutsSuspended || pendingCumRoundSummary) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (
+        !shouldWakeToolbarOnKey({
+          toolbarVisible: isUiVisibleRef.current,
+          toolbarMounted: toolbarRef.current !== null && toolbarRef.current.isConnected,
+          modalOpen: anyModalDialogOpen(),
+        })
+      ) {
+        return;
+      }
+      showUiTemporarily(UI_SHOW_AFTER_MOUSEMOVE_MS);
+      if (event.key !== "Tab") return;
+      event.preventDefault();
+      // Focus once the toolbar is no longer inert (after the reveal renders).
+      window.setTimeout(() => {
+        const first = toolbarRef.current?.querySelector<HTMLElement>(
+          "button:not([disabled]), [href], input:not([disabled]), [tabindex]:not([tabindex='-1'])"
+        );
+        first?.focus({ preventScroll: true });
+      }, 0);
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
+  }, [activeRound, pendingCumRoundSummary, shortcutsSuspended, showUiTemporarily]);
+
+  // Stable listener: an inline one re-subscribed to the controller on every render.
+  const wakeToolbarOnControllerAction = useCallback(() => {
+    // A modal on top owns the controller: do not wake the playback toolbar behind it.
+    if (anyModalDialogOpen()) return;
     showUiTemporarily(UI_SHOW_AFTER_MOUSEMOVE_MS);
-  });
+  }, [showUiTemporarily]);
+  useControllerSubscription(wakeToolbarOnControllerAction);
 
   useEffect(() => {
     const mainVideo = mainVideoRef.current;
@@ -4742,23 +5339,27 @@ export function RoundVideoOverlay({
     ? t`Disconnected`
     : handyManuallyStopped
       ? t`Stopped`
-      : handySyncState === "missing-key"
-        ? t`Missing Settings`
-        : handySyncState === "synced"
-          ? t`Synced`
-          : handySyncState === "error"
-            ? t`Sync Error`
-            : t`Syncing`;
+      : reportSuspended
+        ? t`Paused`
+        : handySyncState === "missing-key"
+          ? t`Missing Settings`
+          : handySyncState === "synced"
+            ? t`Synced`
+            : handySyncState === "error"
+              ? t`Sync Error`
+              : t`Syncing`;
 
   const handyStatusTone = !handyConnected
     ? "border-zinc-300/25 bg-zinc-700/30 text-zinc-100"
     : handyManuallyStopped
       ? "border-rose-300/45 bg-rose-500/20 text-rose-100"
-      : handySyncState === "synced"
-        ? "border-emerald-300/45 bg-emerald-500/20 text-emerald-100"
-        : handySyncState === "error" || handySyncState === "missing-key"
-          ? "border-amber-300/45 bg-amber-500/20 text-amber-100"
-          : "border-cyan-300/45 bg-cyan-500/20 text-cyan-100";
+      : reportSuspended
+        ? "border-zinc-300/35 bg-zinc-600/30 text-zinc-100"
+        : handySyncState === "synced"
+          ? "border-emerald-300/45 bg-emerald-500/20 text-emerald-100"
+          : handySyncState === "error" || handySyncState === "missing-key"
+            ? "border-amber-300/45 bg-amber-500/20 text-amber-100"
+            : "border-cyan-300/45 bg-cyan-500/20 text-cyan-100";
 
   const canResyncHandy = shouldUseHandySync && !isIntermediaryScreenActive;
   const hasLoadingMedia = loadingMedia.length > 0;
@@ -4796,8 +5397,22 @@ export function RoundVideoOverlay({
   return (
     <div
       ref={overlayRef}
+      data-board-cover={isOnlyNoRest ? undefined : "opaque"}
       className={`fixed inset-0 z-50 ${isOnlyNoRest ? "bg-black/0 pointer-events-none" : "bg-black"} ${isUiVisible ? "" : "cursor-none"}`}
       onMouseMove={handleOverlayMouseMove}
+      // While the toolbar is faded out, the first click / tap / activation on it only brings
+      // it back — it never triggers the control that used to be under the pointer.
+      onClickCapture={(event) => {
+        if (isUiVisible) return;
+        const target = event.target instanceof Element ? event.target : null;
+        if (!target?.closest("[data-fades-with-ui]")) return;
+        event.preventDefault();
+        event.stopPropagation();
+        showUiTemporarily(UI_SHOW_AFTER_MOUSEMOVE_MS);
+      }}
+      onPointerDownCapture={() => {
+        if (!isUiVisible) showUiTemporarily(UI_SHOW_AFTER_MOUSEMOVE_MS);
+      }}
     >
       <style>
         {`
@@ -4898,7 +5513,12 @@ export function RoundVideoOverlay({
         />
 
         <div
-          className={`pointer-events-auto absolute inset-x-0 top-0 z-30 flex items-center justify-between gap-3 px-4 py-3 text-xs tracking-wide text-fuchsia-100 transition-opacity duration-250 ${isUiVisible ? "opacity-100" : "opacity-0"}`}
+          ref={toolbarRef}
+          data-fades-with-ui="true"
+          // Hidden toolbar: no pointer input, out of the tab order and hidden from AT.
+          inert={!isUiVisible}
+          aria-hidden={!isUiVisible || undefined}
+          className={`absolute inset-x-0 top-0 z-30 flex items-center justify-between gap-3 px-4 py-3 text-xs tracking-wide text-fuchsia-100 transition-opacity duration-250 ${isUiVisible ? "pointer-events-auto opacity-100" : "pointer-events-none opacity-0"}`}
         >
           <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
             <span>{resolvedRound?.name ?? activeRound?.roundName ?? t`Round`}</span>
@@ -4914,11 +5534,12 @@ export function RoundVideoOverlay({
 
             <button
               className={`pointer-events-auto rounded-md border px-2 py-1 text-[10px] font-semibold uppercase tracking-wide transition-colors ${
-                canResyncHandy
+                canResyncHandy && !manualPauseActive
                   ? "border-cyan-300/60 bg-cyan-500/20 text-cyan-100 hover:bg-cyan-500/35"
                   : "border-zinc-500/40 bg-zinc-700/20 text-zinc-300"
               }`}
-              disabled={!canResyncHandy}
+              disabled={!canResyncHandy || manualPauseActive}
+              title={manualPauseActive ? t`Resync is available when the pause ends.` : undefined}
               onClick={() => {
                 playSelectSound();
                 void resyncHandyTiming();
@@ -4974,11 +5595,11 @@ export function RoundVideoOverlay({
             {canUsePauseControl && (
               <button
                 className={`pointer-events-auto rounded-md border px-2 py-1 text-[10px] font-semibold uppercase tracking-wide transition-colors ${
-                  hasAvailablePause
+                  hasAvailablePause && !manualPauseActive
                     ? "border-violet-300/60 bg-violet-500/20 text-violet-100 hover:bg-violet-500/35"
-                    : "border-zinc-500/40 bg-zinc-700/20 text-zinc-300"
+                    : "cursor-default border-zinc-500/40 bg-zinc-700/20 text-zinc-300"
                 }`}
-                disabled={!hasAvailablePause || isIntermediaryScreenActive}
+                disabled={!hasAvailablePause || isIntermediaryScreenActive || manualPauseActive}
                 onClick={() => {
                   playSelectSound();
                   handleUsePauseControl();
@@ -4987,9 +5608,13 @@ export function RoundVideoOverlay({
                 type="button"
                 data-controller-focus-id="round-overlay-pause"
               >
-                {hasUnlimitedFinalCumPauses
-                  ? t`Pause ∞`
-                  : t`Pause ${roundControl?.pauseCharges ?? 0}`}
+                {manualPauseActive ? (
+                  <ManualPauseCountdownLabel endsAtMs={manualPauseEndsAtMs} />
+                ) : hasUnlimitedFinalCumPauses ? (
+                  t`Pause ∞`
+                ) : (
+                  t`Pause ${roundControl?.pauseCharges ?? 0}`
+                )}
               </button>
             )}
             {canUseSkipControl && (
@@ -5083,7 +5708,7 @@ export function RoundVideoOverlay({
                 type="button"
                 data-controller-focus-id="round-overlay-cum"
               >
-                {abbreviateNsfwText(t`Cum (C)`, sfwMode)}
+                {sfwMode ? t`Report finish (C)` : t`Cum (C)`}
               </button>
             )}
             {showCloseButton && onClose && (
@@ -5769,13 +6394,21 @@ export function RoundVideoOverlay({
             <div className="absolute inset-0 z-[90] flex items-center justify-center bg-black/80 px-4">
               <div
                 ref={cumOutcomeRef}
+                role="alertdialog"
+                aria-modal="true"
+                aria-labelledby="round-cum-outcome-title"
                 className="w-full max-w-xl rounded-2xl border border-cyan-300/45 bg-[linear-gradient(145deg,rgba(6,15,38,0.96),rgba(17,8,36,0.96))] p-6 text-zinc-100 shadow-[0_0_55px_rgba(56,189,248,0.25)] backdrop-blur-xl"
               >
                 <p className="font-[family-name:var(--font-jetbrains-mono)] text-[11px] uppercase tracking-[0.28em] text-cyan-200/85">
-                  {abbreviateNsfwText(t`Cum Round Check`, sfwMode)}
+                  {sfwMode ? t`Finale check` : t`Cum Round Check`}
                 </p>
-                <h3 className="mt-2 text-2xl font-black tracking-tight text-transparent bg-clip-text bg-gradient-to-r from-cyan-100 via-sky-100 to-fuchsia-100">
-                  {abbreviateNsfwText(t`Did you cum as instructed?`, sfwMode)}
+                <h3
+                  id="round-cum-outcome-title"
+                  tabIndex={-1}
+                  data-controller-focus-id="round-cum-outcome-title"
+                  className="mt-2 text-2xl font-black tracking-tight text-transparent bg-clip-text bg-gradient-to-r from-cyan-100 via-sky-100 to-fuchsia-100 outline-none"
+                >
+                  {sfwMode ? t`Did you finish as instructed?` : t`Did you cum as instructed?`}
                 </h3>
                 <p className="mt-2 text-sm text-zinc-200/90">
                   {abbreviateNsfwText(t`Confirm what happened in this cum round.`, sfwMode)}
@@ -5786,7 +6419,6 @@ export function RoundVideoOverlay({
                     className="rounded-lg border border-emerald-300/60 bg-emerald-500/20 px-4 py-3 text-left text-sm font-semibold text-emerald-100 hover:bg-emerald-500/35"
                     onClick={() => resolveCumRoundOutcome("came_as_told")}
                     data-controller-focus-id="round-cum-outcome-came"
-                    data-controller-initial="true"
                   >
                     {abbreviateNsfwText(t`Came as told`, sfwMode)}
                   </button>
@@ -5807,16 +6439,24 @@ export function RoundVideoOverlay({
                     {t`Failed instruction`}
                   </button>
                 </div>
-                <div className="mt-4 flex flex-wrap justify-end gap-2">
-                  <button
-                    type="button"
-                    className="rounded-lg border border-zinc-300/35 bg-zinc-500/10 px-4 py-2.5 text-sm font-semibold text-zinc-100 hover:bg-zinc-500/20"
-                    onClick={handleCloseCumDialog}
-                    data-controller-focus-id="round-cum-outcome-close"
-                  >
-                    {t`Close`}
-                  </button>
-                </div>
+                {cumOutcomeRequiredHint && (
+                  <p className="mt-3 text-xs text-amber-200" role="status">
+                    {t`The round has ended — pick what happened to continue.`}
+                  </p>
+                )}
+                {(cumOutcomeDismissible || onClose) && (
+                  <div className="mt-4 flex flex-wrap justify-end gap-2">
+                    <button
+                      type="button"
+                      className="rounded-lg border border-zinc-300/35 bg-zinc-500/10 px-4 py-2.5 text-sm font-semibold text-zinc-100 hover:bg-zinc-500/20"
+                      onClick={dismissCumOutcomeDialog}
+                      data-controller-focus-id="round-cum-outcome-close"
+                      data-controller-back="true"
+                    >
+                      {cumOutcomeDismissible ? t`Cancel` : t`Close`}
+                    </button>
+                  </div>
+                )}
               </div>
             </div>
           )}
@@ -5826,6 +6466,8 @@ export function RoundVideoOverlay({
               {canSaveOffsetToRound && (
                 <button
                   type="button"
+                  inert={!isUiVisible}
+                  aria-hidden={!isUiVisible || undefined}
                   className={`absolute bottom-10 right-10 z-40 rounded-md border border-cyan-300/35 bg-cyan-500/15 px-3 py-1.5 text-[10px] font-semibold uppercase tracking-[0.16em] text-cyan-100 backdrop-blur transition hover:border-cyan-200/70 hover:bg-cyan-500/25 ${isUiVisible ? "opacity-100" : "pointer-events-none opacity-0"}`}
                   onClick={handleSaveOffsetToRound}
                 >
@@ -5889,11 +6531,22 @@ export function RoundVideoOverlay({
                     className={`h-1.5 w-1.5 rounded-full ${
                       handyManuallyStopped
                         ? "bg-rose-400"
-                        : handySyncState === "error" || handySyncState === "missing-key"
-                          ? "bg-amber-400"
-                          : "bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.4)]"
+                        : reportSuspended
+                          ? "bg-zinc-400"
+                          : handySyncState === "error" || handySyncState === "missing-key"
+                            ? "bg-amber-400"
+                            : "bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.4)]"
                     }`}
                   />
+                  {reportSuspended && !handyManuallyStopped && (
+                    <span
+                      className="text-[10px] font-semibold uppercase tracking-wider text-zinc-300"
+                      title={t`Paused for report`}
+                      aria-label={t`Paused for report`}
+                    >
+                      {t`Paused`}
+                    </span>
+                  )}
                   <span className="font-[family-name:var(--font-jetbrains-mono)] text-[10px] tabular-nums tracking-wider text-white/55">
                     {formatHandyOffsetLabel(offsetMs)}
                   </span>
@@ -5930,7 +6583,7 @@ export function RoundVideoOverlay({
             className={`pointer-events-none absolute bottom-3 left-3 z-30 rounded-full border border-fuchsia-200/25 bg-black/45 px-3 py-1.5 text-xs font-semibold text-fuchsia-100 backdrop-blur transition-opacity duration-250 ${shouldShowPlaybackTimer ? "opacity-100" : "opacity-0"}`}
             data-testid="round-playback-timer"
           >
-            {playbackTimeLabel}
+            <LiveText store={playbackTimeLabelStore} />
           </div>
 
           {canUseDebugRoundControls && (
@@ -5941,7 +6594,7 @@ export function RoundVideoOverlay({
                 {t`Segment`}: {segment.kind === "main" ? t`Main` : t`Intermediary`}
               </div>
               <div>
-                {t`Duration`}: {playbackTimeLabel}
+                {t`Duration`}: <LiveText store={playbackTimeLabelStore} />
               </div>
               <div>
                 {t`Playback`}: {playbackRateLabel}x
@@ -6043,3 +6696,5 @@ export function RoundVideoOverlay({
     </div>
   );
 }
+
+const MemoizedRoundVideoOverlayBody = memo(RoundVideoOverlayBody);

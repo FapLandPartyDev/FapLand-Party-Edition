@@ -17,9 +17,15 @@ import {
 } from "../../src/constants/graphicsSettings";
 import {
   applyGraphicsCompatibilityFlags,
+  LINUX_VAAPI_DECODE_FEATURES,
+  LINUX_VAAPI_ZERO_COPY_FEATURE,
+  mergeFeatureList,
+  shouldEnableLinuxVaapiDecode,
   persistGraphicsCompatibilityStartupSetting,
   readGraphicsCompatibilitySettings,
 } from "./graphicsCompatibility";
+
+const NO_GPU_DETECTION = { readGpuVendors: () => [] as string[] };
 
 const defaultSettings = {
   safeModeEnabled: false,
@@ -42,7 +48,8 @@ describe("graphicsCompatibility", () => {
 
     const applied = applyGraphicsCompatibilityFlags(
       { commandLine: { appendSwitch }, disableHardwareAcceleration },
-      defaultSettings
+      defaultSettings,
+      NO_GPU_DETECTION
     );
 
     expect(disableHardwareAcceleration).not.toHaveBeenCalled();
@@ -68,7 +75,8 @@ describe("graphicsCompatibility", () => {
         ...defaultSettings,
         disableZeroCopyEnabled: true,
         disableGpuBlocklistOverrideEnabled: true,
-      }
+      },
+      NO_GPU_DETECTION
     );
 
     expect(applied.appendedSwitches).toEqual(["enable-gpu-rasterization"]);
@@ -87,7 +95,8 @@ describe("graphicsCompatibility", () => {
       {
         ...defaultSettings,
         safeModeEnabled: true,
-      }
+      },
+      NO_GPU_DETECTION
     );
 
     expect(disableHardwareAcceleration).toHaveBeenCalledTimes(1);
@@ -105,7 +114,8 @@ describe("graphicsCompatibility", () => {
       {
         ...defaultSettings,
         disableGpuRasterizationEnabled: true,
-      }
+      },
+      NO_GPU_DETECTION
     );
 
     expect(applied.appendedSwitches).not.toContain("enable-gpu-rasterization");
@@ -123,7 +133,8 @@ describe("graphicsCompatibility", () => {
       {
         ...defaultSettings,
         disableGpuCompositingEnabled: true,
-      }
+      },
+      NO_GPU_DETECTION
     );
 
     expect(applied.appendedSwitches).toContain("disable-gpu-compositing");
@@ -141,7 +152,8 @@ describe("graphicsCompatibility", () => {
       {
         ...defaultSettings,
         disableAcceleratedVideoDecodeEnabled: true,
-      }
+      },
+      NO_GPU_DETECTION
     );
 
     expect(applied.appendedSwitches).toContain("disable-accelerated-video-decode");
@@ -156,7 +168,8 @@ describe("graphicsCompatibility", () => {
         commandLine: { appendSwitch },
         disableHardwareAcceleration: vi.fn(),
       },
-      defaultSettings
+      defaultSettings,
+      NO_GPU_DETECTION
     );
 
     expect(applied.appendedSwitches).not.toContain("disable-gpu-compositing");
@@ -251,7 +264,8 @@ describe("graphicsCompatibility", () => {
       {
         ...defaultSettings,
         disableGpuShaderDiskCacheEnabled: true,
-      }
+      },
+      NO_GPU_DETECTION
     );
 
     expect(applied.appendedSwitches).toContain("disable-gpu-shader-disk-cache");
@@ -269,7 +283,8 @@ describe("graphicsCompatibility", () => {
       {
         ...defaultSettings,
         disableAcceleratedVideoEncodeEnabled: true,
-      }
+      },
+      NO_GPU_DETECTION
     );
 
     expect(applied.appendedSwitches).toContain("disable-accelerated-video-encode");
@@ -287,7 +302,8 @@ describe("graphicsCompatibility", () => {
       {
         ...defaultSettings,
         disableGpuVsyncEnabled: true,
-      }
+      },
+      NO_GPU_DETECTION
     );
 
     expect(applied.appendedSwitches).toContain("disable-gpu-vsync");
@@ -305,7 +321,8 @@ describe("graphicsCompatibility", () => {
       {
         ...defaultSettings,
         forceAngleOpenGL: true,
-      }
+      },
+      NO_GPU_DETECTION
     );
 
     expect(applied.appendedSwitches).toContain("use-angle=gl");
@@ -323,7 +340,8 @@ describe("graphicsCompatibility", () => {
       {
         ...defaultSettings,
         disableWebgl2: true,
-      }
+      },
+      NO_GPU_DETECTION
     );
 
     expect(applied.appendedSwitches).toContain("disable-webgl2");
@@ -384,13 +402,119 @@ describe("graphicsCompatibility", () => {
       )
     ).toBe(true);
     expect(
-      persistGraphicsCompatibilityStartupSetting(
-        GRAPHICS_DISABLE_WEBGL2_ENABLED_KEY,
-        "true",
-        store
-      )
+      persistGraphicsCompatibilityStartupSetting(GRAPHICS_DISABLE_WEBGL2_ENABLED_KEY, "true", store)
     ).toBe(true);
 
     expect(set).toHaveBeenCalledTimes(8);
+  });
+});
+
+describe("Linux VA-API video decode", () => {
+  const settings = {
+    safeModeEnabled: false,
+    disableZeroCopyEnabled: false,
+    disableGpuBlocklistOverrideEnabled: false,
+    disableGpuRasterizationEnabled: false,
+    disableGpuCompositingEnabled: false,
+    disableAcceleratedVideoDecodeEnabled: false,
+    disableGpuShaderDiskCacheEnabled: false,
+    disableAcceleratedVideoEncodeEnabled: false,
+    disableGpuVsyncEnabled: false,
+    forceAngleOpenGL: false,
+    disableWebgl2: false,
+  };
+  const linuxWith = (vendors: string[]) => ({
+    platform: "linux" as const,
+    readGpuVendors: () => vendors,
+  });
+  const fakeApp = () => ({
+    commandLine: { appendSwitch: vi.fn() },
+    disableHardwareAcceleration: vi.fn(),
+  });
+
+  it("is enabled only on Linux when every GPU is AMD or Intel", () => {
+    expect(shouldEnableLinuxVaapiDecode(linuxWith(["0x1002"]))).toBe(true);
+    expect(shouldEnableLinuxVaapiDecode(linuxWith(["0x8086", "0x1002"]))).toBe(true);
+    expect(shouldEnableLinuxVaapiDecode(linuxWith(["0x8086", "0x10de"]))).toBe(false);
+    expect(shouldEnableLinuxVaapiDecode(linuxWith([]))).toBe(false);
+    expect(
+      shouldEnableLinuxVaapiDecode({ platform: "win32", readGpuVendors: () => ["0x1002"] })
+    ).toBe(false);
+  });
+
+  it("appends the decode features on a supported GPU", () => {
+    const electronApp = fakeApp();
+    const applied = applyGraphicsCompatibilityFlags(electronApp, settings, linuxWith(["0x1002"]));
+    expect(applied.appendedSwitches).toContain(
+      `enable-features=${LINUX_VAAPI_DECODE_FEATURES},${LINUX_VAAPI_ZERO_COPY_FEATURE}`
+    );
+  });
+
+  it("respects the disable-decode setting and Safe Mode", () => {
+    const disabled = applyGraphicsCompatibilityFlags(
+      fakeApp(),
+      { ...settings, disableAcceleratedVideoDecodeEnabled: true },
+      linuxWith(["0x1002"])
+    );
+    expect(disabled.appendedSwitches).toContain("disable-accelerated-video-decode");
+    expect(disabled.appendedSwitches.some((s) => s.startsWith("enable-features"))).toBe(false);
+
+    const safe = applyGraphicsCompatibilityFlags(
+      fakeApp(),
+      { ...settings, safeModeEnabled: true },
+      linuxWith(["0x1002"])
+    );
+    expect(safe.appendedSwitches.some((s) => s.startsWith("enable-features"))).toBe(false);
+  });
+
+  it("merges with features that are already enabled", () => {
+    const appendSwitch = vi.fn();
+    const electronApp = {
+      commandLine: {
+        appendSwitch,
+        getSwitchValue: () => "WaylandWindowDecorations,AcceleratedVideoDecodeLinuxGL",
+      },
+      disableHardwareAcceleration: vi.fn(),
+    };
+    applyGraphicsCompatibilityFlags(electronApp, settings, linuxWith(["0x1002"]));
+    expect(appendSwitch).toHaveBeenCalledWith(
+      "enable-features",
+      "WaylandWindowDecorations,AcceleratedVideoDecodeLinuxGL,AcceleratedVideoDecodeLinuxZeroCopyGL"
+    );
+    expect(mergeFeatureList("", "A,B")).toBe("A,B");
+  });
+
+  it("keeps zero-copy video off when Disable Zero-Copy Rendering is on", () => {
+    const applied = applyGraphicsCompatibilityFlags(
+      fakeApp(),
+      { ...settings, disableZeroCopyEnabled: true },
+      linuxWith(["0x1002"])
+    );
+    expect(applied.appendedSwitches).toContain(`enable-features=${LINUX_VAAPI_DECODE_FEATURES}`);
+    expect(applied.appendedSwitches).toContain(`disable-features=${LINUX_VAAPI_ZERO_COPY_FEATURE}`);
+  });
+
+  it("disables zero-copy video even when a launcher enabled it", () => {
+    const appendSwitch = vi.fn();
+    const switches: Record<string, string> = {
+      "enable-features": `Foo,${LINUX_VAAPI_ZERO_COPY_FEATURE}`,
+      "disable-features": "Bar",
+    };
+    applyGraphicsCompatibilityFlags(
+      {
+        commandLine: { appendSwitch, getSwitchValue: (name: string) => switches[name] ?? "" },
+        disableHardwareAcceleration: vi.fn(),
+      },
+      { ...settings, disableZeroCopyEnabled: true },
+      linuxWith(["0x1002"])
+    );
+    expect(appendSwitch).toHaveBeenCalledWith(
+      "enable-features",
+      `Foo,${LINUX_VAAPI_DECODE_FEATURES}`
+    );
+    expect(appendSwitch).toHaveBeenCalledWith(
+      "disable-features",
+      `Bar,${LINUX_VAAPI_ZERO_COPY_FEATURE}`
+    );
   });
 });

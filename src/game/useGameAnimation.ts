@@ -32,6 +32,11 @@ import {
 import type { CompletedRoundSummary, GameConfig, GameState } from "./types";
 import type { InstalledRound } from "../services/db";
 import { resolveEffectiveRestPauseMs as getEffectiveRestPauseMs } from "./restPause";
+import {
+  animPhaseRenderKey,
+  hasPublicGameStateChange,
+  pathChoiceDisplayKey,
+} from "./animationPublish";
 
 export type AnimPhase =
   | { kind: "idle" }
@@ -57,9 +62,27 @@ export type AnimPhase =
   | { kind: "perkReveal"; elapsed: number };
 
 export interface UseGameAnimationReturn {
+  /**
+   * Last published game state. Changes only on game events: automation-clock ticks that
+   * change nothing rendered are not published (read `stateRef` for the live state).
+   */
   state: GameState;
+  /** Live game state, updated on every tick (including automation internals). */
+  stateRef: { readonly current: GameState };
+  /**
+   * Animation phase as of its last kind change. Per-frame fields (`elapsed`, `remaining`,
+   * ...) are not kept current here: use `getAnimPhase()` / `subscribeAnimPhase()`.
+   */
   animPhase: AnimPhase;
+  getAnimPhase: () => AnimPhase;
+  subscribeAnimPhase: (listener: () => void) => () => void;
+  /**
+   * Whether an auto-roll countdown is running (a number) or not (null). Published only when
+   * that changes; the live remaining seconds are in `nextAutoRollInSecRef`.
+   */
   nextAutoRollInSec: number | null;
+  nextAutoRollInSecRef: { readonly current: number | null };
+  /** Path-choice countdown, published at the 0.1 s resolution it is displayed with. */
   pathChoiceRemainingMs: number | null;
   handleRoll: () => void;
   handleStartQueuedRound: () => void;
@@ -151,11 +174,17 @@ export function useGameAnimation(
 ): UseGameAnimationReturn {
   const [state, setState] = useState<GameState>(initialState);
   const stateRef = useRef(state);
+  // The state last handed to React; per-frame automation-only updates are not published.
+  const publishedStateRef = useRef(state);
 
   const [animPhase, setAnimPhase] = useState<AnimPhase>({ kind: "idle" });
   const animPhaseRef = useRef<AnimPhase>(animPhase);
-  const [nextAutoRollInSec, setNextAutoRollInSec] = useState<number | null>(null);
-  const [pathChoiceRemainingMs, setPathChoiceRemainingMs] = useState<number | null>(null);
+  const publishedAnimPhaseKeyRef = useRef(animPhaseRenderKey(animPhase));
+  const animPhaseListenersRef = useRef(new Set<() => void>());
+  const [nextAutoRollInSec, setNextAutoRollInSecState] = useState<number | null>(null);
+  const nextAutoRollInSecRef = useRef<number | null>(null);
+  const [pathChoiceRemainingMs, setPathChoiceRemainingMsState] = useState<number | null>(null);
+  const publishedPathChoiceKeyRef = useRef<string | null>(null);
   const turnTimerElapsedRef = useRef(0);
   const pathChoiceElapsedRef = useRef(0);
   const pendingChoiceRef = useRef<string | null>(null);
@@ -164,6 +193,33 @@ export function useGameAnimation(
   const stayNodeIdRef = useRef<string | null>(null);
 
   // Sync refs manually in transitions instead of effects to avoid stale reverts in high-frequency loops.
+
+  // Per-frame values live in refs; React only hears about changes it renders, so the board
+  // does not re-render on every animation frame.
+  const setNextAutoRollInSec = useCallback((value: number | null) => {
+    const wasRunning = nextAutoRollInSecRef.current !== null;
+    nextAutoRollInSecRef.current = value;
+    if (wasRunning !== (value !== null)) {
+      setNextAutoRollInSecState(value);
+    }
+  }, []);
+
+  const setPathChoiceRemainingMs = useCallback((value: number | null) => {
+    const key = pathChoiceDisplayKey(value);
+    if (key === publishedPathChoiceKeyRef.current) return;
+    publishedPathChoiceKeyRef.current = key;
+    setPathChoiceRemainingMsState(value);
+  }, []);
+
+  const getAnimPhase = useCallback(() => animPhaseRef.current, []);
+
+  const subscribeAnimPhase = useCallback((listener: () => void) => {
+    const listeners = animPhaseListenersRef.current;
+    listeners.add(listener);
+    return () => {
+      listeners.delete(listener);
+    };
+  }, []);
 
   const syncPathChoiceRef = useCallback((nextState: GameState) => {
     const pending = nextState.pendingPathChoice;
@@ -180,7 +236,10 @@ export function useGameAnimation(
     (nextState: GameState, options?: { syncPathChoice?: boolean }): GameState => {
       const processedState = runAutomationPass(nextState);
       stateRef.current = processedState;
-      setState(processedState);
+      if (hasPublicGameStateChange(publishedStateRef.current, processedState)) {
+        publishedStateRef.current = processedState;
+        setState(processedState);
+      }
       if (options?.syncPathChoice !== false) {
         syncPathChoiceRef(processedState);
       }
@@ -260,8 +319,14 @@ export function useGameAnimation(
   );
 
   const commitAnimPhase = useCallback((nextPhase: AnimPhase): AnimPhase => {
+    if (animPhaseRef.current === nextPhase) return nextPhase;
     animPhaseRef.current = nextPhase;
-    setAnimPhase(nextPhase);
+    const key = animPhaseRenderKey(nextPhase);
+    if (key !== publishedAnimPhaseKeyRef.current) {
+      publishedAnimPhaseKeyRef.current = key;
+      setAnimPhase(nextPhase);
+    }
+    for (const listener of animPhaseListenersRef.current) listener();
     return nextPhase;
   }, []);
 
@@ -312,6 +377,7 @@ export function useGameAnimation(
     installedRounds,
     queueRollPhase,
     resolvePostTraversalPhase,
+    setNextAutoRollInSec,
     shouldSkipDiceAnimation,
   ]);
 
@@ -322,21 +388,17 @@ export function useGameAnimation(
 
     if (isTechnicalQueuedRound(s.config, s.queuedRound)) {
       commitState(triggerQueuedRound(s));
-      const next: AnimPhase = { kind: "idle" };
-      animPhaseRef.current = next;
-      setAnimPhase(next);
+      commitAnimPhase({ kind: "idle" });
       turnTimerElapsedRef.current = 0;
       setNextAutoRollInSec(null);
       return;
     }
 
     playRoundStartSound();
-    const next = createRoundCountdownPhase(s.config, s.queuedRound);
-    animPhaseRef.current = next;
-    setAnimPhase(next);
+    commitAnimPhase(createRoundCountdownPhase(s.config, s.queuedRound));
     turnTimerElapsedRef.current = 0;
     setNextAutoRollInSec(null);
-  }, [commitState]);
+  }, [commitAnimPhase, commitState, setNextAutoRollInSec]);
 
   const handleCompleteRound = useCallback(
     (summary?: CompletedRoundSummary) => {
@@ -348,26 +410,22 @@ export function useGameAnimation(
 
       applyTransition((prev) => completeRound(prev, summary, installedRounds, randoms));
 
-      const nextPhase: AnimPhase = { kind: "idle" };
-      animPhaseRef.current = nextPhase;
-      setAnimPhase(nextPhase);
+      commitAnimPhase({ kind: "idle" });
       turnTimerElapsedRef.current = 0;
       setNextAutoRollInSec(null);
     },
-    [applyTransition, installedRounds]
+    [applyTransition, commitAnimPhase, installedRounds, setNextAutoRollInSec]
   );
 
   const handleReportCum = useCallback(() => {
     applyTransition((prev) => reportPlayerCum(prev));
 
-    const nextPhase: AnimPhase = { kind: "idle" };
-    animPhaseRef.current = nextPhase;
-    setAnimPhase(nextPhase);
+    commitAnimPhase({ kind: "idle" });
     setNextAutoRollInSec(null);
     setPathChoiceRemainingMs(null);
     turnTimerElapsedRef.current = 0;
     pathChoiceElapsedRef.current = 0;
-  }, [applyTransition]);
+  }, [applyTransition, commitAnimPhase, setNextAutoRollInSec, setPathChoiceRemainingMs]);
 
   const handleSelectPathEdge = useCallback(
     (edgeId: string) => {
@@ -406,6 +464,7 @@ export function useGameAnimation(
       commitAnimPhase,
       installedRounds,
       resolvePostTraversalPhase,
+      setPathChoiceRemainingMs,
       shouldSkipDiceAnimation,
       toGateStepIndices,
       toPathIndices,
@@ -448,6 +507,7 @@ export function useGameAnimation(
     commitAnimPhase,
     installedRounds,
     resolvePostTraversalPhase,
+    setPathChoiceRemainingMs,
     shouldSkipDiceAnimation,
     toGateStepIndices,
     toPathIndices,
@@ -863,12 +923,15 @@ export function useGameAnimation(
     },
     [
       applyTransition,
+      commitAnimPhase,
       commitState,
       handleResolvePathChoiceTimeout,
       installedRounds,
       resolvePostTraversalPhase,
       maybeStartQueuedRoundImmediately,
       queueRollPhase,
+      setNextAutoRollInSec,
+      setPathChoiceRemainingMs,
       shouldSkipDiceAnimation,
       toPathIndices,
       toGateStepIndices,
@@ -877,8 +940,12 @@ export function useGameAnimation(
 
   return {
     state,
+    stateRef,
     animPhase,
+    getAnimPhase,
+    subscribeAnimPhase,
     nextAutoRollInSec,
+    nextAutoRollInSecRef,
     pathChoiceRemainingMs,
     handleRoll,
     handleStartQueuedRound,

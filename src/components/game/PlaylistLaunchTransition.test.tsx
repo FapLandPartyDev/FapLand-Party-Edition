@@ -39,7 +39,7 @@ describe("PlaylistLaunchTransition", () => {
     expect(screen.getByTestId("cinematic-transition-metadata").textContent).toContain(
       "Graph board"
     );
-    expect(screen.getByTestId("cinematic-transition-metadata").textContent).toContain("11 rounds");
+    expect(screen.getByTestId("cinematic-transition-metadata").textContent).toContain("11 round tiles");
     expect(screen.getByTestId("cinematic-transition-metadata").textContent).toContain("18:30");
   });
 });

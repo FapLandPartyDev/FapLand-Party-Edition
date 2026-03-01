@@ -47,6 +47,11 @@ export interface PlaylistPickerProps {
   onImportPlaylists?: () => void;
   // Per-playlist actions. Omit a prop to hide its affordance.
   onOpenPlaylist: (playlist: StoredPlaylist) => void;
+  /**
+   * Label for the per-row primary action. Defaults to a context-specific label
+   * ("Edit" in the workshop, "Edit map" in the map editor).
+   */
+  openActionLabel?: string;
   onDuplicatePlaylist?: (playlist: StoredPlaylist) => void;
   onRenamePlaylist?: (playlist: StoredPlaylist) => void;
   onExportFplay?: (playlist: StoredPlaylist) => void;
@@ -142,6 +147,7 @@ export function PlaylistPicker({
   onCreatePlaylist,
   onImportPlaylists,
   onOpenPlaylist,
+  openActionLabel,
   onDuplicatePlaylist,
   onRenamePlaylist,
   onExportFplay,
@@ -150,6 +156,8 @@ export function PlaylistPicker({
   onNavigateBack,
 }: PlaylistPickerProps) {
   const { t } = useLingui();
+  const resolvedOpenActionLabel =
+    openActionLabel ?? (context === "map-editor" ? t`Edit map` : t`Edit`);
   const sfwMode = useSfwMode();
   const scopeRef = useRef<HTMLDivElement | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
@@ -469,6 +477,7 @@ export function PlaylistPicker({
                         current === playlist.id ? null : playlist.id
                       )
                     }
+                    openActionLabel={resolvedOpenActionLabel}
                     onOpen={() => {
                       playSelectSound();
                       onOpenPlaylist(playlist);
@@ -525,6 +534,7 @@ interface PlaylistCardProps {
   canManage: boolean;
   overflowOpen: boolean;
   onToggleOverflow: () => void;
+  openActionLabel: string;
   onOpen: () => void;
   onDuplicate?: () => void;
   onRename?: () => void;
@@ -541,6 +551,7 @@ function PlaylistCard({
   canManage,
   overflowOpen,
   onToggleOverflow,
+  openActionLabel,
   onOpen,
   onDuplicate,
   onRename,
@@ -603,9 +614,11 @@ function PlaylistCard({
           <p className="line-clamp-1 text-xs text-zinc-400">{abbreviateNsfwText(description, sfwMode)}</p>
         )}
         <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-zinc-500">
-          <span>{getRoundCountLabel(roundCount)}</span>
-          <span className="text-zinc-700">·</span>
-          <span className="uppercase tracking-[0.12em]">{getModeLabel(mode)}</span>
+          <span>
+            {mode === "endless"
+              ? t`${roundCount} rounds per batch`
+              : getRoundCountLabel(roundCount)}
+          </span>
           <span className="text-zinc-700">·</span>
           <span>{updatedLabel}</span>
         </div>
@@ -619,7 +632,7 @@ function PlaylistCard({
           disabled={isPending}
           className="rounded-lg border border-cyan-400/45 bg-cyan-500/10 px-3 py-1.5 text-[11px] font-semibold uppercase tracking-[0.1em] text-cyan-100 transition-colors hover:bg-cyan-500/20 disabled:opacity-50"
         >
-          <Trans>Open</Trans>
+          {openActionLabel}
         </button>
         {hasSecondaryActions && secondaryItems.length > 0 && (
           <div className="relative">

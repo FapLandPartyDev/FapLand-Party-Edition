@@ -116,9 +116,22 @@ describe("getPlaylistBoardMode", () => {
 });
 
 describe("getPlaylistRoundCount", () => {
-  it("counts linear normal round order length", () => {
-    expect(getPlaylistRoundCount(linearPlaylist("a", "A", 0))).toBe(0);
-    expect(getPlaylistRoundCount(linearPlaylist("a", "A", 4))).toBe(4);
+  it("counts linear round fields like single-player setup (fields minus safe points)", () => {
+    // 10 fields, no safe points: unassigned fields are still round tiles.
+    expect(getPlaylistRoundCount(linearPlaylist("a", "A", 0))).toBe(10);
+    expect(getPlaylistRoundCount(linearPlaylist("a", "A", 4))).toBe(10);
+    const withSafePoints = makePlaylist("s", "S", {
+      mode: "linear",
+      totalIndices: 100,
+      safePointIndices: [25, 50, 75],
+      normalRoundOrder: [],
+    });
+    expect(getPlaylistRoundCount(withSafePoints)).toBe(97);
+  });
+
+  it("falls back to the round order length when the linear board has no field count", () => {
+    const legacy = makePlaylist("l", "L", { mode: "linear", normalRoundOrder: [{}, {}] });
+    expect(getPlaylistRoundCount(legacy)).toBe(2);
   });
 
   it("counts graph round + randomRound nodes only", () => {
@@ -137,8 +150,9 @@ describe("getPlaylistRoundCount", () => {
     expect(getPlaylistRoundCount(graph)).toBe(2);
   });
 
-  it("returns the endless initial batch size", () => {
-    expect(getPlaylistRoundCount(endlessPlaylist("a", "A", 75))).toBe(75);
+  it("returns the round tiles in the endless initial batch", () => {
+    // 75 - floor(75/25) safe points - floor(75/5) perk nodes
+    expect(getPlaylistRoundCount(endlessPlaylist("a", "A", 75))).toBe(57);
   });
 });
 

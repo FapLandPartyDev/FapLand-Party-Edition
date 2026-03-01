@@ -141,11 +141,24 @@ export const thehandyAdapter: HapticsRuntimeAdapter<TheHandyHapticsSession> = {
     );
   },
 
-  async sendSync(config, session, timeMs, playbackRate, sourceId, actions, options): Promise<void> {
+  // Resolves the real dispatch outcome: "cancelled" when the request was dropped as stale.
+  async sendSync(
+    config,
+    session,
+    timeMs,
+    playbackRate,
+    sourceId,
+    actions,
+    options
+  ): Promise<"sent" | "cancelled"> {
+    const isCurrent = (options as { isCurrent?: () => boolean } | undefined)?.isCurrent;
     const sampledAtMs = Date.now();
     const processed = getProcessedActions(config, session, sourceId, actions, playbackRate);
-    await runDeviceOperation(config, () =>
-      sendHspSync(
+    return runDeviceOperation(config, async () => {
+      // Re-checked inside the device queue, right before dispatch: a sync queued behind a
+      // Stop must not restart the device after it.
+      if (isCurrent && !isCurrent()) return "cancelled" as const;
+      await sendHspSync(
         toAuth(config),
         session,
         timeMs,
@@ -154,8 +167,9 @@ export const thehandyAdapter: HapticsRuntimeAdapter<TheHandyHapticsSession> = {
         processed.actions,
         options,
         sampledAtMs
-      )
-    );
+      );
+      return "sent" as const;
+    });
   },
 
   async pausePlayback(config, session): Promise<void> {

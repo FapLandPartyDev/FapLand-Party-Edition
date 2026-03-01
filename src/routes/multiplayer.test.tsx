@@ -78,6 +78,7 @@ const mocks = vi.hoisted(() => ({
   },
   search: {
     inviteCode: "",
+    tab: undefined as string | undefined,
   },
   navigate: vi.fn(),
   resolveMultiplayerAuthStatus: vi.fn(),
@@ -230,6 +231,7 @@ beforeEach(() => {
   );
   mocks.loaderData.skipRoundsCheck = false;
   mocks.search.inviteCode = "";
+  mocks.search.tab = undefined;
   mocks.assertMultiplayerAllowed.mockResolvedValue(undefined);
   mocks.resolveMultiplayerAuthStatus.mockResolvedValue(createAuthStatus());
   mocks.getPreferredMultiplayerServerProfile.mockResolvedValue(mocks.loaderData.activeProfile);
@@ -284,11 +286,11 @@ describe("MultiplayerRoute", () => {
     expect(mocks.findInstalled).not.toHaveBeenCalled();
   });
 
-  it("shows a go back button in the header and returns to the main menu", () => {
+  it("shows a back button in the header and returns to the main menu", async () => {
     const Component = (Route as unknown as { component: () => ReactElement }).component;
     render(<Component />);
 
-    fireEvent.click(screen.getByRole("button", { name: "Go Back" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Back" }));
 
     expect(mocks.navigate).toHaveBeenCalledWith({ to: "/" });
   });
@@ -379,7 +381,7 @@ describe("MultiplayerRoute", () => {
     const Component = (Route as unknown as { component: () => ReactElement }).component;
     render(<Component />);
 
-    fireEvent.click(screen.getByRole("button", { name: "Host Lobby" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Host Lobby" }));
     await waitFor(() => {
       expect(screen.getByText("Playlist One requires 140 installed rounds.")).toBeDefined();
     });
@@ -451,7 +453,7 @@ describe("MultiplayerRoute", () => {
     const Component = (Route as unknown as { component: () => ReactElement }).component;
     render(<Component />);
 
-    fireEvent.click(screen.getByRole("button", { name: "Public Lobbies" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Public Lobbies" }));
     await waitFor(() => {
       expect(screen.getByText("Public Lobby")).toBeDefined();
     });
@@ -479,7 +481,7 @@ describe("MultiplayerRoute", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Server" }));
 
-    expect(screen.queryByRole("button", { name: "Load Into Editor" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Edit Endpoint" })).toBeNull();
     expect(screen.getAllByText("Hidden for built-in server").length).toBeGreaterThan(0);
     expect(
       screen.getByText("Built-in server credentials stay hidden and cannot be edited.")
@@ -542,7 +544,7 @@ describe("MultiplayerRoute", () => {
     });
   });
 
-  it("shows unavailable state and opens advanced when no configured server exists", async () => {
+  it("keeps the player's tab and shows one empty state when the server is unavailable", async () => {
     mocks.getPreferredMultiplayerServerProfile.mockResolvedValue({
       ...mocks.loaderData.activeProfile,
       url: "",
@@ -555,16 +557,41 @@ describe("MultiplayerRoute", () => {
 
     await waitFor(() => {
       expect(screen.getByText("Unavailable")).toBeDefined();
-      expect(screen.getByRole("button", { name: "Server" }).getAttribute("aria-pressed")).toBe(
-        "true"
-      );
+      expect(
+        screen.getByRole("button", { name: "Public Lobbies" }).getAttribute("aria-pressed")
+      ).toBe("true");
     });
 
     expect(mocks.resolveMultiplayerAuthStatus).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "Host Lobby" }));
-    expect(screen.getByRole("button", { name: "Create Lobby" }).hasAttribute("disabled")).toBe(
-      true
+    expect(screen.getByTestId("multiplayer-service-down")).toBeDefined();
+    // Unconfigured endpoint: retrying can't help, so the Server tab is the only action.
+    expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
+    expect(screen.queryByText(/Check your connection/)).toBeNull();
+    expect(screen.getByRole("button", { name: "Open Server tab" })).toBeDefined();
+    // Header agrees with the panel: no auth info, server not set up.
+    expect(screen.queryByText("Auth")).toBeNull();
+    expect(screen.getByText("Not set up")).toBeDefined();
+    expect(screen.queryByRole("button", { name: "Host Ban List" })).toBeNull();
+    const hostTab = screen.getByRole("button", { name: "Host Lobby" });
+    expect(hostTab.getAttribute("title")).toBe("Needs a server");
+    expect(
+      document.getElementById(hostTab.getAttribute("aria-describedby") ?? "")?.textContent
+    ).toBe("Needs a server");
+    expect(screen.getByRole("button", { name: "Join Code" }).getAttribute("title")).toBe(
+      "Needs a server"
     );
+    expect(screen.getByRole("button", { name: "Public Lobbies" }).getAttribute("title")).toBeNull();
+    expect(screen.queryByText("Blocked")).toBeNull();
+    expect(screen.queryByText(/Advanced setup/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Host Lobby" }));
+    expect(screen.queryByRole("button", { name: "Create Lobby" })).toBeNull();
+    expect(screen.getByTestId("multiplayer-service-down")).toBeDefined();
+
+    // The endpoint editor stays hidden until the player asks for it.
+    fireEvent.click(screen.getByRole("button", { name: "Server" }));
+    expect(screen.queryByLabelText("Supabase URL")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "New Endpoint" }));
+    expect(screen.getByLabelText("Supabase URL")).toBeDefined();
   });
 
   it("shows retry after auth failure and retries bootstrap", async () => {
@@ -590,10 +617,32 @@ describe("MultiplayerRoute", () => {
       expect(screen.getByRole("button", { name: "Retry" })).toBeDefined();
     });
 
+    let resolveRetry: (value: ReturnType<typeof createAuthStatus>) => void = () => {};
+    mocks.resolveMultiplayerAuthStatus.mockReset();
+    mocks.resolveMultiplayerAuthStatus.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveRetry = resolve;
+        })
+    );
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
 
+    // The offline panel stays mounted with a pending state while the attempt runs.
+    expect(await screen.findByRole("button", { name: "Retrying…" })).toBeDefined();
+    resolveRetry(
+      createAuthStatus({
+        user: { id: "user-1", email: "test@example.com", identities: [{ provider: "discord" }] },
+        requirement: "discord_required",
+        isAnonymous: false,
+        hasDiscordIdentity: true,
+        hasEmail: true,
+        status: "ready",
+        message: "Discord is linked and ready for multiplayer.",
+      })
+    );
+
     await waitFor(() => {
-      expect(mocks.resolveMultiplayerAuthStatus).toHaveBeenCalledTimes(2);
+      expect(mocks.resolveMultiplayerAuthStatus).toHaveBeenCalledTimes(1);
       expect(screen.getByText("Ready")).toBeDefined();
     });
   });
@@ -624,6 +673,22 @@ describe("MultiplayerRoute", () => {
         authRequirement: "anonymous_only",
       });
     });
+  });
+
+  it("opens the tab requested by the tab search param", async () => {
+    const validateSearch = (
+      Route as unknown as { validateSearch: (search: Record<string, unknown>) => unknown }
+    ).validateSearch;
+    expect(validateSearch({ tab: "server" })).toEqual({ tab: "server" });
+    expect(validateSearch({ tab: "bogus" })).toEqual({ tab: undefined });
+
+    mocks.search.tab = "server";
+    const Component = (Route as unknown as { component: () => ReactElement }).component;
+    render(<Component />);
+
+    const serverTab = await screen.findByRole("button", { name: "Server" });
+    expect(serverTab.getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByText("Server Management")).toBeDefined();
   });
 
   it("redirects to home if an update is available", async () => {

@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => ({
   search: { section: undefined as string | undefined },
   navigate: vi.fn(),
   setLocale: vi.fn(async () => {}),
+  updatesUnavailable: false,
 }));
 
 vi.mock("@tanstack/react-router", () => ({
@@ -74,10 +75,11 @@ vi.mock("../hooks/useAppUpdate", () => ({
       errorMessage: null,
     },
     isBusy: false,
-    actionLabel: "Check Again",
+    isUnavailable: mocks.updatesUnavailable,
+    actionLabel: mocks.updatesUnavailable ? "Updates Unavailable" : "Check Again",
     menuBadge: undefined,
     menuTone: "success",
-    systemMessage: "",
+    systemMessage: mocks.updatesUnavailable ? "Updates aren't available in this build." : "",
     triggerPrimaryAction: vi.fn(async () => {}),
   }),
 }));
@@ -197,6 +199,7 @@ describe("Settings main menu theme", () => {
   beforeEach(() => {
     cleanup();
     mocks.search.section = undefined;
+    mocks.updatesUnavailable = false;
     vi.mocked(trpc.store.set.mutate).mockClear();
 
     window.electronAPI = {
@@ -214,7 +217,7 @@ describe("Settings main menu theme", () => {
         consumeRecoveryHint: vi.fn(async () => false),
         subscribe: vi.fn(() => () => {}),
       },
-    } as typeof window.electronAPI;
+    } as unknown as typeof window.electronAPI;
   });
 
   it("renders, defaults, persists, and broadcasts the main menu theme setting", async () => {
@@ -235,8 +238,9 @@ describe("Settings main menu theme", () => {
       const select = controls.getByLabelText("setting-select") as HTMLSelectElement;
       expect(select.value).toBe("classic");
 
+      // Selects apply immediately; there is no separate Save button.
+      expect(controls.queryByRole("button", { name: "Save" })).toBeNull();
       fireEvent.change(select, { target: { value: "ember" } });
-      fireEvent.click(controls.getByRole("button", { name: "Save" }));
 
       await waitFor(() => {
         expect(trpc.store.set.mutate).toHaveBeenCalledWith({
@@ -248,5 +252,84 @@ describe("Settings main menu theme", () => {
     } finally {
       window.removeEventListener(MENU_THEME_CHANGED_EVENT, handleThemeChange);
     }
+  });
+
+  it("reverts the theme select and shows an error when saving fails", async () => {
+    vi.mocked(trpc.store.set.mutate).mockRejectedValueOnce(new Error("Disk full"));
+
+    render(<SettingsPage />);
+
+    const label = await screen.findByText("App Theme");
+    const row = label.closest(".rounded-2xl") as HTMLElement;
+    const controls = within(row);
+    const select = controls.getByLabelText("setting-select") as HTMLSelectElement;
+
+    fireEvent.change(select, { target: { value: "ember" } });
+
+    await waitFor(() => {
+      expect(controls.getByRole("alert").textContent).toContain("Disk full");
+      expect((controls.getByLabelText("setting-select") as HTMLSelectElement).value).toBe(
+        "classic"
+      );
+    });
+  });
+
+  it("shows only the installed version and a calm message when updates are unavailable", async () => {
+    mocks.updatesUnavailable = true;
+    mocks.search.section = "app";
+
+    render(<SettingsPage />);
+
+    expect(await screen.findByText("Updates aren't available in this build.")).toBeDefined();
+    expect(screen.getByText("Not Available")).toBeDefined();
+    expect(
+      screen.queryByText(
+        "Check for new releases or open the latest available download for this build."
+      )
+    ).toBeNull();
+    expect(screen.queryByText("Channel")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Updates Unavailable" })).toBeNull();
+    expect(screen.queryByText(/Prerelease updates are unstable/)).toBeNull();
+  });
+
+  it("uses left/right controller links for the section strip below lg", async () => {
+    const originalMatchMedia = window.matchMedia;
+    window.matchMedia = vi.fn((query: string) => ({
+      matches: false,
+      media: query,
+      onchange: null,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    })) as unknown as typeof window.matchMedia;
+
+    try {
+      render(<SettingsPage />);
+      await screen.findByText("App Theme");
+
+      const general = document.querySelector<HTMLElement>(
+        '[data-controller-focus-id="settings-sidebar-general"]'
+      )!;
+      expect(general.dataset.controllerLeft).toBe("settings-back-compact");
+      expect(general.dataset.controllerRight).toBe("settings-sidebar-gameplay");
+      expect(general.dataset.controllerDown).toBeUndefined();
+      expect(general.dataset.controllerUp).toBeUndefined();
+    } finally {
+      window.matchMedia = originalMatchMedia;
+    }
+  });
+
+  it("keeps up/down controller links for the desktop sidebar", async () => {
+    render(<SettingsPage />);
+    await screen.findByText("App Theme");
+
+    const gameplay = document.querySelector<HTMLElement>(
+      '[data-controller-focus-id="settings-sidebar-gameplay"]'
+    )!;
+    expect(gameplay.dataset.controllerUp).toBe("settings-sidebar-general");
+    expect(gameplay.dataset.controllerDown).toBe("settings-sidebar-audio");
+    expect(gameplay.dataset.controllerLeft).toBeUndefined();
   });
 });

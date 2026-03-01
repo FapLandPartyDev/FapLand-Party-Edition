@@ -1,5 +1,5 @@
 import type { ReactElement } from "react";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { InstalledRound } from "../services/db";
 
@@ -122,7 +122,7 @@ const mocks = vi.hoisted(() => ({
     savedRuns: [] as unknown[],
   },
   navigate: vi.fn(),
-  preloadRoute: vi.fn(async () => undefined),
+  preloadRoute: vi.fn(async (): Promise<void> => undefined),
   db: {
     round: {
       findInstalled: vi.fn(async () => []),
@@ -230,6 +230,101 @@ afterEach(() => {
 });
 
 describe("SinglePlayerSetupRoute", () => {
+  it("shows a sticky launch footer and a compact back button on narrow windows", async () => {
+    const originalMatchMedia = window.matchMedia;
+    window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+      matches: false,
+      media: query,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    })) as unknown as typeof window.matchMedia;
+    try {
+      const first = makePlaylist("playlist-1", "First Playlist");
+      const second = makePlaylist("playlist-2", "Second Playlist");
+      mocks.loaderData = {
+        availablePlaylists: [first, second],
+        activePlaylist: first,
+        installedRounds: [],
+        savedRuns: [],
+      };
+
+      render(<Component />);
+
+      const footer = screen.getByTestId("single-launch-footer");
+      expect(within(footer).getByText("First Playlist")).toBeDefined();
+      expect(screen.queryByRole("button", { name: "← Back" })).toBeNull();
+      expect(screen.getAllByRole("button", { name: "Start run" })).toHaveLength(1);
+
+      fireEvent.click(screen.getByRole("button", { name: /Second Playlist/i }));
+      expect(within(footer).getByText("Second Playlist")).toBeDefined();
+
+      fireEvent.click(within(footer).getByRole("button", { name: "Start run" }));
+      await waitFor(() => {
+        expect(mocks.playlists.setActive).toHaveBeenCalledWith("playlist-2");
+      });
+
+      const compactBack = screen.getByRole("button", { name: "Back" });
+      expect(compactBack.getAttribute("data-controller-back")).toBe("true");
+    } finally {
+      window.matchMedia = originalMatchMedia;
+    }
+  });
+
+  it("clamps a long description behind a More toggle and keeps the start action outside it", () => {
+    const first = {
+      ...makePlaylist("playlist-1", "First Playlist"),
+      description: "Long ".repeat(80),
+    };
+    mocks.loaderData = {
+      availablePlaylists: [first],
+      activePlaylist: first,
+      installedRounds: [],
+      savedRuns: [],
+    };
+
+    render(<Component />);
+
+    const toggle = screen.getByRole("button", { name: "More" });
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(toggle);
+    expect(screen.getByRole("button", { name: "Show less" })).toBeDefined();
+    const start = screen.getByRole("button", { name: "Start run" });
+    const detailsScroller = toggle.closest(".lg\\:overflow-y-auto");
+    expect(detailsScroller).not.toBeNull();
+    expect(detailsScroller?.contains(start)).toBe(false);
+  });
+
+  it("marks the auto-created endless playlist as built-in", () => {
+    const first = makePlaylist("playlist-1", "First Playlist");
+    const endless = makeEndlessPlaylist("endless-1", "Endless Run");
+    mocks.loaderData = {
+      availablePlaylists: [first, endless],
+      activePlaylist: first,
+      installedRounds: [],
+      savedRuns: [],
+    };
+
+    render(<Component />);
+
+    expect(screen.getAllByText("Built-in")).toHaveLength(1);
+  });
+
+  it("labels board round tiles truthfully and hides the estimate when it is unknown", () => {
+    const first = makePlaylist("playlist-1", "First Playlist");
+    mocks.loaderData = {
+      availablePlaylists: [first],
+      activePlaylist: first,
+      installedRounds: [],
+      savedRuns: [],
+    };
+
+    render(<Component />);
+
+    expect(screen.getByText("9 round tiles", { selector: "span[title]" })).toBeDefined();
+    expect(screen.queryByText(/estimate/i)).toBeNull();
+    expect(screen.queryByText(/0:00/)).toBeNull();
+  });
+
   it("shows a go back button in the header and falls back to home navigation", () => {
     mocks.loaderData = {
       availablePlaylists: [],
@@ -256,7 +351,7 @@ describe("SinglePlayerSetupRoute", () => {
     };
 
     render(<Component />);
-    fireEvent.click(screen.getByRole("button", { name: "Start Selected Playlist" }));
+    fireEvent.click(screen.getByRole("button", { name: "Start run" }));
     await vi.advanceTimersByTimeAsync(PLAYLIST_LAUNCH_DURATION_MS);
     await Promise.resolve();
     expect(mocks.playlists.setActive).toHaveBeenCalledWith("playlist-2");
@@ -288,7 +383,7 @@ describe("SinglePlayerSetupRoute", () => {
 
     render(<Component />);
     fireEvent.click(screen.getByRole("button", { name: /Second Playlist/i }));
-    fireEvent.click(screen.getByRole("button", { name: "Open Playlist Workshop" }));
+    fireEvent.click(screen.getByRole("button", { name: "Edit playlist" }));
 
     await waitFor(() => {
       expect(mocks.playlists.setActive).toHaveBeenCalledWith("playlist-2");
@@ -311,7 +406,7 @@ describe("SinglePlayerSetupRoute", () => {
     render(<Component />);
 
     expect(screen.getAllByText("Endless Run").length).toBeGreaterThan(0);
-    expect(screen.queryByRole("button", { name: "Open Playlist Workshop" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Edit playlist" })).toBeNull();
   });
 
   it("falls back to active playlist when active is not in list", async () => {
@@ -328,7 +423,7 @@ describe("SinglePlayerSetupRoute", () => {
     render(<Component />);
     expect(screen.getByTestId("playlist-preview")).toBeDefined();
 
-    fireEvent.click(screen.getByRole("button", { name: "Start Selected Playlist" }));
+    fireEvent.click(screen.getByRole("button", { name: "Start run" }));
     await Promise.resolve();
     await Promise.resolve();
     await vi.advanceTimersByTimeAsync(PLAYLIST_LAUNCH_DURATION_MS);
@@ -347,7 +442,7 @@ describe("SinglePlayerSetupRoute", () => {
     };
 
     render(<Component />);
-    const startButton = screen.getByRole("button", { name: "Start Selected Playlist" });
+    const startButton = screen.getByRole("button", { name: "Start run" });
 
     fireEvent.click(startButton);
     fireEvent.click(startButton);
@@ -377,7 +472,7 @@ describe("SinglePlayerSetupRoute", () => {
     };
 
     render(<Component />);
-    fireEvent.click(screen.getByRole("button", { name: "Start Selected Playlist" }));
+    fireEvent.click(screen.getByRole("button", { name: "Start run" }));
     await Promise.resolve();
     await vi.advanceTimersByTimeAsync(PLAYLIST_LAUNCH_DURATION_MS);
 
@@ -402,13 +497,46 @@ describe("SinglePlayerSetupRoute", () => {
     };
 
     render(<Component />);
-    fireEvent.click(screen.getByRole("button", { name: "Start Selected Playlist" }));
+    fireEvent.click(screen.getByRole("button", { name: "Start run" }));
 
     await waitFor(() => {
       expect(screen.getByText("Failed to start selected playlist.")).toBeDefined();
     });
     expect(screen.queryByTestId("playlist-launch-transition")).toBeNull();
     expect(mocks.navigate).not.toHaveBeenCalled();
+  });
+
+  it("shows a dismissible launch failure inside the narrow-window footer", async () => {
+    const originalMatchMedia = window.matchMedia;
+    window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+      matches: false,
+      media: query,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    })) as unknown as typeof window.matchMedia;
+    try {
+      mocks.playlists.setActive.mockRejectedValueOnce(new Error("boom"));
+      const playlist = makePlaylist("playlist-1", "First Playlist");
+      mocks.loaderData = {
+        availablePlaylists: [playlist],
+        activePlaylist: playlist,
+        installedRounds: [],
+        savedRuns: [],
+      };
+
+      render(<Component />);
+      const footer = screen.getByTestId("single-launch-footer");
+      fireEvent.click(within(footer).getByRole("button", { name: "Start run" }));
+
+      const alert = await within(footer).findByRole("alert");
+      expect(alert.textContent).toContain("Failed to start selected playlist.");
+      expect(screen.getAllByRole("alert")).toHaveLength(1);
+
+      fireEvent.click(within(alert).getByRole("button", { name: "Dismiss" }));
+      expect(screen.queryByRole("alert")).toBeNull();
+    } finally {
+      window.matchMedia = originalMatchMedia;
+    }
   });
 
   it("shows an empty state when no playlists exist", () => {

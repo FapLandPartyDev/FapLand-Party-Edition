@@ -7,11 +7,24 @@
   --font-mono: "JetBrains Mono Variable", monospace;
 }
 
+/* Pointer parallax values. Non-inheriting, and written by useGlobalParallax directly onto the
+   .parallax-bg/.parallax-ui elements: an inherited custom property written on :root made every
+   pointer move restyle the whole document (including during gameplay). */
+@property --parallax-x {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 0;
+}
+
+@property --parallax-y {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 0;
+}
+
 :root {
   --background: #050508;
   --foreground: #f0efff;
-  --parallax-x: 0;
-  --parallax-y: 0;
   --font-inter-sans: "Inter Variable", sans-serif;
   --font-jetbrains-mono: "JetBrains Mono Variable", monospace;
   --glow-purple: rgba(139, 92, 246, 0.6);
@@ -179,6 +192,14 @@ body {
   color: var(--main-menu-primary-arrow) !important;
 }
 
+/* 400 shades are used for muted accents (badges, labels); keep them a little dimmer. */
+.app-theme-scope:not([data-app-theme="classic"]) [class*="text-violet-400"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="text-purple-400"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="text-indigo-400"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="text-fuchsia-400"] {
+  color: color-mix(in srgb, var(--main-menu-primary-arrow) 75%, transparent) !important;
+}
+
 .app-theme-scope:not([data-app-theme="classic"]) [class*="border-violet-"],
 .app-theme-scope:not([data-app-theme="classic"]) [class*="border-purple-"],
 .app-theme-scope:not([data-app-theme="classic"]) [class*="border-indigo-"],
@@ -224,6 +245,369 @@ body {
 .app-theme-scope:not([data-app-theme="classic"]) [class*="accent-indigo-"],
 .app-theme-scope:not([data-app-theme="classic"]) [class*="accent-fuchsia-"] {
   accent-color: var(--main-menu-system-accent) !important;
+}
+
+.app-theme-scope:not([data-app-theme="classic"]) [class*="ring-violet-"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="ring-purple-"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="ring-indigo-"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="ring-fuchsia-"] {
+  --tw-ring-color: color-mix(
+    in srgb,
+    var(--main-menu-primary-border-active) 60%,
+    transparent
+  ) !important;
+}
+
+/* Gradient stops (from-/via-/to-): light shades follow the theme text tint (used by
+   text gradients), darker shades follow the theme glow (used by filled buttons/panels).
+   Classic is excluded so the original violet look is unchanged. */
+.app-theme-scope:not([data-app-theme="classic"]) [class*="from-violet-1"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="from-violet-2"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="from-violet-3"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="from-purple-1"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="from-purple-2"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="from-purple-3"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="from-indigo-1"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="from-indigo-2"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="from-indigo-3"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="from-fuchsia-1"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="from-fuchsia-2"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="from-fuchsia-3"] {
+  --tw-gradient-from: var(--main-menu-primary-arrow) !important;
+}
+
+.app-theme-scope:not([data-app-theme="classic"]) [class*="from-violet-4"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="from-violet-5"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="from-violet-6"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="from-violet-7"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="from-violet-8"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="from-violet-9"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="from-purple-4"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="from-purple-5"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="from-purple-6"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="from-purple-7"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="from-purple-8"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="from-purple-9"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="from-indigo-4"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="from-indigo-5"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="from-indigo-6"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="from-indigo-7"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="from-indigo-8"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="from-indigo-9"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="from-fuchsia-4"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="from-fuchsia-5"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="from-fuchsia-6"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="from-fuchsia-7"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="from-fuchsia-8"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="from-fuchsia-9"] {
+  --tw-gradient-from: var(--main-menu-primary-glow) !important;
+}
+
+.app-theme-scope:not([data-app-theme="classic"]) [class*="via-violet-1"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="via-violet-2"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="via-violet-3"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="via-purple-1"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="via-purple-2"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="via-purple-3"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="via-indigo-1"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="via-indigo-2"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="via-indigo-3"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="via-fuchsia-1"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="via-fuchsia-2"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="via-fuchsia-3"] {
+  --tw-gradient-via: var(--main-menu-primary-arrow) !important;
+}
+
+.app-theme-scope:not([data-app-theme="classic"]) [class*="via-violet-4"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="via-violet-5"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="via-violet-6"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="via-violet-7"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="via-violet-8"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="via-violet-9"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="via-purple-4"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="via-purple-5"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="via-purple-6"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="via-purple-7"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="via-purple-8"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="via-purple-9"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="via-indigo-4"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="via-indigo-5"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="via-indigo-6"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="via-indigo-7"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="via-indigo-8"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="via-indigo-9"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="via-fuchsia-4"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="via-fuchsia-5"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="via-fuchsia-6"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="via-fuchsia-7"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="via-fuchsia-8"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="via-fuchsia-9"] {
+  --tw-gradient-via: var(--main-menu-primary-glow) !important;
+}
+
+.app-theme-scope:not([data-app-theme="classic"]) [class*="to-violet-1"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="to-violet-2"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="to-violet-3"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="to-purple-1"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="to-purple-2"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="to-purple-3"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="to-indigo-1"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="to-indigo-2"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="to-indigo-3"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="to-fuchsia-1"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="to-fuchsia-2"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="to-fuchsia-3"] {
+  --tw-gradient-to: var(--main-menu-primary-arrow) !important;
+}
+
+.app-theme-scope:not([data-app-theme="classic"]) [class*="to-violet-4"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="to-violet-5"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="to-violet-6"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="to-violet-7"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="to-violet-8"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="to-violet-9"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="to-purple-4"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="to-purple-5"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="to-purple-6"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="to-purple-7"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="to-purple-8"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="to-purple-9"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="to-indigo-4"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="to-indigo-5"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="to-indigo-6"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="to-indigo-7"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="to-indigo-8"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="to-indigo-9"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="to-fuchsia-4"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="to-fuchsia-5"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="to-fuchsia-6"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="to-fuchsia-7"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="to-fuchsia-8"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="to-fuchsia-9"] {
+  --tw-gradient-to: var(--main-menu-primary-glow) !important;
+}
+
+/* Fully transparent stops (e.g. shimmer sweeps like from-violet-500/0) must stay transparent. */
+.app-theme-scope:not([data-app-theme="classic"]) [class*="from-violet-100/0 "],
+.app-theme-scope:not([data-app-theme="classic"]) [class$="from-violet-100/0"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="from-violet-200/0 "],
+.app-theme-scope:not([data-app-theme="classic"]) [class$="from-violet-200/0"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="from-violet-300/0 "],
+.app-theme-scope:not([data-app-theme="classic"]) [class$="from-violet-300/0"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="from-violet-400/0 "],
+.app-theme-scope:not([data-app-theme="classic"]) [class$="from-violet-400/0"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="from-violet-500/0 "],
+.app-theme-scope:not([data-app-theme="classic"]) [class$="from-violet-500/0"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="from-violet-600/0 "],
+.app-theme-scope:not([data-app-theme="classic"]) [class$="from-violet-600/0"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="from-violet-700/0 "],
+.app-theme-scope:not([data-app-theme="classic"]) [class$="from-violet-700/0"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="from-violet-800/0 "],
+.app-theme-scope:not([data-app-theme="classic"]) [class$="from-violet-800/0"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="from-violet-900/0 "],
+.app-theme-scope:not([data-app-theme="classic"]) [class$="from-violet-900/0"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="from-purple-100/0 "],
+.app-theme-scope:not([data-app-theme="classic"]) [class$="from-purple-100/0"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="from-purple-200/0 "],
+.app-theme-scope:not([data-app-theme="classic"]) [class$="from-purple-200/0"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="from-purple-300/0 "],
+.app-theme-scope:not([data-app-theme="classic"]) [class$="from-purple-300/0"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="from-purple-400/0 "],
+.app-theme-scope:not([data-app-theme="classic"]) [class$="from-purple-400/0"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="from-purple-500/0 "],
+.app-theme-scope:not([data-app-theme="classic"]) [class$="from-purple-500/0"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="from-purple-600/0 "],
+.app-theme-scope:not([data-app-theme="classic"]) [class$="from-purple-600/0"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="from-purple-700/0 "],
+.app-theme-scope:not([data-app-theme="classic"]) [class$="from-purple-700/0"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="from-purple-800/0 "],
+.app-theme-scope:not([data-app-theme="classic"]) [class$="from-purple-800/0"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="from-purple-900/0 "],
+.app-theme-scope:not([data-app-theme="classic"]) [class$="from-purple-900/0"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="from-indigo-100/0 "],
+.app-theme-scope:not([data-app-theme="classic"]) [class$="from-indigo-100/0"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="from-indigo-200/0 "],
+.app-theme-scope:not([data-app-theme="classic"]) [class$="from-indigo-200/0"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="from-indigo-300/0 "],
+.app-theme-scope:not([data-app-theme="classic"]) [class$="from-indigo-300/0"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="from-indigo-400/0 "],
+.app-theme-scope:not([data-app-theme="classic"]) [class$="from-indigo-400/0"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="from-indigo-500/0 "],
+.app-theme-scope:not([data-app-theme="classic"]) [class$="from-indigo-500/0"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="from-indigo-600/0 "],
+.app-theme-scope:not([data-app-theme="classic"]) [class$="from-indigo-600/0"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="from-indigo-700/0 "],
+.app-theme-scope:not([data-app-theme="classic"]) [class$="from-indigo-700/0"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="from-indigo-800/0 "],
+.app-theme-scope:not([data-app-theme="classic"]) [class$="from-indigo-800/0"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="from-indigo-900/0 "],
+.app-theme-scope:not([data-app-theme="classic"]) [class$="from-indigo-900/0"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="from-fuchsia-100/0 "],
+.app-theme-scope:not([data-app-theme="classic"]) [class$="from-fuchsia-100/0"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="from-fuchsia-200/0 "],
+.app-theme-scope:not([data-app-theme="classic"]) [class$="from-fuchsia-200/0"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="from-fuchsia-300/0 "],
+.app-theme-scope:not([data-app-theme="classic"]) [class$="from-fuchsia-300/0"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="from-fuchsia-400/0 "],
+.app-theme-scope:not([data-app-theme="classic"]) [class$="from-fuchsia-400/0"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="from-fuchsia-500/0 "],
+.app-theme-scope:not([data-app-theme="classic"]) [class$="from-fuchsia-500/0"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="from-fuchsia-600/0 "],
+.app-theme-scope:not([data-app-theme="classic"]) [class$="from-fuchsia-600/0"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="from-fuchsia-700/0 "],
+.app-theme-scope:not([data-app-theme="classic"]) [class$="from-fuchsia-700/0"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="from-fuchsia-800/0 "],
+.app-theme-scope:not([data-app-theme="classic"]) [class$="from-fuchsia-800/0"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="from-fuchsia-900/0 "] {
+  --tw-gradient-from: transparent !important;
+}
+
+.app-theme-scope:not([data-app-theme="classic"]) [class*="via-violet-100/0 "],
+.app-theme-scope:not([data-app-theme="classic"]) [class$="via-violet-100/0"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="via-violet-200/0 "],
+.app-theme-scope:not([data-app-theme="classic"]) [class$="via-violet-200/0"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="via-violet-300/0 "],
+.app-theme-scope:not([data-app-theme="classic"]) [class$="via-violet-300/0"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="via-violet-400/0 "],
+.app-theme-scope:not([data-app-theme="classic"]) [class$="via-violet-400/0"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="via-violet-500/0 "],
+.app-theme-scope:not([data-app-theme="classic"]) [class$="via-violet-500/0"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="via-violet-600/0 "],
+.app-theme-scope:not([data-app-theme="classic"]) [class$="via-violet-600/0"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="via-violet-700/0 "],
+.app-theme-scope:not([data-app-theme="classic"]) [class$="via-violet-700/0"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="via-violet-800/0 "],
+.app-theme-scope:not([data-app-theme="classic"]) [class$="via-violet-800/0"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="via-violet-900/0 "],
+.app-theme-scope:not([data-app-theme="classic"]) [class$="via-violet-900/0"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="via-purple-100/0 "],
+.app-theme-scope:not([data-app-theme="classic"]) [class$="via-purple-100/0"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="via-purple-200/0 "],
+.app-theme-scope:not([data-app-theme="classic"]) [class$="via-purple-200/0"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="via-purple-300/0 "],
+.app-theme-scope:not([data-app-theme="classic"]) [class$="via-purple-300/0"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="via-purple-400/0 "],
+.app-theme-scope:not([data-app-theme="classic"]) [class$="via-purple-400/0"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="via-purple-500/0 "],
+.app-theme-scope:not([data-app-theme="classic"]) [class$="via-purple-500/0"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="via-purple-600/0 "],
+.app-theme-scope:not([data-app-theme="classic"]) [class$="via-purple-600/0"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="via-purple-700/0 "],
+.app-theme-scope:not([data-app-theme="classic"]) [class$="via-purple-700/0"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="via-purple-800/0 "],
+.app-theme-scope:not([data-app-theme="classic"]) [class$="via-purple-800/0"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="via-purple-900/0 "],
+.app-theme-scope:not([data-app-theme="classic"]) [class$="via-purple-900/0"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="via-indigo-100/0 "],
+.app-theme-scope:not([data-app-theme="classic"]) [class$="via-indigo-100/0"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="via-indigo-200/0 "],
+.app-theme-scope:not([data-app-theme="classic"]) [class$="via-indigo-200/0"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="via-indigo-300/0 "],
+.app-theme-scope:not([data-app-theme="classic"]) [class$="via-indigo-300/0"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="via-indigo-400/0 "],
+.app-theme-scope:not([data-app-theme="classic"]) [class$="via-indigo-400/0"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="via-indigo-500/0 "],
+.app-theme-scope:not([data-app-theme="classic"]) [class$="via-indigo-500/0"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="via-indigo-600/0 "],
+.app-theme-scope:not([data-app-theme="classic"]) [class$="via-indigo-600/0"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="via-indigo-700/0 "],
+.app-theme-scope:not([data-app-theme="classic"]) [class$="via-indigo-700/0"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="via-indigo-800/0 "],
+.app-theme-scope:not([data-app-theme="classic"]) [class$="via-indigo-800/0"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="via-indigo-900/0 "],
+.app-theme-scope:not([data-app-theme="classic"]) [class$="via-indigo-900/0"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="via-fuchsia-100/0 "],
+.app-theme-scope:not([data-app-theme="classic"]) [class$="via-fuchsia-100/0"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="via-fuchsia-200/0 "],
+.app-theme-scope:not([data-app-theme="classic"]) [class$="via-fuchsia-200/0"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="via-fuchsia-300/0 "],
+.app-theme-scope:not([data-app-theme="classic"]) [class$="via-fuchsia-300/0"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="via-fuchsia-400/0 "],
+.app-theme-scope:not([data-app-theme="classic"]) [class$="via-fuchsia-400/0"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="via-fuchsia-500/0 "],
+.app-theme-scope:not([data-app-theme="classic"]) [class$="via-fuchsia-500/0"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="via-fuchsia-600/0 "],
+.app-theme-scope:not([data-app-theme="classic"]) [class$="via-fuchsia-600/0"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="via-fuchsia-700/0 "],
+.app-theme-scope:not([data-app-theme="classic"]) [class$="via-fuchsia-700/0"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="via-fuchsia-800/0 "],
+.app-theme-scope:not([data-app-theme="classic"]) [class$="via-fuchsia-800/0"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="via-fuchsia-900/0 "] {
+  --tw-gradient-via: transparent !important;
+}
+
+.app-theme-scope:not([data-app-theme="classic"]) [class*="to-violet-100/0 "],
+.app-theme-scope:not([data-app-theme="classic"]) [class$="to-violet-100/0"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="to-violet-200/0 "],
+.app-theme-scope:not([data-app-theme="classic"]) [class$="to-violet-200/0"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="to-violet-300/0 "],
+.app-theme-scope:not([data-app-theme="classic"]) [class$="to-violet-300/0"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="to-violet-400/0 "],
+.app-theme-scope:not([data-app-theme="classic"]) [class$="to-violet-400/0"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="to-violet-500/0 "],
+.app-theme-scope:not([data-app-theme="classic"]) [class$="to-violet-500/0"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="to-violet-600/0 "],
+.app-theme-scope:not([data-app-theme="classic"]) [class$="to-violet-600/0"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="to-violet-700/0 "],
+.app-theme-scope:not([data-app-theme="classic"]) [class$="to-violet-700/0"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="to-violet-800/0 "],
+.app-theme-scope:not([data-app-theme="classic"]) [class$="to-violet-800/0"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="to-violet-900/0 "],
+.app-theme-scope:not([data-app-theme="classic"]) [class$="to-violet-900/0"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="to-purple-100/0 "],
+.app-theme-scope:not([data-app-theme="classic"]) [class$="to-purple-100/0"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="to-purple-200/0 "],
+.app-theme-scope:not([data-app-theme="classic"]) [class$="to-purple-200/0"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="to-purple-300/0 "],
+.app-theme-scope:not([data-app-theme="classic"]) [class$="to-purple-300/0"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="to-purple-400/0 "],
+.app-theme-scope:not([data-app-theme="classic"]) [class$="to-purple-400/0"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="to-purple-500/0 "],
+.app-theme-scope:not([data-app-theme="classic"]) [class$="to-purple-500/0"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="to-purple-600/0 "],
+.app-theme-scope:not([data-app-theme="classic"]) [class$="to-purple-600/0"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="to-purple-700/0 "],
+.app-theme-scope:not([data-app-theme="classic"]) [class$="to-purple-700/0"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="to-purple-800/0 "],
+.app-theme-scope:not([data-app-theme="classic"]) [class$="to-purple-800/0"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="to-purple-900/0 "],
+.app-theme-scope:not([data-app-theme="classic"]) [class$="to-purple-900/0"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="to-indigo-100/0 "],
+.app-theme-scope:not([data-app-theme="classic"]) [class$="to-indigo-100/0"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="to-indigo-200/0 "],
+.app-theme-scope:not([data-app-theme="classic"]) [class$="to-indigo-200/0"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="to-indigo-300/0 "],
+.app-theme-scope:not([data-app-theme="classic"]) [class$="to-indigo-300/0"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="to-indigo-400/0 "],
+.app-theme-scope:not([data-app-theme="classic"]) [class$="to-indigo-400/0"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="to-indigo-500/0 "],
+.app-theme-scope:not([data-app-theme="classic"]) [class$="to-indigo-500/0"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="to-indigo-600/0 "],
+.app-theme-scope:not([data-app-theme="classic"]) [class$="to-indigo-600/0"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="to-indigo-700/0 "],
+.app-theme-scope:not([data-app-theme="classic"]) [class$="to-indigo-700/0"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="to-indigo-800/0 "],
+.app-theme-scope:not([data-app-theme="classic"]) [class$="to-indigo-800/0"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="to-indigo-900/0 "],
+.app-theme-scope:not([data-app-theme="classic"]) [class$="to-indigo-900/0"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="to-fuchsia-100/0 "],
+.app-theme-scope:not([data-app-theme="classic"]) [class$="to-fuchsia-100/0"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="to-fuchsia-200/0 "],
+.app-theme-scope:not([data-app-theme="classic"]) [class$="to-fuchsia-200/0"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="to-fuchsia-300/0 "],
+.app-theme-scope:not([data-app-theme="classic"]) [class$="to-fuchsia-300/0"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="to-fuchsia-400/0 "],
+.app-theme-scope:not([data-app-theme="classic"]) [class$="to-fuchsia-400/0"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="to-fuchsia-500/0 "],
+.app-theme-scope:not([data-app-theme="classic"]) [class$="to-fuchsia-500/0"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="to-fuchsia-600/0 "],
+.app-theme-scope:not([data-app-theme="classic"]) [class$="to-fuchsia-600/0"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="to-fuchsia-700/0 "],
+.app-theme-scope:not([data-app-theme="classic"]) [class$="to-fuchsia-700/0"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="to-fuchsia-800/0 "],
+.app-theme-scope:not([data-app-theme="classic"]) [class$="to-fuchsia-800/0"],
+.app-theme-scope:not([data-app-theme="classic"]) [class*="to-fuchsia-900/0 "] {
+  --tw-gradient-to: transparent !important;
 }
 
 /* ─── Themed library cards ─────────────────────────────────────── */
@@ -516,6 +900,7 @@ body {
 }
 
 .round-poster-card:hover .round-poster-play,
+.round-poster-card:focus-within .round-poster-play,
 .round-poster-play:focus-visible,
 .round-library-inspector .round-poster-play {
   opacity: 1;
@@ -954,6 +1339,19 @@ body.perf-reduced-effects .converter-panel-glass {
   50% {
     opacity: 1;
     filter: blur(40px);
+  }
+}
+
+/* Opacity-only variant of pulse-glow for the background orbs: animating `filter: blur()` re-ran a
+   viewport-sized blur every frame. */
+@keyframes orb-pulse {
+  0%,
+  100% {
+    opacity: 0.6;
+  }
+
+  50% {
+    opacity: 1;
   }
 }
 
@@ -1418,6 +1816,25 @@ body.perf-reduced-effects .converter-panel-glass {
     title-flicker 8s ease-in-out infinite;
 }
 
+/* Split version of .animate-title for large glowing titles (main menu). The glow filter sits on a
+   static copy of the text, so its large drop-shadow blurs are rasterised once; only the shimmer
+   copy on top (own layer, no filter) repaints while the gradient moves. Same look as applying
+   the filter to the shimmering text, because a drop-shadow only depends on the glyph alpha. */
+.animate-title-flicker {
+  animation: title-flicker 8s ease-in-out infinite;
+}
+
+.animate-title-shimmer {
+  background-size: 200% auto;
+  animation: title-shimmer 5s linear infinite;
+  will-change: transform;
+}
+
+body.perf-reduced-effects .animate-title-flicker,
+body.perf-reduced-effects .animate-title-shimmer {
+  animation: none !important;
+}
+
 .animate-difficulty-pop {
   animation: difficulty-pop 1.6s ease-in-out infinite;
 }
@@ -1527,7 +1944,9 @@ body.perf-reduced-effects .converter-panel-glass {
     rgba(0, 0, 0, 0.08) 2px,
     rgba(0, 0, 0, 0.08) 4px
   );
-  animation: scanline-scroll 0.1s steps(1) infinite;
+  /* Static on purpose: the former `scanline-scroll 0.1s steps(1)` animation always resolved to
+     its first keyframe (translateY(0)), so it changed nothing on screen but still ticked the
+     animation and repainted the full-screen layer 10x per second. */
 }
 
 /* ─── Chromatic noise ────────────────────────────────────────────── */
@@ -2103,6 +2522,21 @@ body.perf-reduced-effects .converter-panel-glass {
   box-shadow: 0 0 12px rgba(255, 255, 255, 0.3);
 }
 
+/* Below lg the sidebar becomes a horizontal tab strip: mark the active tab with a bottom
+   underline instead of the vertical left accent bar. Vertical lists that reuse the row style
+   (e.g. the single-player playlist list) opt out with .is-vertical-list. */
+@media (max-width: 1023.98px) {
+  .settings-sidebar-item.is-active:not(.is-vertical-list)::before {
+    left: 20%;
+    right: 20%;
+    top: auto;
+    bottom: -1px;
+    width: auto;
+    height: 2px;
+    border-radius: 2px;
+  }
+}
+
 .settings-sidebar-icon {
   display: flex;
   align-items: center;
@@ -2111,6 +2545,22 @@ body.perf-reduced-effects .converter-panel-glass {
   height: 1.5rem;
   font-size: 0.875rem;
   flex-shrink: 0;
+  /* Sidebars mix colour emoji with monochrome glyphs; render them all as one
+     calm monochrome set at rest and bring colour back for the active item. */
+  filter: grayscale(1);
+  opacity: 0.65;
+  transition:
+    filter 180ms ease,
+    opacity 180ms ease;
+}
+
+.settings-sidebar-item:hover .settings-sidebar-icon {
+  opacity: 0.9;
+}
+
+.settings-sidebar-item.is-active .settings-sidebar-icon {
+  filter: none;
+  opacity: 1;
 }
 
 .settings-changelog {

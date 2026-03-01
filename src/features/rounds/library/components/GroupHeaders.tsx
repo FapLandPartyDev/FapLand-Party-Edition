@@ -62,9 +62,15 @@ function ShelfHeader({
         onMouseEnter={onHoverSfx}
         onClick={onToggle}
         aria-expanded={expanded}
+        aria-label={expanded ? t`Collapse ${name}` : t`Expand ${name}`}
         className="flex min-w-0 flex-1 items-center gap-3 text-left"
       >
-        <span className={`text-xs transition-transform ${expanded ? "rotate-90" : ""}`}>›</span>
+        <span
+          aria-hidden="true"
+          className={`inline-block w-3 text-center text-xs transition-transform ${expanded ? "rotate-90" : ""}`}
+        >
+          ›
+        </span>
         <div className="min-w-0">
           <span className="font-[family-name:var(--font-jetbrains-mono)] text-[9px] uppercase tracking-[0.16em] text-zinc-600">
             {eyebrow}
@@ -74,9 +80,6 @@ function ShelfHeader({
         <span className="round-library-count-badge">{roundCount}</span>
         {badge && <span className="round-library-hard-mode-badge">{badge}</span>}
         {status && <span className="truncate text-[10px] text-amber-300/70">{status}</span>}
-        <span className="ml-auto text-[10px] text-zinc-600">
-          {expanded ? t`Collapse` : t`Expand`}
-        </span>
       </button>
       {actions.length > 0 && (
         <div ref={menuRef} className="relative">

@@ -12,6 +12,7 @@ import {
   handleDomAction,
 } from "./controllerDom";
 import type { ControllerAction, ControllerSurfaceOptions } from "./types";
+import { markKeyboardModality } from "../components/game/inputModality";
 
 type RegisteredSurface = ControllerSurfaceOptions & {
   order: number;
@@ -146,6 +147,22 @@ export function ControllerProvider({ children }: { children: React.ReactNode }) 
       if (typeof document !== "undefined") {
         document.body.dataset.controllerActive = "true";
       }
+      // D-pad / arrow navigation moves focus like Tab: every screen (game board, round
+      // previews, settings) treats the focused control as keyboard/controller-owned.
+      if (action === "UP" || action === "DOWN" || action === "LEFT" || action === "RIGHT") {
+        markKeyboardModality();
+      }
+
+      // Start: the active surface (round overlay, game board, its dialogs) gets first
+      // refusal; only an unused Start reaches global listeners (e.g. Haptics Controls).
+      if (action === "START") {
+        const activeSurface = getActiveSurface();
+        if (activeSurface?.onUnhandledAction?.("START") === true) return;
+        for (const listener of subscribersRef.current) {
+          listener(action);
+        }
+        return;
+      }
 
       for (const listener of subscribersRef.current) {
         listener(action);
@@ -153,10 +170,6 @@ export function ControllerProvider({ children }: { children: React.ReactNode }) 
 
       const surface = getActiveSurface();
       if (!surface) return;
-
-      if (action === "START") {
-        return;
-      }
 
       ensureSurfaceFocus(surface);
 
@@ -282,7 +295,11 @@ export function ControllerProvider({ children }: { children: React.ReactNode }) 
           break;
         case "c":
         case "C":
-          action = "ACTION_Y";
+          // A screen that handles keyboard C itself (the game board: report finish) opts out
+          // with data-controller-keyboard-c="native"; the gamepad Y button is unaffected.
+          if (!document.querySelector('[data-controller-keyboard-c="native"]')) {
+            action = "ACTION_Y";
+          }
           break;
         default:
           break;

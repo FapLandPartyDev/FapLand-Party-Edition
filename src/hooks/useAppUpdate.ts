@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useLingui } from "@lingui/react/macro";
 import type { AppUpdateState } from "../../electron/services/updater";
 import { trpc } from "../services/trpc";
 
@@ -23,7 +24,15 @@ function isStale(checkedAtIso: string | null): boolean {
   return Date.now() - checkedAtMs >= 15 * 60 * 1000;
 }
 
+/** True when this build has no update feed configured (e.g. local/dev builds). */
+export function isUpdateFeedUnavailable(state: AppUpdateState): boolean {
+  return (
+    state.status === "error" && (state.errorMessage ?? "").toLowerCase().includes("not configured")
+  );
+}
+
 export function useAppUpdate() {
+  const { t } = useLingui();
   const [state, setState] = useState<AppUpdateState>(FALLBACK_STATE);
   const [isActing, setIsActing] = useState(false);
 
@@ -72,62 +81,68 @@ export function useAppUpdate() {
     }
   }, []);
 
+  const isUnavailable = isUpdateFeedUnavailable(state);
+
   const actionLabel = useMemo(() => {
     if (isActing || state.status === "checking") {
-      return "Checking...";
+      return t`Checking...`;
     }
     if (state.status === "update_available") {
-      return state.downloadUrl ? "Download Latest Version" : "Open Latest Release";
+      return state.downloadUrl ? t`Download Latest Version` : t`Open Latest Release`;
     }
     if (state.status === "up_to_date") {
-      return "Check Again";
+      return t`Check Again`;
+    }
+    if (isUnavailable) {
+      return t`Updates Unavailable`;
     }
     if (state.status === "error") {
-      if ((state.errorMessage ?? "").toLowerCase().includes("not configured")) {
-        return "Update config error";
-      }
-      return "Retry Check";
+      return t`Retry Check`;
     }
-    return "Check for Updates";
-  }, [isActing, state.downloadUrl, state.status]);
+    return t`Check for Updates`;
+  }, [isActing, isUnavailable, state.downloadUrl, state.status, t]);
 
   const systemMessage = useMemo(() => {
     if (state.status === "checking") {
-      return "Checking GitHub Releases for a newer build.";
+      return t`Checking GitHub Releases for a newer build.`;
     }
     if (state.status === "update_available") {
       const targetLabel = state.downloadUrl?.toLowerCase().endsWith(".appimage")
-        ? "AppImage download ready."
-        : "Newer version available.";
-      return state.latestVersion ? `${targetLabel} Latest: v${state.latestVersion}.` : targetLabel;
+        ? t`AppImage download ready.`
+        : t`Newer version available.`;
+      const latestVersion = state.latestVersion;
+      return latestVersion ? t`${targetLabel} Latest: v${latestVersion}.` : targetLabel;
     }
     if (state.status === "up_to_date") {
-      return "Installed build is current.";
+      return t`Installed build is current.`;
+    }
+    if (isUnavailable) {
+      return t`Updates aren't available in this build.`;
     }
     if (state.status === "error") {
-      return state.errorMessage ?? "Update check failed.";
+      return state.errorMessage ?? t`Update check failed.`;
     }
-    return "No update check has run yet.";
-  }, [state.downloadUrl, state.errorMessage, state.latestVersion, state.status]);
+    return t`No update check has run yet.`;
+  }, [isUnavailable, state.downloadUrl, state.errorMessage, state.latestVersion, state.status, t]);
 
   const menuBadge =
     state.status === "update_available" && state.latestVersion
       ? `v${state.latestVersion}`
-      : state.status === "error"
-        ? "Retry"
+      : state.status === "error" && !isUnavailable
+        ? t`Retry`
         : undefined;
 
   const menuTone: "default" | "success" | "warning" | "danger" =
     state.status === "update_available"
       ? "warning"
-      : state.status === "error"
+      : state.status === "error" && !isUnavailable
         ? "danger"
         : state.status === "up_to_date"
           ? "success"
           : "default";
 
   const triggerPrimaryAction = useCallback(async () => {
-    if (isActing) return;
+    if (isActing || isUnavailable) return;
 
     if (state.status === "update_available") {
       await runWithBusyState(() => trpc.updater.openLatestDownload.mutate());
@@ -135,11 +150,12 @@ export function useAppUpdate() {
     }
 
     await runWithBusyState(() => trpc.updater.check.mutate({ force: true }));
-  }, [isActing, runWithBusyState, state.status]);
+  }, [isActing, isUnavailable, runWithBusyState, state.status]);
 
   return {
     state,
     isBusy: isActing || state.status === "checking",
+    isUnavailable,
     actionLabel,
     menuBadge,
     menuTone,

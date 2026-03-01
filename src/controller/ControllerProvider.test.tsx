@@ -4,6 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CONTROLLER_SUPPORT_ENABLED_EVENT } from "../constants/experimentalFeatures";
 import { ControllerProvider } from "./ControllerProvider";
 import { useControllerSurface } from "./useControllerSurface";
+import { useControllerSubscription } from "./useControllerSubscription";
+import { getInputModality } from "../components/game/inputModality";
 
 vi.mock("../services/trpc", () => ({
   trpc: {
@@ -162,6 +164,101 @@ describe("ControllerProvider", () => {
     screen.getByRole("button", { name: "First" }).focus();
     fireEvent.keyDown(window, { key: "Escape" });
     expect(onBack).toHaveBeenCalledTimes(1);
+  });
+
+  it("maps keyboard C to Y unless the page opts out with data-controller-keyboard-c", () => {
+    const onUnhandledAction = vi.fn();
+    function YHarness(props: { nativeC: boolean }) {
+      useControllerSurface({ id: "y-surface", onUnhandledAction });
+      return props.nativeC ? <div data-controller-keyboard-c="native" /> : <div />;
+    }
+
+    const view = render(
+      <ControllerProvider>
+        <YHarness nativeC={false} />
+      </ControllerProvider>
+    );
+    fireEvent.keyDown(window, { key: "c" });
+    expect(onUnhandledAction).toHaveBeenCalledWith("ACTION_Y");
+
+    onUnhandledAction.mockClear();
+    view.rerender(
+      <ControllerProvider>
+        <YHarness nativeC />
+      </ControllerProvider>
+    );
+    const event = new KeyboardEvent("keydown", { key: "c", cancelable: true });
+    window.dispatchEvent(event);
+    expect(onUnhandledAction).not.toHaveBeenCalled();
+    // The key is left for the page's own handler.
+    expect(event.defaultPrevented).toBe(false);
+  });
+
+  it("offers a gamepad Start to the active surface before global listeners", async () => {
+    const runAnimationFrame = (
+      window as typeof window & { __runAnimationFrame: (timestamp: number) => void }
+    ).__runAnimationFrame;
+    const buttons = Array.from({ length: 16 }, () => ({ pressed: false }));
+    buttons[9] = { pressed: true }; // Start
+    Object.defineProperty(window.navigator, "getGamepads", {
+      configurable: true,
+      value: vi.fn(() => [{ buttons, axes: [0, 0, 0, 0] }]),
+    });
+    const globalStart = vi.fn();
+    const surfaceStart = vi.fn(() => true);
+    function StartHarness(props: { surfaceHandles: boolean }) {
+      useControllerSurface({
+        id: "round-surface",
+        priority: 90,
+        onUnhandledAction: (action) => {
+          if (action !== "START") return false;
+          surfaceStart();
+          return props.surfaceHandles;
+        },
+      });
+      useControllerSubscription((action) => {
+        if (action === "START") globalStart();
+      });
+      return <div />;
+    }
+
+    const view = render(
+      <ControllerProvider>
+        <StartHarness surfaceHandles />
+      </ControllerProvider>
+    );
+    window.dispatchEvent(
+      new CustomEvent<boolean>(CONTROLLER_SUPPORT_ENABLED_EVENT, { detail: true })
+    );
+    runAnimationFrame(16);
+    await waitFor(() => expect(surfaceStart).toHaveBeenCalled());
+    // The round surface used Start (e.g. Options): Haptics Controls must not toggle.
+    expect(globalStart).not.toHaveBeenCalled();
+
+    // An unused Start falls back to the global listener.
+    view.rerender(
+      <ControllerProvider>
+        <StartHarness surfaceHandles={false} />
+      </ControllerProvider>
+    );
+    buttons[9] = { pressed: false };
+    runAnimationFrame(600);
+    buttons[9] = { pressed: true };
+    runAnimationFrame(1200);
+    await waitFor(() => expect(globalStart).toHaveBeenCalled());
+  });
+
+  it("marks directional navigation as keyboard/controller modality on every screen", () => {
+    render(
+      <ControllerProvider>
+        <ControllerHarness />
+      </ControllerProvider>
+    );
+    fireEvent.pointerDown(document.body);
+    expect(getInputModality()).toBe("pointer");
+
+    fireEvent.keyDown(window, { key: "ArrowDown" });
+    expect(getInputModality()).toBe("keyboard");
   });
 
   it("ignores gamepad input until experimental controller support is enabled", async () => {

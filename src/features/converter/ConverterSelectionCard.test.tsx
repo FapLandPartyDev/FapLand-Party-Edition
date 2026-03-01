@@ -7,10 +7,12 @@ vi.mock("../../utils/audio", () => ({
   playSelectSound: vi.fn(),
 }));
 
+const sfw = vi.hoisted(() => ({ enabled: false }));
+
 vi.mock("../../hooks/useSfwMode", () => ({
-  useSfwMode: () => false,
+  useSfwMode: () => sfw.enabled,
   useSfwModeState: () => ({
-    enabled: true,
+    enabled: sfw.enabled,
     resolved: true,
   }),
 }));
@@ -35,6 +37,7 @@ describe("ConverterSelectionCard", () => {
   });
 
   it("does not select the card when the safe-mode preview prompt is clicked", () => {
+    sfw.enabled = true;
     const onClick = vi.fn();
 
     render(
@@ -46,7 +49,10 @@ describe("ConverterSelectionCard", () => {
       />
     );
 
-    const revealButton = screen.getByRole("button", { name: "Show Media Once" });
+    expect(screen.getByText("Preview hidden")).toBeDefined();
+    expect(screen.queryByText("Hover to preview")).toBeNull();
+    expect(screen.queryByRole("img")).toBeNull();
+    const revealButton = screen.getByRole("button", { name: "Show once" });
 
     revealButton.focus();
     fireEvent.keyDown(revealButton, { key: "Enter" });
@@ -56,5 +62,10 @@ describe("ConverterSelectionCard", () => {
 
     expect(onClick).not.toHaveBeenCalled();
     expect(screen.getByRole("dialog")).toBeDefined();
+
+    fireEvent.click(screen.getByRole("button", { name: "Show Once" }));
+    expect(onClick).not.toHaveBeenCalled();
+    expect(screen.getByRole("img")).toBeDefined();
+    sfw.enabled = false;
   });
 });

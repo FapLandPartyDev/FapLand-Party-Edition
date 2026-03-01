@@ -82,6 +82,51 @@ describe("GlobalHandyOverlay", () => {
     expect(screen.getByText("Current stroke: 12% - 88%")).toBeTruthy();
   });
 
+  it("is modal while open: focus moves inside and background shortcuts are told to yield", async () => {
+    const outside = document.createElement("button");
+    outside.textContent = "behind";
+    document.body.appendChild(outside);
+    try {
+      render(<GlobalHandyOverlay />);
+      fireEvent.keyDown(window, { key: "h", ctrlKey: true });
+      const dialog = await screen.findByRole("dialog", { name: "Global haptics controls" });
+
+      expect(dialog.contains(document.activeElement)).toBe(true);
+      expect(document.body.dataset.hapticsControlsOpen).toBe("true");
+      // Focus that wanders behind the dialog is pulled back in.
+      outside.focus();
+      expect(dialog.contains(document.activeElement)).toBe(true);
+
+      fireEvent.keyDown(window, { key: "h", ctrlKey: true });
+      await waitFor(() => expect(document.body.dataset.hapticsControlsOpen).toBeUndefined());
+    } finally {
+      outside.remove();
+    }
+  });
+
+  it("handles its listed shortcuts itself while open, also from the offset slider", async () => {
+    render(<GlobalHandyOverlay />);
+    fireEvent.keyDown(window, { key: "h", ctrlKey: true });
+    const dialog = await screen.findByRole("dialog", { name: "Global haptics controls" });
+    // Focus on the offset slider (the dialog's initial focus).
+    expect(dialog.contains(document.activeElement)).toBe(true);
+
+    fireEvent.keyDown(document.activeElement ?? window, { key: "w", ctrlKey: true });
+    expect(mocks.handy.toggleManualStop).toHaveBeenCalledTimes(1);
+
+    fireEvent.keyDown(document.activeElement ?? window, { key: "[", code: "BracketLeft" });
+    expect(mocks.handy.adjustOffset).toHaveBeenLastCalledWith(-25);
+    fireEvent.keyDown(document.activeElement ?? window, {
+      key: "]",
+      code: "BracketRight",
+      shiftKey: true,
+    });
+    expect(mocks.handy.adjustOffset).toHaveBeenLastCalledWith(1);
+
+    fireEvent.keyDown(document.activeElement ?? window, { key: "\\", code: "Backslash" });
+    expect(mocks.handy.resetOffset).toHaveBeenCalledTimes(1);
+  });
+
   it("shows only the MultiFunPlayer device card while connected", () => {
     mocks.handy.provider = "multifunplayer";
     mocks.nativePeer = {

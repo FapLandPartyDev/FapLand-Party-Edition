@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { useLingui } from "@lingui/react/macro";
 import { MapBackgroundMedia } from "./MapBackgroundMedia";
 import type { PlaylistConfig } from "../game/playlistSchema";
 import {
@@ -53,10 +54,17 @@ function getPreviewGraph(config: PlaylistConfig) {
 export function PlaylistMapPreview({
   config,
   className,
+  fill = false,
 }: {
   config: PlaylistConfig;
   className?: string;
+  /**
+   * Fill the container instead of sizing from the fixed viewBox: the SVG is absolutely
+   * positioned and letterboxed, so the parent controls the height (no width-driven overflow).
+   */
+  fill?: boolean;
 }) {
+  const { t } = useLingui();
   const graph = useMemo(() => getPreviewGraph(config), [config]);
   const visibleNodeIds = useMemo(
     () => new Set(graph.nodes.filter((node) => !node.hiddenFromMap).map((node) => node.id)),
@@ -100,10 +108,15 @@ export function PlaylistMapPreview({
       (PREVIEW_HEIGHT - PREVIEW_PADDING * 2) / rangeY
     );
 
+    // Center the board inside the preview instead of pinning it to the top-left.
+    const offsetX = (PREVIEW_WIDTH - PREVIEW_PADDING * 2 - (bounds.maxX - bounds.minX) * scale) / 2;
+    const offsetY =
+      (PREVIEW_HEIGHT - PREVIEW_PADDING * 2 - (bounds.maxY - bounds.minY) * scale) / 2;
+
     return positionedNodes.map((node) => ({
       ...node,
-      px: PREVIEW_PADDING + (node.x - bounds.minX) * scale,
-      py: PREVIEW_PADDING + (node.y - bounds.minY) * scale,
+      px: PREVIEW_PADDING + offsetX + (node.x - bounds.minX) * scale,
+      py: PREVIEW_PADDING + offsetY + (node.y - bounds.minY) * scale,
     }));
   }, [bounds.maxX, bounds.maxY, bounds.minX, bounds.minY, positionedNodes]);
   const projectedNodeById = useMemo(
@@ -138,7 +151,7 @@ export function PlaylistMapPreview({
     return (
       <div className={className}>
         <div className="flex h-full items-center justify-center rounded-xl border border-zinc-700/70 bg-zinc-900/65 text-xs uppercase tracking-[0.14em] text-zinc-400">
-          Empty map
+          {t`Empty map`}
         </div>
       </div>
     );
@@ -154,8 +167,8 @@ export function PlaylistMapPreview({
       <svg
         data-testid="playlist-map-preview"
         viewBox={`0 0 ${PREVIEW_WIDTH} ${PREVIEW_HEIGHT}`}
-        className="relative z-10 h-full w-full rounded-xl border border-zinc-700/70 bg-zinc-950/75"
-        aria-label="Playlist map preview"
+        className={`${fill ? "absolute inset-0" : "relative"} z-10 h-full w-full rounded-xl border border-zinc-700/70 bg-zinc-950/75`}
+        aria-label={t`Playlist map preview`}
       >
         <rect x={0} y={0} width={PREVIEW_WIDTH} height={PREVIEW_HEIGHT} fill="#09090b" />
 

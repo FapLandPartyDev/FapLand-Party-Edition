@@ -626,7 +626,12 @@ function GameRoute() {
     return () => window.cancelAnimationFrame(rafId);
   }, [boardReady, showLaunchTransition]);
 
-  const [latestState, setLatestState] = useState<GameState>(initialState);
+  // Only the parts of the game state this route renders are kept in React state, so it does
+  // not re-render (and re-render the board) for game updates it does not show.
+  const [runtimeMusicState, setRuntimeMusicState] = useState(initialState.runtimeMusicState);
+  const [hasActiveRound, setHasActiveRound] = useState(Boolean(initialState.activeRound));
+  // Live game state from the board (its onStateChange only fires on game events).
+  const liveStateGetterRef = useRef<(() => GameState) | null>(null);
   const latestStateRef = useRef<GameState>(initialState);
   const previousStateRef = useRef<GameState | null>(initialState);
   const lastAutosaveKeyRef = useRef<string | null>(null);
@@ -665,7 +670,7 @@ function GameRoute() {
   ]);
 
   useEffect(() => {
-    const musicState = latestState.runtimeMusicState;
+    const musicState = runtimeMusicState;
     const playlistMusic = config.playlistMusic;
     if (!playlistMusic || playlistMusic.tracks.length === 0) return;
     void setGlobalMusicLoopMode(musicState.loop ? "queue" : "off");
@@ -679,16 +684,21 @@ function GameRoute() {
     pauseGlobalMusic();
   }, [
     config.playlistMusic,
-    latestState.runtimeMusicState,
+    runtimeMusicState,
     pauseGlobalMusic,
     playGlobalMusic,
     setGlobalMusicLoopMode,
     setGlobalMusicTrack,
   ]);
 
+  // True only when this run actually has a save on disk: it was resumed from one,
+  // or a snapshot was successfully written during this session.
+  const [hasRunSave, setHasRunSave] = useState(() => Boolean(savedSnapshot) && !isMapEditorTestRun);
+
   const clearRunSnapshot = useCallback(async () => {
     if (isMapEditorTestRun) return;
     await db.singlePlayerSaves.deleteByPlaylist(activePlaylist.id);
+    setHasRunSave(false);
   }, [activePlaylist.id, isMapEditorTestRun]);
 
   const persistRunSnapshot = useCallback(
@@ -713,6 +723,7 @@ function GameRoute() {
         saveMode: currentPlaylistSaveMode,
         snapshot,
       });
+      setHasRunSave(true);
       return true;
     },
     [
@@ -791,7 +802,8 @@ function GameRoute() {
       const previousState = previousStateRef.current;
       previousStateRef.current = nextState;
       latestStateRef.current = nextState;
-      setLatestState(nextState);
+      setRuntimeMusicState(nextState.runtimeMusicState);
+      setHasActiveRound(Boolean(nextState.activeRound));
 
       const checkpointNodeId = shouldAutosaveOnStateChange(
         previousState,
@@ -985,10 +997,10 @@ function GameRoute() {
       {
         id: "save-game",
         label: t`Save Game`,
-        disabled: Boolean(latestState.activeRound),
+        disabled: hasActiveRound,
         tone: "default" as const,
         onClick: () => {
-          void persistRunSnapshot(latestStateRef.current)
+          void persistRunSnapshot(liveStateGetterRef.current?.() ?? latestStateRef.current)
             .then((saved) => {
               if (saved) showSaveNotification(t`Game saved.`);
             })
@@ -1001,7 +1013,7 @@ function GameRoute() {
   }, [
     canPersistSinglePlayerSave,
     currentPlaylistSaveMode,
-    latestState.activeRound,
+    hasActiveRound,
     persistRunSnapshot,
     showSaveNotification,
   ]);
@@ -1024,6 +1036,8 @@ function GameRoute() {
         installedRounds={installedRounds}
         onGiveUp={handleBack}
         giveUpLabel={isMapEditorTestRun ? t`Back to Editor` : t`Give Up`}
+        confirmGiveUp={!isMapEditorTestRun}
+        hasRunSave={hasRunSave}
         optionsActions={optionsActions}
         allowDebugRoundControls={isMapEditorTestRun || cheatModeEnabled}
         showDevPerkMenu={isGameDevelopmentMode() || cheatModeEnabled}
@@ -1031,6 +1045,7 @@ function GameRoute() {
         onRoundPlayed={handleRoundPlayed}
         onPlaybackTelemetry={gameplayTelemetry.recordRound}
         onStateChange={handleStateChange}
+        liveStateGetterRef={liveStateGetterRef}
         onPrepareCumPoint={handlePrepareCumPoint}
         externalNotification={saveNotification}
         intermediaryLoadingPrompt={intermediaryLoadingPrompt}

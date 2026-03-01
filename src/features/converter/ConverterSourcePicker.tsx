@@ -9,6 +9,7 @@ import {
   normalizeInstallWebFunscriptUrlEnabled,
 } from "../../constants/experimentalFeatures";
 import { ConverterSelectionCard } from "./ConverterSelectionCard";
+import { pickConverterVideoResource } from "./sourceResource";
 import {
   getRoundVideoDurationMs,
   MAXIMUM_VIDEO_LENGTH_FILTER_MINUTES,
@@ -38,7 +39,35 @@ type ConverterSourcePickerProps = {
   onSearchEroScripts?: () => void;
   minimumVideoLengthMinutes: number;
   onMinimumVideoLengthChange: (minutes: number) => void;
+  /** Why the last source selection was rejected; shown inside the sticky search area. */
+  selectionError?: string | null;
 };
+
+const GRID_COLUMN_QUERIES: Array<[query: string, columns: number]> = [
+  ["(min-width: 64rem)", 3], // lg:grid-cols-3
+  ["(min-width: 40rem)", 2], // sm:grid-cols-2
+];
+
+function readGridColumns(): number {
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") return 1;
+  for (const [query, columns] of GRID_COLUMN_QUERIES) {
+    if (window.matchMedia(query).matches) return columns;
+  }
+  return 1;
+}
+
+/** Column count of the responsive card grid (mirrors its Tailwind breakpoints). */
+function useGridColumns(): number {
+  const [columns, setColumns] = useState(readGridColumns);
+  useEffect(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
+    const update = () => setColumns(readGridColumns());
+    const lists = GRID_COLUMN_QUERIES.map(([query]) => window.matchMedia(query));
+    lists.forEach((list) => list.addEventListener?.("change", update));
+    return () => lists.forEach((list) => list.removeEventListener?.("change", update));
+  }, []);
+  return columns;
+}
 
 function ConverterSourcePickerSkeleton({
   section,
@@ -117,6 +146,7 @@ export const ConverterSourcePicker: React.FC<ConverterSourcePickerProps> = React
     onSearchEroScripts,
     minimumVideoLengthMinutes,
     onMinimumVideoLengthChange,
+    selectionError = null,
   }) => {
     const { t } = useLingui();
     const [rounds, setRounds] = useState<InstalledRound[]>([]);
@@ -153,14 +183,15 @@ export const ConverterSourcePicker: React.FC<ConverterSourcePickerProps> = React
           );
 
           const standaloneRounds = allRounds.filter(
-            (round) => !round.heroId && round.resources.length > 0
+            (round) => !round.heroId && pickConverterVideoResource(round.resources) !== null
           );
           setRounds(standaloneRounds);
 
           const heroSummaries: HeroSummary[] = allHeroes
             .map((hero) => {
               const heroRounds = allRounds.filter(
-                (round) => round.heroId === hero.id && round.resources.length > 0
+                (round) =>
+                  round.heroId === hero.id && pickConverterVideoResource(round.resources) !== null
               );
               const totalDurationMs = heroRounds.reduce(
                 (sum, round) => sum + (round.endTime ?? 0) - (round.startTime ?? 0),
@@ -207,6 +238,17 @@ export const ConverterSourcePicker: React.FC<ConverterSourcePickerProps> = React
       });
     }, [minimumVideoLengthMinutes, rounds, searchQuery]);
 
+    // Keep each grid row uniform: if any card in a row has a thumbnail, the
+    // thumbnail-less cards in that row get a 16:9 placeholder instead of a strip.
+    const gridColumns = useGridColumns();
+    const posterRows = useMemo(() => {
+      const rows = new Set<number>();
+      filteredRounds.forEach((round, index) => {
+        if (round.previewImage) rows.add(Math.floor(index / gridColumns));
+      });
+      return rows;
+    }, [filteredRounds, gridColumns]);
+
     const filteredHeroes = useMemo(() => {
       const query = searchQuery.trim().toLowerCase();
       if (!query) return heroes;
@@ -218,9 +260,19 @@ export const ConverterSourcePicker: React.FC<ConverterSourcePickerProps> = React
       });
     }, [heroes, searchQuery]);
 
+    const selectionErrorAlert = selectionError ? (
+      <div
+        role="alert"
+        className="rounded-xl border border-rose-400/40 bg-rose-500/10 px-3 py-2 text-sm text-rose-100 sm:col-span-full"
+      >
+        {selectionError}
+      </div>
+    ) : null;
+
     if (section === "file") {
       return (
         <div className="space-y-4">
+          {selectionErrorAlert}
           <div className="rounded-2xl border border-purple-400/25 bg-zinc-950/55 p-5 backdrop-blur-xl">
             <h3 className="text-lg font-bold text-violet-100">
               <Trans>Local Video File</Trans>
@@ -276,6 +328,7 @@ export const ConverterSourcePicker: React.FC<ConverterSourcePickerProps> = React
     if (section === "url") {
       return (
         <div className="space-y-4">
+          {selectionErrorAlert}
           <div className="rounded-2xl border border-violet-400/25 bg-zinc-950/55 p-5 backdrop-blur-xl">
             <h3 className="text-lg font-bold text-violet-100">
               <Trans>Website Video URL</Trans>
@@ -417,63 +470,70 @@ export const ConverterSourcePicker: React.FC<ConverterSourcePickerProps> = React
 
     return (
       <div className="space-y-4">
-        <div
-          className={`grid gap-3 rounded-2xl border border-purple-400/20 bg-black/30 p-3 ${
-            section === "round"
-              ? "sm:grid-cols-[minmax(0,1fr)_16rem]"
-              : "sm:grid-cols-[minmax(0,1fr)_auto]"
-          }`}
-        >
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder={t`Search ${section === "round" ? "rounds" : "heroes"}...`}
-            className="w-full rounded-xl border border-zinc-700/80 bg-black/40 px-4 py-2 text-sm text-zinc-100 outline-none transition-colors focus:border-violet-400/60 focus:ring-2 focus:ring-violet-400/20"
-          />
-          {section === "round" ? (
-            <div className="rounded-xl border border-zinc-700/80 bg-black/40 px-3 py-2">
-              <div className="mb-1 flex items-center justify-between gap-2 text-xs">
-                <label
-                  htmlFor="converter-minimum-video-length"
-                  className="font-medium text-zinc-400"
-                >
-                  <Trans>Minimum length</Trans>
-                </label>
-                <span className="tabular-nums text-violet-200">
-                  {minimumVideoLengthMinutes > 0 ? (
-                    t`${minimumVideoLengthMinutes} min`
-                  ) : (
-                    <Trans>Any length</Trans>
-                  )}
-                </span>
+        {/* Sticky wrapper: on narrow layouts an opaque band with a little padding so
+            cards don't show above/beside the pinned bar; on desktop it's transparent. */}
+        <div className="sticky -top-6 z-20 -mx-4 bg-zinc-950 px-4 pb-3 pt-3 sm:-mx-8 sm:px-8 lg:-top-8 lg:mx-0 lg:bg-transparent lg:px-0 lg:pb-0 lg:pt-0">
+          <div
+            className={`grid gap-3 rounded-2xl border border-purple-400/20 bg-zinc-950/85 p-3 shadow-[0_8px_24px_rgba(0,0,0,0.35)] backdrop-blur-md ${
+              section === "round"
+                ? "sm:grid-cols-[minmax(0,1fr)_16rem]"
+                : "sm:grid-cols-[minmax(0,1fr)_auto]"
+            }`}
+          >
+            {selectionErrorAlert}
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder={t`Search ${section === "round" ? "rounds" : "heroes"}...`}
+              className="w-full rounded-xl border border-zinc-700/80 bg-black/40 px-4 py-2 text-sm text-zinc-100 outline-none transition-colors focus:border-violet-400/60 focus:ring-2 focus:ring-violet-400/20"
+            />
+            {section === "round" ? (
+              <div className="rounded-xl border border-zinc-700/80 bg-black/40 px-3 py-2">
+                <div className="mb-1 flex items-center justify-between gap-2 text-xs">
+                  <label
+                    htmlFor="converter-minimum-video-length"
+                    className="font-medium text-zinc-400"
+                  >
+                    <Trans>Minimum length</Trans>
+                  </label>
+                  <span className="tabular-nums text-violet-200">
+                    {minimumVideoLengthMinutes > 0 ? (
+                      t`${minimumVideoLengthMinutes} min`
+                    ) : (
+                      <Trans>Any length</Trans>
+                    )}
+                  </span>
+                </div>
+                <input
+                  id="converter-minimum-video-length"
+                  aria-label={t`Minimum video length in minutes`}
+                  type="range"
+                  min="0"
+                  max={MAXIMUM_VIDEO_LENGTH_FILTER_MINUTES}
+                  step="1"
+                  value={minimumVideoLengthMinutes}
+                  onChange={(event) =>
+                    onMinimumVideoLengthChange(event.currentTarget.valueAsNumber)
+                  }
+                  className="h-2 w-full cursor-pointer accent-violet-500"
+                />
               </div>
-              <input
-                id="converter-minimum-video-length"
-                aria-label={t`Minimum video length in minutes`}
-                type="range"
-                min="0"
-                max={MAXIMUM_VIDEO_LENGTH_FILTER_MINUTES}
-                step="1"
-                value={minimumVideoLengthMinutes}
-                onChange={(event) => onMinimumVideoLengthChange(event.currentTarget.valueAsNumber)}
-                className="h-2 w-full cursor-pointer accent-violet-500"
-              />
-            </div>
-          ) : (
-            <button
-              type="button"
-              onMouseEnter={playHoverSound}
-              onClick={() => {
-                playSelectSound();
-                setMassTrimOpen(true);
-              }}
-              disabled={heroes.length === 0}
-              className="rounded-xl border border-amber-300/60 bg-amber-500/20 px-4 py-2 text-sm font-semibold text-amber-100 hover:bg-amber-500/35 disabled:cursor-not-allowed disabled:border-zinc-700 disabled:bg-zinc-800 disabled:text-zinc-500"
-            >
-              <Trans>Mass Trim Heroes</Trans>
-            </button>
-          )}
+            ) : (
+              <button
+                type="button"
+                onMouseEnter={playHoverSound}
+                onClick={() => {
+                  playSelectSound();
+                  setMassTrimOpen(true);
+                }}
+                disabled={heroes.length === 0}
+                className="rounded-xl border border-amber-300/60 bg-amber-500/20 px-4 py-2 text-sm font-semibold text-amber-100 hover:bg-amber-500/35 disabled:cursor-not-allowed disabled:border-zinc-700 disabled:bg-zinc-800 disabled:text-zinc-500"
+              >
+                <Trans>Mass Trim Heroes</Trans>
+              </button>
+            )}
+          </div>
         </div>
 
         {isLoading ? (
@@ -489,8 +549,8 @@ export const ConverterSourcePicker: React.FC<ConverterSourcePickerProps> = React
             </div>
           ) : (
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              {filteredRounds.map((round) => {
-                const resource = round.resources[0];
+              {filteredRounds.map((round, index) => {
+                const resource = pickConverterVideoResource(round.resources);
                 const durationMs = getRoundVideoDurationMs(round);
                 return (
                   <ConverterSelectionCard
@@ -504,6 +564,7 @@ export const ConverterSourcePicker: React.FC<ConverterSourcePickerProps> = React
                     durationMs={durationMs}
                     hasFunscript={Boolean(resource?.funscriptUri)}
                     previewImage={round.previewImage}
+                    posterLayout={posterRows.has(Math.floor(index / gridColumns))}
                     previewVideoUri={resource?.videoUri ?? null}
                     previewStartTimeMs={round.startTime}
                     previewEndTimeMs={round.endTime}

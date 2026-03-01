@@ -459,8 +459,39 @@ export function SkillTreeCanvas({
       buy: (skillId) => handlersRef.current.onPurchaseSkill(skillId),
       hover: (skillId) => setHoveredSkillId(skillId),
       unhover: (skillId) => setHoveredSkillId((current) => (current === skillId ? null : current)),
+      focus: (worldX, worldY, element) => {
+        // Only keyboard focus pans; a mouse click must not move the node under the cursor.
+        if (dragRef.current.pointerId !== -1) return;
+        let keyboardFocus = true;
+        try {
+          keyboardFocus = element.matches(":focus-visible");
+        } catch {
+          // Older engines without :focus-visible: treat every focus as keyboard focus.
+        }
+        if (!keyboardFocus) return;
+        const viewportElement = viewportElementRef.current;
+        if (!viewportElement) return;
+        const bounds = viewportElement.getBoundingClientRect();
+        const nodeRect = element.getBoundingClientRect();
+        const margin = 24;
+        const fullyVisible =
+          nodeRect.left >= bounds.left + margin &&
+          nodeRect.right <= bounds.right - margin &&
+          nodeRect.top >= bounds.top + margin &&
+          nodeRect.bottom <= bounds.bottom - margin;
+        // Undo any native focus scroll of the overflow-hidden canvas; the camera owns panning.
+        if (canvasRef.current) {
+          canvasRef.current.scrollTop = 0;
+          canvasRef.current.scrollLeft = 0;
+        }
+        if (fullyVisible) return;
+        flushScheduledCamera();
+        // The tree view box is centred on the origin, so camera x/y is the world point
+        // shown at the centre of the viewport.
+        commitCamera({ x: worldX, y: worldY, scale: cameraRef.current.scale });
+      },
     }),
-    []
+    [commitCamera, flushScheduledCamera]
   );
 
   /* ─── Rendering ──────────────────────────────────────────── */
@@ -648,6 +679,8 @@ type NodeHandlers = {
   buy: (skillId: string) => void;
   hover: (skillId: string) => void;
   unhover: (skillId: string) => void;
+  /** Keyboard focus landed on a node: pan so it is fully visible. */
+  focus: (worldX: number, worldY: number, element: Element) => void;
 };
 
 /** Orbit rings, edges and gate plates: everything painted below the nodes. */
@@ -1002,8 +1035,9 @@ const SkillNode = memo(function SkillNode({
       onKeyDown={(event) => {
         if (event.key !== "Enter" && event.key !== " ") return;
         event.preventDefault();
-        handlers.selectAndBuy(node.id, info.canBuy);
+        handlers.select(node.id);
       }}
+      onFocus={(event) => handlers.focus(node.x, node.y, event.currentTarget)}
       onPointerEnter={() => handlers.hover(node.id)}
       onPointerLeave={() => handlers.unhover(node.id)}
     >

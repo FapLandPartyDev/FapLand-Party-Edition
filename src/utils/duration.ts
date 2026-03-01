@@ -45,3 +45,14 @@ export function formatDurationLabel(totalSeconds: number): string {
   }
   return `${minutes}:${String(seconds).padStart(2, "0")}`;
 }
+
+/**
+ * Like formatDurationLabel, but returns null when the duration is unknown or
+ * zero so callers can hide the chip instead of showing a misleading "0:00".
+ */
+export function formatKnownDurationLabel(totalSeconds: number | null | undefined): string | null {
+  if (typeof totalSeconds !== "number" || !Number.isFinite(totalSeconds) || totalSeconds < 1) {
+    return null;
+  }
+  return formatDurationLabel(totalSeconds);
+}

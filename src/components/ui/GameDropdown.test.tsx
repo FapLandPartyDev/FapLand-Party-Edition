@@ -63,4 +63,28 @@ describe("GameDropdown", () => {
 
     expect(handleChange).toHaveBeenCalledWith("hard");
   });
+
+  it("announces an external label with the current value and stays focusable while busy", () => {
+    render(
+      <>
+        <p id="theme-label">App Theme</p>
+        <GameDropdown
+          ariaLabelledBy="theme-label"
+          busy
+          value="verdant"
+          options={[
+            { value: "verdant", label: "Verdant" },
+            { value: "ember", label: "Ember" },
+          ]}
+          onChange={vi.fn()}
+        />
+      </>
+    );
+
+    const trigger = screen.getByRole("button", { name: "App Theme Verdant" });
+    expect(trigger.hasAttribute("disabled")).toBe(false);
+    expect(trigger.getAttribute("aria-busy")).toBe("true");
+    trigger.focus();
+    expect(document.activeElement).toBe(trigger);
+  });
 });

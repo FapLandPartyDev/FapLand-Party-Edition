@@ -10,6 +10,7 @@ export function RoundCardPreviewVideo({
   startTime,
   endTime,
   active,
+  sfwHandledByParent = false,
 }: {
   videoRef: { current: HTMLVideoElement | null };
   previewUri: string;
@@ -17,6 +18,8 @@ export function RoundCardPreviewVideo({
   startTime: number | null;
   endTime: number | null;
   active: boolean;
+  /** Set when the parent already applies Safe Mode (e.g. a revealed library card). */
+  sfwHandledByParent?: boolean;
 }) {
   const { getVideoSrc, ensurePlayableVideo, handleVideoError } = usePlayableVideoFallback();
   const previewVideoSrc = getVideoSrc(previewUri);
@@ -85,64 +88,63 @@ export function RoundCardPreviewVideo({
     video.load();
   }, [active, previewVideoSrc, videoRef]);
 
-  return (
-    <SfwGuard>
-      <video
-        ref={videoRef}
-        className={`h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.06] ${
-          previewImage
-            ? "opacity-0 group-hover/video:opacity-100 group-focus-within/video:opacity-100"
-            : ""
-        }`}
-        src={previewVideoSrc}
-        muted
-        preload={active ? "metadata" : "none"}
-        playsInline
-        poster={previewImage ?? undefined}
-        onError={() => {
-          void handleVideoError(previewUri);
-        }}
-        onLoadedMetadata={() => {
-          if (!active) return;
-          void ensurePlayableVideo(previewUri);
-          const video = videoRef.current;
-          if (!video) return;
-          const { startSec } = resolvePreviewWindow(video);
+  const video = (
+    <video
+      ref={videoRef}
+      className={`h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.06] ${
+        previewImage
+          ? "opacity-0 group-hover/video:opacity-100 group-focus-within/video:opacity-100"
+          : ""
+      }`}
+      src={previewVideoSrc}
+      muted
+      preload={active ? "metadata" : "none"}
+      playsInline
+      poster={previewImage ?? undefined}
+      onError={() => {
+        void handleVideoError(previewUri);
+      }}
+      onLoadedMetadata={() => {
+        if (!active) return;
+        void ensurePlayableVideo(previewUri);
+        const video = videoRef.current;
+        if (!video) return;
+        const { startSec } = resolvePreviewWindow(video);
+        video.currentTime = startSec;
+      }}
+      onLoadedData={() => {
+        if (!active) return;
+        const video = videoRef.current;
+        if (!video) return;
+        const { startSec } = resolvePreviewWindow(video);
+        video.currentTime = startSec;
+        void video.play().catch(() => undefined);
+      }}
+      onTimeUpdate={() => {
+        if (!active) return;
+        const video = videoRef.current;
+        if (!video) return;
+        const { startSec, endSec } = resolvePreviewWindow(video);
+        if (video.currentTime < startSec) {
           video.currentTime = startSec;
-        }}
-        onLoadedData={() => {
-          if (!active) return;
-          const video = videoRef.current;
-          if (!video) return;
-          const { startSec } = resolvePreviewWindow(video);
+          return;
+        }
+        if (endSec !== null && video.currentTime >= endSec - 0.04) {
           video.currentTime = startSec;
-          void video.play().catch(() => undefined);
-        }}
-        onTimeUpdate={() => {
-          if (!active) return;
-          const video = videoRef.current;
-          if (!video) return;
-          const { startSec, endSec } = resolvePreviewWindow(video);
-          if (video.currentTime < startSec) {
-            video.currentTime = startSec;
-            return;
+          if (video.paused) {
+            void video.play().catch(() => undefined);
           }
-          if (endSec !== null && video.currentTime >= endSec - 0.04) {
-            video.currentTime = startSec;
-            if (video.paused) {
-              void video.play().catch(() => undefined);
-            }
-          }
-        }}
-        onEnded={() => {
-          if (!active) return;
-          const video = videoRef.current;
-          if (!video) return;
-          const { startSec } = resolvePreviewWindow(video);
-          video.currentTime = startSec;
-          void video.play().catch(() => undefined);
-        }}
-      />
-    </SfwGuard>
+        }
+      }}
+      onEnded={() => {
+        if (!active) return;
+        const video = videoRef.current;
+        if (!video) return;
+        const { startSec } = resolvePreviewWindow(video);
+        video.currentTime = startSec;
+        void video.play().catch(() => undefined);
+      }}
+    />
   );
+  return sfwHandledByParent ? video : <SfwGuard>{video}</SfwGuard>;
 }

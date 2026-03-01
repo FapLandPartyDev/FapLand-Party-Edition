@@ -46,8 +46,12 @@ import { playHoverSound, playSelectSound } from "../utils/audio";
 import { MultiplayerUpdateGuard } from "../components/multiplayer/MultiplayerUpdateGuard";
 import { progression } from "../services/progression";
 
+const MULTIPLAYER_TASK_TABS = ["public", "join", "host", "server"] as const;
+
 const MultiplayerSearchSchema = z.object({
   inviteCode: z.string().optional(),
+  /** Initial tab, e.g. `/multiplayer?tab=server`. Unknown values fall back to the default. */
+  tab: z.enum(MULTIPLAYER_TASK_TABS).optional().catch(undefined),
 });
 
 type OnboardingStatus =
@@ -60,7 +64,7 @@ type OnboardingStatus =
   | "error"
   | "unavailable";
 
-type MultiplayerTaskTab = "join" | "public" | "host" | "server";
+type MultiplayerTaskTab = (typeof MULTIPLAYER_TASK_TABS)[number];
 
 type LobbyJoinRequirement = Pick<
   MultiplayerPublicLobbySummary,
@@ -205,7 +209,7 @@ function MultiplayerRoute() {
   const [allowLateJoin, setAllowLateJoin] = useState(true);
   const [advertisePublicly, setAdvertisePublicly] = useState(false);
   const [inviteCode, setInviteCode] = useState(search.inviteCode ?? "");
-  const [activeTaskTab, setActiveTaskTab] = useState<MultiplayerTaskTab>("public");
+  const [activeTaskTab, setActiveTaskTab] = useState<MultiplayerTaskTab>(search.tab ?? "public");
   const [joinPending, setJoinPending] = useState(false);
   const [createPending, setCreatePending] = useState(false);
   const [linkPending, setLinkPending] = useState(false);
@@ -217,6 +221,7 @@ function MultiplayerRoute() {
   const [newServerUrl, setNewServerUrl] = useState("");
   const [newServerAnonKey, setNewServerAnonKey] = useState("");
   const [editingServerId, setEditingServerId] = useState<string | null>(null);
+  const [endpointEditorOpen, setEndpointEditorOpen] = useState(false);
   const [editingAuthRequirement, setEditingAuthRequirement] =
     useState<MultiplayerAuthRequirement>("anonymous_only");
   const [authStatus, setAuthStatus] = useState<MultiplayerAuthStatus | null>(null);
@@ -318,7 +323,17 @@ function MultiplayerRoute() {
     };
   };
 
+  const closeServerEditor = () => {
+    setEditingServerId(null);
+    setNewServerName("");
+    setNewServerUrl("");
+    setNewServerAnonKey("");
+    setEditingAuthRequirement("anonymous_only");
+    setEndpointEditorOpen(false);
+  };
+
   const resetServerEditor = () => {
+    setEndpointEditorOpen(true);
     setEditingServerId(null);
     setNewServerName("");
     setNewServerUrl("");
@@ -332,6 +347,7 @@ function MultiplayerRoute() {
       setError(t`Built-in servers cannot be loaded into the editor.`);
       return;
     }
+    setEndpointEditorOpen(true);
     setEditingServerId(profile.id);
     setNewServerName(profile.name);
     setNewServerUrl(profile.url);
@@ -352,9 +368,8 @@ function MultiplayerRoute() {
       setAuthStatus(null);
       setOnboardingStatus("unavailable");
       setOnboardingMessage(
-        t`Online multiplayer is unavailable right now. Retry or use Advanced setup.`
+        t`Online multiplayer is unavailable right now. Retry, or pick another server in the Server tab.`
       );
-      setActiveTaskTab("server");
       return;
     }
 
@@ -371,9 +386,6 @@ function MultiplayerRoute() {
       setAuthStatus(resolvedStatus);
       setOnboardingStatus(resolvedStatus.status);
       setOnboardingMessage(resolvedStatus.message);
-      if (resolvedStatus.status === "oauth_unavailable") {
-        setActiveTaskTab("server");
-      }
       setError(null);
     } catch (bootstrapError) {
       if (bootstrapTokenRef.current !== token) return;
@@ -382,9 +394,8 @@ function MultiplayerRoute() {
       setOnboardingMessage(
         bootstrapError instanceof Error
           ? bootstrapError.message
-          : t`Failed to prepare multiplayer authentication. Retry or use Advanced setup.`
+          : t`Failed to prepare multiplayer authentication. Retry, or pick another server in the Server tab.`
       );
-      setActiveTaskTab("server");
     } finally {
       if (bootstrapTokenRef.current === token) {
         setAuthBootstrapPending(false);
@@ -435,6 +446,24 @@ function MultiplayerRoute() {
       window.clearInterval(interval);
     };
   }, [onboardingStatus, refreshPublicLobbies, selectedServer, serverConfigured]);
+
+  // Retry from the offline panel keeps that panel mounted (with a pending label) until the
+  // attempt resolves, instead of flashing the tab content while "provisioning".
+  const [serviceRetryPending, setServiceRetryPending] = useState(false);
+  const handleServiceRetry = async () => {
+    if (serviceRetryPending) return;
+    playSelectSound();
+    setServiceRetryPending(true);
+    try {
+      await refreshAuth(selectedServer, {
+        syncActive: Boolean(
+          selectedServer && selectedServer.id !== activeProfile?.id && serverConfigured
+        ),
+      });
+    } finally {
+      setServiceRetryPending(false);
+    }
+  };
 
   const handleRetryBootstrap = () => {
     void refreshAuth(selectedServer, {
@@ -668,7 +697,7 @@ function MultiplayerRoute() {
       ? t`Discord linked`
       : authStatus.isAnonymous
         ? t`Anonymous account`
-        : t`Supabase account`
+        : t`Online account`
     : t`Unknown`;
   const readinessHeadline = canPlay
     ? t`Ready to join or host`
@@ -724,7 +753,22 @@ function MultiplayerRoute() {
     { id: "host", label: t`Host Lobby`, blockedReason: taskBlockedReason.host },
     { id: "server", label: t`Server` },
   ];
-  const activeTaskBlockedReason = taskBlockedReason[activeTaskTab];
+  // The selected service can't be used at all (offline / not configured): every play tab shows
+  // the same empty state instead of per-tab "blocked" chips.
+  const serviceDown =
+    onboardingStatus === "error" ||
+    onboardingStatus === "unavailable" ||
+    (serviceRetryPending && onboardingStatus === "provisioning");
+  // "unavailable" means the endpoint has no usable URL/key, so retrying can't help.
+  const serviceUnconfigured = onboardingStatus === "unavailable";
+  const getTabLockReason = (tab: (typeof taskTabs)[number]): string | undefined => {
+    if (serviceUnconfigured) {
+      return tab.id === "join" || tab.id === "host" ? t`Needs a server` : undefined;
+    }
+    return serviceDown ? undefined : tab.blockedReason;
+  };
+  const serviceName = selectedServer?.name ?? t`the multiplayer server`;
+  const activeTaskBlockedReason = serviceDown ? undefined : taskBlockedReason[activeTaskTab];
 
   const publicLobbyCards = useMemo(
     () =>
@@ -810,9 +854,10 @@ function MultiplayerRoute() {
                   playSelectSound();
                   goBack();
                 }}
-                className="rounded-xl border border-violet-300/55 bg-violet-500/20 px-4 py-2 font-[family-name:var(--font-jetbrains-mono)] text-xs uppercase tracking-[0.2em] text-violet-100 transition-all duration-200 hover:border-violet-200/80 hover:bg-violet-500/35"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-black/30 px-3 py-2 text-sm font-semibold text-zinc-200 transition hover:border-white/30 hover:text-white"
               >
-                <Trans>Go Back</Trans>
+                <span aria-hidden="true">←</span>
+                <Trans>Back</Trans>
               </button>
               <div>
                 <p className="font-[family-name:var(--font-jetbrains-mono)] text-[0.62rem] uppercase tracking-[0.45em] text-purple-200/70">
@@ -823,16 +868,19 @@ function MultiplayerRoute() {
                 </h1>
               </div>
             </div>
-            <button
-              type="button"
-              data-controller-focus-id="multiplayer-ban-list"
-              onClick={() => {
-                void navigate({ to: "/multiplayer-bans" });
-              }}
-              className={`${actionButtonClass} border-orange-300/45 bg-orange-400/15 text-orange-100 hover:border-orange-300/70`}
-            >
-              <Trans>Host Ban List</Trans>
-            </button>
+            {/* Bans are per server, so there is nothing to manage until one is set up. */}
+            {!serviceUnconfigured && (
+              <button
+                type="button"
+                data-controller-focus-id="multiplayer-ban-list"
+                onClick={() => {
+                  void navigate({ to: "/multiplayer-bans" });
+                }}
+                className={`${actionButtonClass} border-transparent bg-transparent text-zinc-400 hover:border-white/15 hover:text-zinc-100`}
+              >
+                <Trans>Host Ban List</Trans>
+              </button>
+            )}
           </div>
 
           {error && (
@@ -896,17 +944,23 @@ function MultiplayerRoute() {
                 {badgeLabel}
               </span>
             </div>
-            <div className="flex flex-col gap-1">
-              <span className="text-xs font-semibold uppercase tracking-[0.14em] text-zinc-400">
-                <Trans>Auth</Trans>
-              </span>
-              <span className="text-sm text-zinc-200">{authModeLabel}</span>
-            </div>
+            {!serviceUnconfigured && (
+              <div className="flex flex-col gap-1">
+                <span className="text-xs font-semibold uppercase tracking-[0.14em] text-zinc-400">
+                  <Trans>Auth</Trans>
+                </span>
+                <span className="text-sm text-zinc-200">{authModeLabel}</span>
+              </div>
+            )}
             <div className="flex flex-col gap-1">
               <span className="text-xs font-semibold uppercase tracking-[0.14em] text-zinc-400">
                 <Trans>Server</Trans>
               </span>
-              <span className="text-sm text-zinc-200">{selectedServer?.name ?? t`None`}</span>
+              <span
+                className={`text-sm ${serviceUnconfigured ? "text-zinc-400" : "text-zinc-200"}`}
+              >
+                {serviceUnconfigured ? t`Not set up` : (selectedServer?.name ?? t`None`)}
+              </span>
             </div>
             <div className="flex flex-col gap-1">
               <span className="text-xs font-semibold uppercase tracking-[0.14em] text-zinc-400">
@@ -915,7 +969,7 @@ function MultiplayerRoute() {
               <span
                 className={`text-sm ${hasEnoughRounds ? "text-emerald-200" : "text-amber-200"}`}
               >
-                <Trans>{installedRoundCount} installed</Trans>
+                <Trans>{installedRoundCount} playable</Trans>
               </span>
             </div>
             <div className="flex items-end gap-2 self-end">
@@ -931,9 +985,7 @@ function MultiplayerRoute() {
                   {linkPending ? t`Opening Discord...` : t`Link Discord`}
                 </button>
               )}
-              {(onboardingStatus === "error" ||
-                onboardingStatus === "unavailable" ||
-                onboardingStatus === "oauth_unavailable") && (
+              {onboardingStatus === "oauth_unavailable" && (
                 <button
                   type="button"
                   onClick={handleRetryBootstrap}
@@ -999,45 +1051,64 @@ function MultiplayerRoute() {
             </div>
           </section>
 
-          <p className="text-lg font-extrabold tracking-tight text-violet-100">
-            {readinessHeadline}
-          </p>
-          {!canPlay && readinessDetail && (
-            <p className="-mt-5 text-sm text-zinc-400">{readinessDetail}</p>
+          {!serviceDown && (
+            <>
+              <p className="text-lg font-extrabold tracking-tight text-violet-100">
+                {readinessHeadline}
+              </p>
+              {!canPlay && readinessDetail && (
+                <p className="-mt-5 text-sm text-zinc-400">{readinessDetail}</p>
+              )}
+            </>
           )}
 
           <div className="grid gap-2 rounded-2xl border border-white/10 bg-zinc-950/45 p-2 backdrop-blur-xl sm:grid-cols-4">
             {taskTabs.map((tab) => {
               const active = activeTaskTab === tab.id;
+              const lockReason = getTabLockReason(tab);
+              const lockReasonId = `multiplayer-tab-${tab.id}-lock-reason`;
               return (
                 <button
                   key={tab.id}
                   type="button"
+                  title={lockReason}
+                  aria-describedby={lockReason ? lockReasonId : undefined}
                   onMouseEnter={playHoverSound}
                   onClick={() => {
                     playSelectSound();
                     setActiveTaskTab(tab.id);
                   }}
                   aria-pressed={active}
-                  className={`rounded-xl border px-3 py-2 text-sm font-bold uppercase tracking-[0.12em] transition ${
+                  className={`inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border px-3 py-2 text-sm font-bold uppercase tracking-[0.12em] transition ${
                     active
                       ? "border-violet-300/60 bg-violet-500/25 text-violet-50"
                       : "border-white/10 bg-black/20 text-zinc-400 hover:border-white/25 hover:text-zinc-100"
-                  }`}
+                  } ${lockReason && !active ? "opacity-60" : ""}`}
                 >
                   <span>{tab.label}</span>
-                  {tab.blockedReason && (
-                    <span
-                      className="ml-2 rounded border border-amber-300/45 bg-amber-500/15 px-1.5 py-0.5 text-[9px] text-amber-100"
+                  {lockReason && (
+                    <svg
                       aria-hidden="true"
+                      viewBox="0 0 16 16"
+                      className="h-3.5 w-3.5 shrink-0 text-zinc-500"
+                      fill="currentColor"
                     >
-                      <Trans>Blocked</Trans>
-                    </span>
+                      <path d="M8 1a3.5 3.5 0 0 0-3.5 3.5V6H4a1.5 1.5 0 0 0-1.5 1.5v6A1.5 1.5 0 0 0 4 15h8a1.5 1.5 0 0 0 1.5-1.5v-6A1.5 1.5 0 0 0 12 6h-.5V4.5A3.5 3.5 0 0 0 8 1Zm2 5H6V4.5a2 2 0 1 1 4 0V6Z" />
+                    </svg>
                   )}
                 </button>
               );
             })}
           </div>
+          {/* Lock reasons referenced by the tabs' aria-describedby (kept out of the tab names). */}
+          {taskTabs.map((tab) => {
+            const lockReason = getTabLockReason(tab);
+            return lockReason ? (
+              <span key={tab.id} id={`multiplayer-tab-${tab.id}-lock-reason`} className="sr-only">
+                {lockReason}
+              </span>
+            ) : null;
+          })}
 
           {activeTaskBlockedReason && (
             <div
@@ -1049,7 +1120,78 @@ function MultiplayerRoute() {
             </div>
           )}
 
-          {activeTaskTab === "join" && (
+          {serviceDown && activeTaskTab !== "server" && (
+            <section
+              className="animate-entrance rounded-3xl border border-white/10 bg-zinc-950/55 p-8 text-center backdrop-blur-xl"
+              data-testid="multiplayer-service-down"
+            >
+              {serviceUnconfigured ? (
+                <>
+                  <h2 className="text-xl font-extrabold tracking-tight text-zinc-100">
+                    {selectedServer?.isBuiltIn
+                      ? t`${serviceName} isn't available in this build.`
+                      : t`${serviceName} isn't set up yet.`}
+                  </h2>
+                  <p className="mt-2 text-sm text-zinc-400">
+                    {selectedServer?.isBuiltIn
+                      ? t`Add or choose your own server in the Server tab to play online.`
+                      : t`Finish its connection details in the Server tab.`}
+                  </p>
+                  <div className="mt-5 flex flex-wrap justify-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        playSelectSound();
+                        setActiveTaskTab("server");
+                      }}
+                      className={`${actionButtonClass} border-cyan-300/40 bg-cyan-400/12 text-cyan-100 hover:border-cyan-300/70`}
+                    >
+                      <Trans>Open Server tab</Trans>
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <h2 className="text-xl font-extrabold tracking-tight text-zinc-100">
+                    {t`Can't reach ${serviceName}.`}
+                  </h2>
+                  <p className="mt-2 text-sm text-zinc-400" role="status" aria-live="polite">
+                    {serviceRetryPending
+                      ? t`Trying to reconnect…`
+                      : t`Check your connection and try again.`}
+                  </p>
+                  {!serviceRetryPending && onboardingMessage ? (
+                    <p className="mx-auto mt-2 max-w-md text-xs text-zinc-500">
+                      {onboardingMessage}
+                    </p>
+                  ) : null}
+                  <div className="mt-5 flex flex-wrap justify-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => void handleServiceRetry()}
+                      aria-disabled={serviceRetryPending || undefined}
+                      aria-busy={serviceRetryPending || undefined}
+                      className={`${actionButtonClass} border-cyan-300/40 bg-cyan-400/12 text-cyan-100 hover:border-cyan-300/70 aria-disabled:cursor-wait aria-disabled:opacity-70`}
+                    >
+                      {serviceRetryPending ? t`Retrying…` : t`Retry`}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        playSelectSound();
+                        setActiveTaskTab("server");
+                      }}
+                      className={`${actionButtonClass} border-transparent bg-transparent text-zinc-400 hover:border-white/15 hover:text-zinc-100`}
+                    >
+                      <Trans>Open Server tab</Trans>
+                    </button>
+                  </div>
+                </>
+              )}
+            </section>
+          )}
+
+          {activeTaskTab === "join" && !serviceDown && (
             <section className="animate-entrance rounded-3xl border border-violet-400/25 bg-zinc-950/55 p-6 backdrop-blur-xl">
               <h2 className="text-xl font-extrabold tracking-tight text-violet-100">
                 <Trans>Join Lobby</Trans>
@@ -1103,7 +1245,7 @@ function MultiplayerRoute() {
             </section>
           )}
 
-          {activeTaskTab === "public" && (
+          {activeTaskTab === "public" && !serviceDown && (
             <section className="animate-entrance rounded-3xl border border-emerald-400/20 bg-zinc-950/55 p-6 backdrop-blur-xl">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
@@ -1153,7 +1295,7 @@ function MultiplayerRoute() {
             </section>
           )}
 
-          {activeTaskTab === "host" && (
+          {activeTaskTab === "host" && !serviceDown && (
             <section className="animate-entrance rounded-3xl border border-cyan-400/20 bg-zinc-950/55 p-6 backdrop-blur-xl">
               <h2 className="text-xl font-extrabold tracking-tight text-cyan-100">
                 <Trans>Host a Lobby</Trans>
@@ -1317,7 +1459,7 @@ function MultiplayerRoute() {
                             loadServerIntoEditor(selectedServer);
                           }}
                         >
-                          <Trans>Load Into Editor</Trans>
+                          <Trans>Edit Endpoint</Trans>
                         </button>
                       )}
                       <button
@@ -1381,136 +1523,141 @@ function MultiplayerRoute() {
                   </div>
                 </div>
 
-                <p className="text-xs font-semibold uppercase tracking-[0.14em] text-zinc-400">
-                  <Trans>Endpoint Editor</Trans>
-                  {" · "}
-                  <span className="font-normal text-zinc-500">
-                    {editingServer
-                      ? t`Editing ${editingServer.name}`
-                      : t`Create a new custom endpoint`}
-                  </span>
-                </p>
-
-                <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-                  <label className="flex flex-col gap-1.5 text-xs font-semibold uppercase tracking-[0.14em] text-zinc-400">
-                    <Trans>Server Name</Trans>
-                    <input
-                      className="w-full rounded-xl border border-white/15 bg-black/35 px-3 py-2.5 text-sm text-zinc-100 outline-none transition focus:border-violet-300/60 focus:ring-2 focus:ring-violet-400/25"
-                      value={newServerName}
-                      onChange={(event) => setNewServerName(event.target.value)}
-                      placeholder={t`My Private Server`}
-                    />
-                  </label>
-                  <label className="flex flex-col gap-1.5 text-xs font-semibold uppercase tracking-[0.14em] text-zinc-400">
-                    <Trans>Supabase URL</Trans>
-                    <input
-                      className="w-full rounded-xl border border-white/15 bg-black/35 px-3 py-2.5 text-sm text-zinc-100 outline-none transition focus:border-violet-300/60 focus:ring-2 focus:ring-violet-400/25"
-                      value={newServerUrl}
-                      onChange={(event) => setNewServerUrl(event.target.value)}
-                      placeholder={t`https://project.supabase.co`}
-                    />
-                  </label>
-                  <label className="flex flex-col gap-1.5 text-xs font-semibold uppercase tracking-[0.14em] text-zinc-400">
-                    <Trans>Anon Key</Trans>
-                    <input
-                      className="w-full rounded-xl border border-white/15 bg-black/35 px-3 py-2.5 text-sm text-zinc-100 outline-none transition focus:border-violet-300/60 focus:ring-2 focus:ring-violet-400/25"
-                      value={newServerAnonKey}
-                      onChange={(event) => setNewServerAnonKey(event.target.value)}
-                      placeholder={t`ey...`}
-                    />
-                  </label>
-                  <div className="flex flex-col gap-1.5">
+                {endpointEditorOpen && (
+                  <div className="space-y-4 rounded-2xl border border-white/10 bg-black/20 p-4">
                     <p className="text-xs font-semibold uppercase tracking-[0.14em] text-zinc-400">
-                      <Trans>Auth Requirement</Trans>
+                      <Trans>Endpoint Editor</Trans>
+                      {" · "}
+                      <span className="font-normal text-zinc-500">
+                        {editingServer
+                          ? t`Editing ${editingServer.name}`
+                          : t`Create a new custom endpoint`}
+                      </span>
                     </p>
-                    <GameDropdown
-                      value={editingAuthRequirement}
-                      options={[
-                        { value: "anonymous_only", label: t`Anonymous (Default)` },
-                        { value: "discord_required", label: t`Discord Required` },
-                        { value: "email_password_required", label: t`Email Required` },
-                      ]}
-                      onChange={(value) =>
-                        setEditingAuthRequirement(value as MultiplayerAuthRequirement)
-                      }
-                    />
-                  </div>
-                </div>
 
-                <div className="flex flex-wrap gap-2">
-                  <button
-                    type="button"
-                    className={`${actionButtonClass} border-emerald-300/45 bg-emerald-500/15 text-emerald-100 hover:border-emerald-300/70`}
-                    onClick={() => {
-                      void (async () => {
-                        try {
-                          const saved = await saveMultiplayerServerProfile({
-                            id: editingServer?.id,
-                            name: newServerName.trim() || t`Custom Server`,
-                            url: newServerUrl.trim(),
-                            anonKey: newServerAnonKey.trim(),
-                            authRequirement: editingAuthRequirement,
-                          });
-                          const reloaded = await reloadServers();
-                          const nextServer =
-                            reloaded.profiles.find((profile) => profile.id === saved.id) ?? saved;
-                          setEditingServerId(saved.id);
-                          setSelectedServerId(saved.id);
-                          await refreshAuth(nextServer, {
-                            syncActive: isLikelyConfiguredSupabaseServer(nextServer),
-                          });
-                          setError(null);
-                        } catch (saveError) {
-                          setError(
-                            saveError instanceof Error
-                              ? saveError.message
-                              : t`Failed to save server profile.`
-                          );
-                        }
-                      })();
-                    }}
-                  >
-                    {editingServer ? t`Update Endpoint` : t`Save Endpoint`}
-                  </button>
-                  <button
-                    type="button"
-                    className={`${actionButtonClass} border-sky-300/45 bg-sky-500/15 text-sky-100 hover:border-sky-300/70`}
-                    onClick={() => {
-                      void (async () => {
-                        try {
-                          const saved = await saveMultiplayerServerProfile({
-                            name: newServerName.trim() || t`Custom Server`,
-                            url: newServerUrl.trim(),
-                            anonKey: newServerAnonKey.trim(),
-                            authRequirement: editingAuthRequirement,
-                          });
-                          await reloadServers();
-                          setEditingServerId(saved.id);
-                          setSelectedServerId(saved.id);
-                          await refreshAuth(saved, {
-                            syncActive: isLikelyConfiguredSupabaseServer(saved),
-                          });
-                          setError(null);
-                        } catch (saveError) {
-                          setError(
-                            saveError instanceof Error
-                              ? saveError.message
-                              : t`Failed to save server profile.`
-                          );
-                        }
-                      })();
-                    }}
-                  >
-                    <Trans>Save as New</Trans>
-                  </button>
-                  <button
-                    type="button"
-                    className={`${actionButtonClass} border-white/20 bg-black/30 hover:border-white/40`}
-                    onClick={resetServerEditor}
-                  >
-                    <Trans>Clear Editor</Trans>
-                  </button>
-                </div>
+                    <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                      <label className="flex flex-col gap-1.5 text-xs font-semibold uppercase tracking-[0.14em] text-zinc-400">
+                        <Trans>Server Name</Trans>
+                        <input
+                          className="w-full rounded-xl border border-white/15 bg-black/35 px-3 py-2.5 text-sm text-zinc-100 outline-none transition focus:border-violet-300/60 focus:ring-2 focus:ring-violet-400/25"
+                          value={newServerName}
+                          onChange={(event) => setNewServerName(event.target.value)}
+                          placeholder={t`My Private Server`}
+                        />
+                      </label>
+                      <label className="flex flex-col gap-1.5 text-xs font-semibold uppercase tracking-[0.14em] text-zinc-400">
+                        <Trans>Supabase URL</Trans>
+                        <input
+                          className="w-full rounded-xl border border-white/15 bg-black/35 px-3 py-2.5 text-sm text-zinc-100 outline-none transition focus:border-violet-300/60 focus:ring-2 focus:ring-violet-400/25"
+                          value={newServerUrl}
+                          onChange={(event) => setNewServerUrl(event.target.value)}
+                          placeholder={t`https://project.supabase.co`}
+                        />
+                      </label>
+                      <label className="flex flex-col gap-1.5 text-xs font-semibold uppercase tracking-[0.14em] text-zinc-400">
+                        <Trans>Anon Key</Trans>
+                        <input
+                          className="w-full rounded-xl border border-white/15 bg-black/35 px-3 py-2.5 text-sm text-zinc-100 outline-none transition focus:border-violet-300/60 focus:ring-2 focus:ring-violet-400/25"
+                          value={newServerAnonKey}
+                          onChange={(event) => setNewServerAnonKey(event.target.value)}
+                          placeholder={t`ey...`}
+                        />
+                      </label>
+                      <div className="flex flex-col gap-1.5">
+                        <p className="text-xs font-semibold uppercase tracking-[0.14em] text-zinc-400">
+                          <Trans>Auth Requirement</Trans>
+                        </p>
+                        <GameDropdown
+                          value={editingAuthRequirement}
+                          options={[
+                            { value: "anonymous_only", label: t`Anonymous (Default)` },
+                            { value: "discord_required", label: t`Discord Required` },
+                            { value: "email_password_required", label: t`Email Required` },
+                          ]}
+                          onChange={(value) =>
+                            setEditingAuthRequirement(value as MultiplayerAuthRequirement)
+                          }
+                        />
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        className={`${actionButtonClass} border-emerald-300/45 bg-emerald-500/15 text-emerald-100 hover:border-emerald-300/70`}
+                        onClick={() => {
+                          void (async () => {
+                            try {
+                              const saved = await saveMultiplayerServerProfile({
+                                id: editingServer?.id,
+                                name: newServerName.trim() || t`Custom Server`,
+                                url: newServerUrl.trim(),
+                                anonKey: newServerAnonKey.trim(),
+                                authRequirement: editingAuthRequirement,
+                              });
+                              const reloaded = await reloadServers();
+                              const nextServer =
+                                reloaded.profiles.find((profile) => profile.id === saved.id) ??
+                                saved;
+                              setEditingServerId(saved.id);
+                              setSelectedServerId(saved.id);
+                              await refreshAuth(nextServer, {
+                                syncActive: isLikelyConfiguredSupabaseServer(nextServer),
+                              });
+                              setError(null);
+                            } catch (saveError) {
+                              setError(
+                                saveError instanceof Error
+                                  ? saveError.message
+                                  : t`Failed to save server profile.`
+                              );
+                            }
+                          })();
+                        }}
+                      >
+                        {editingServer ? t`Update Endpoint` : t`Save Endpoint`}
+                      </button>
+                      <button
+                        type="button"
+                        className={`${actionButtonClass} border-sky-300/45 bg-sky-500/15 text-sky-100 hover:border-sky-300/70`}
+                        onClick={() => {
+                          void (async () => {
+                            try {
+                              const saved = await saveMultiplayerServerProfile({
+                                name: newServerName.trim() || t`Custom Server`,
+                                url: newServerUrl.trim(),
+                                anonKey: newServerAnonKey.trim(),
+                                authRequirement: editingAuthRequirement,
+                              });
+                              await reloadServers();
+                              setEditingServerId(saved.id);
+                              setSelectedServerId(saved.id);
+                              await refreshAuth(saved, {
+                                syncActive: isLikelyConfiguredSupabaseServer(saved),
+                              });
+                              setError(null);
+                            } catch (saveError) {
+                              setError(
+                                saveError instanceof Error
+                                  ? saveError.message
+                                  : t`Failed to save server profile.`
+                              );
+                            }
+                          })();
+                        }}
+                      >
+                        <Trans>Save as New</Trans>
+                      </button>
+                      <button
+                        type="button"
+                        className={`${actionButtonClass} border-white/20 bg-black/30 hover:border-white/40`}
+                        onClick={closeServerEditor}
+                      >
+                        <Trans>Cancel</Trans>
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
             </section>
           )}

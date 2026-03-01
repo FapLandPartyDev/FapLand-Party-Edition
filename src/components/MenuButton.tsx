@@ -15,6 +15,8 @@ interface MenuButtonProps {
   controllerFocusId?: string;
   controllerInitial?: boolean;
   controllerBack?: boolean;
+  /** Compact renders a smaller, visually secondary button (e.g. utility actions). */
+  size?: "default" | "compact";
 }
 
 const toneClasses: Record<NonNullable<MenuButtonProps["statusTone"]>, string> = {
@@ -38,7 +40,9 @@ export const MenuButton: React.FC<MenuButtonProps> = ({
   controllerFocusId,
   controllerInitial = false,
   controllerBack = false,
+  size = "default",
 }) => {
+  const compact = size === "compact";
   const buttonRef = useRef<HTMLButtonElement>(null);
   const [isFocused, setIsFocused] = useState(false);
   const isActive = selected || isFocused;
@@ -94,15 +98,18 @@ export const MenuButton: React.FC<MenuButtonProps> = ({
       }
       className={[
         "relative w-full overflow-hidden",
-        "rounded-xl px-10 py-4",
-        "font-[family-name:var(--font-jetbrains-mono)] text-base font-bold uppercase tracking-[0.2em] sm:text-lg",
+        compact
+          ? "rounded-lg px-4 py-2.5 font-[family-name:var(--font-jetbrains-mono)] text-xs font-semibold uppercase tracking-[0.08em]"
+          : "rounded-xl px-10 py-4 font-[family-name:var(--font-jetbrains-mono)] text-base font-bold uppercase tracking-[0.1em] sm:text-lg",
         "transition-all duration-200 ease-out",
         "focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--main-menu-focus-ring)]",
         disabled ? "cursor-not-allowed opacity-55" : "group cursor-pointer",
         isActive
           ? primary
             ? "scale-[1.03] -translate-y-0.5"
-            : "scale-[1.02] -translate-y-0.5"
+            : compact
+              ? "scale-[1.02]"
+              : "scale-[1.02] -translate-y-0.5"
           : disabled
             ? ""
             : "hover:scale-[1.01]",
@@ -173,11 +180,15 @@ export const MenuButton: React.FC<MenuButtonProps> = ({
 
       <div className="absolute inset-0 rounded-xl bg-white/[0.02]" />
 
-      <span className="relative z-10 flex items-center justify-center gap-3">
+      <span
+        className={`relative z-10 flex items-center justify-center ${compact ? "gap-1.5" : "gap-3"}`}
+      >
         <span
           className={[
-            "text-xs transition-all duration-200",
-            isActive ? "w-3 opacity-100" : "w-0 opacity-0",
+            compact
+              ? "text-[0.55rem] transition-all duration-200"
+              : "text-xs transition-all duration-200",
+            isActive ? (compact ? "w-2 opacity-100" : "w-3 opacity-100") : "w-0 opacity-0",
             primary ? "" : "text-zinc-400",
           ].join(" ")}
           style={{ color: primary ? "var(--main-menu-primary-arrow)" : undefined }}
@@ -188,13 +199,7 @@ export const MenuButton: React.FC<MenuButtonProps> = ({
         <span
           className={[
             "flex items-center gap-3 transition-colors duration-200",
-            primary
-              ? isActive
-                ? ""
-                : ""
-              : isActive
-                ? "text-white"
-                : "text-zinc-400",
+            primary ? (isActive ? "" : "") : isActive ? "text-white" : "text-zinc-400",
           ].join(" ")}
           style={{
             color: primary
@@ -204,25 +209,27 @@ export const MenuButton: React.FC<MenuButtonProps> = ({
               : undefined,
           }}
         >
-          <span className="flex flex-col items-start gap-1">
+          <span className={`flex flex-col gap-1 ${compact ? "items-center" : "items-start"}`}>
             <span className="flex items-center gap-3">
               <span>{label}</span>
               {badge && (
                 <span
-                  className={`rounded border px-2 py-0.5 text-[0.6rem] font-bold tracking-[0.14em] ${toneClasses[statusTone]}`}
+                  className={`rounded border px-2 py-0.5 text-[0.6rem] font-bold tracking-[0.08em] ${toneClasses[statusTone]}`}
                 >
                   {badge}
                 </span>
               )}
             </span>
             {subLabel && (
-              <span className="text-[0.58rem] font-medium uppercase tracking-[0.18em] text-zinc-300/75">
+              <span
+                className={`font-medium uppercase tracking-[0.08em] text-zinc-300/75 ${compact ? "text-[0.5rem]" : "text-[0.58rem]"}`}
+              >
                 {subLabel}
               </span>
             )}
           </span>
           {experimental && (
-            <span className="relative flex items-center justify-center rounded border border-amber-500/50 bg-amber-500/20 px-2 py-0.5 text-[0.6rem] font-bold uppercase tracking-[0.15em] text-amber-300 shadow-[0_0_10px_rgba(245,158,11,0.2)]">
+            <span className="relative flex items-center justify-center rounded border border-amber-500/50 bg-amber-500/20 px-2 py-0.5 text-[0.6rem] font-bold uppercase tracking-[0.08em] text-amber-300 shadow-[0_0_10px_rgba(245,158,11,0.2)]">
               <span className="absolute inset-0 overflow-hidden rounded bg-[repeating-linear-gradient(45deg,transparent,transparent_4px,rgba(245,158,11,0.1)_4px,rgba(245,158,11,0.1)_8px)]" />
               <span className="relative z-10 animate-pulse">
                 <Trans>Experimental</Trans>

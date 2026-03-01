@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatDurationLabel, getRoundDurationSec } from "./duration";
+import { formatDurationLabel, formatKnownDurationLabel, getRoundDurationSec } from "./duration";
 
 describe("getRoundDurationSec", () => {
   it("uses explicit round trim when present", () => {
@@ -63,5 +63,19 @@ describe("formatDurationLabel", () => {
   it("returns unknown for invalid input", () => {
     expect(formatDurationLabel(Number.NaN)).toBe("Unknown duration");
     expect(formatDurationLabel(-1)).toBe("Unknown duration");
+  });
+});
+
+describe("formatKnownDurationLabel", () => {
+  it("hides unknown or zero durations", () => {
+    expect(formatKnownDurationLabel(0)).toBeNull();
+    expect(formatKnownDurationLabel(0.4)).toBeNull();
+    expect(formatKnownDurationLabel(-5)).toBeNull();
+    expect(formatKnownDurationLabel(Number.NaN)).toBeNull();
+    expect(formatKnownDurationLabel(null)).toBeNull();
+  });
+
+  it("formats known durations", () => {
+    expect(formatKnownDurationLabel(423)).toBe("7:03");
   });
 });

@@ -453,7 +453,7 @@ describe("Settings music section", () => {
 
   it("opens the enhancement settings and toggles a new pattern independently of its preview", async () => {
     render(<SettingsPage />);
-    fireEvent.click(screen.getByRole("button", { name: /Auto enhance script/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Auto-Enhance Scripts/ }));
 
     const preview = screen.getByRole("button", { name: "Double rebound" });
     expect(screen.getByRole("button", { name: "Stair-step rise" })).toBeTruthy();
@@ -574,12 +574,10 @@ describe("Settings music section", () => {
   it("shows language selection in general settings and system language in experimental settings", async () => {
     render(<SettingsPage />);
 
-    expect(
-      screen.getByText(
-        "Choose the language used for app labels, dialogs, and safe mode prompts. English stays the default unless the experimental system language option is enabled."
-      )
-    ).toBeDefined();
-    expect(screen.getByText("Language / Language")).toBeDefined();
+    expect(screen.getByText("Language used across the app.")).toBeDefined();
+    // English UI shows a single "Language" heading (the "/ Language" hint is for non-English UIs).
+    expect(screen.getByText("Language")).toBeDefined();
+    expect(screen.queryByText("Language / Language")).toBeNull();
     expect(screen.queryByRole("switch", { name: "Toggle Use System Language" })).toBeNull();
 
     fireEvent.click(screen.getAllByRole("button", { name: /Experimental/ })[0]!);
@@ -590,7 +588,7 @@ describe("Settings music section", () => {
           name: "Toggle Use System Language",
         })
       ).toBeDefined();
-      expect(screen.queryByText("Language / Language")).toBeNull();
+      expect(screen.queryByText("Language used across the app.")).toBeNull();
     });
   });
 
@@ -1069,7 +1067,7 @@ describe("Settings music section", () => {
       expect(screen.queryByText("Loading...")).toBeNull();
     });
 
-    fireEvent.click(screen.getByRole("button", { name: /Advanced/ }));
+    fireEvent.click(screen.getByRole("button", { name: /External Tools/ }));
 
     await screen.findByText("Program Versions");
     expect(screen.getByText("/bundle/ffmpeg")).toBeDefined();
@@ -1084,7 +1082,6 @@ describe("Settings music section", () => {
 
     fireEvent.click(screen.getAllByRole("button", { name: /Auto \(Default\)/ })[0]!);
     fireEvent.click(screen.getByRole("option", { name: "System Only" }));
-    fireEvent.click(screen.getAllByRole("button", { name: "Save" })[0]!);
     await waitFor(() => {
       expect(vi.mocked(trpc.store.set.mutate)).toHaveBeenCalledWith({
         key: "hash.videophash.ffmpegSourcePreference",
@@ -1095,7 +1092,6 @@ describe("Settings music section", () => {
 
     fireEvent.click(screen.getAllByRole("button", { name: /Auto \(Default\)/ })[0]!);
     fireEvent.click(screen.getByRole("option", { name: "System Only" }));
-    fireEvent.click(screen.getAllByRole("button", { name: "Save" })[1]!);
     await waitFor(() => {
       expect(vi.mocked(trpc.store.set.mutate)).toHaveBeenCalledWith({
         key: "webVideo.ytDlpBinaryPreference",
@@ -1135,7 +1131,7 @@ describe("Settings music section", () => {
     });
 
     render(<SettingsPage />);
-    fireEvent.click(screen.getByRole("button", { name: /Advanced/ }));
+    fireEvent.click(screen.getByRole("button", { name: /External Tools/ }));
 
     await screen.findAllByText("Unavailable");
     expect(screen.getAllByText("ffmpeg missing")[0]).toBeDefined();

@@ -1,5 +1,20 @@
 # What's New
 
+## v0.6.34-beta.1
+
+### Changed
+
+- **Much faster** — the game board holds a steady framerate instead of stuttering, video rounds use a fraction of the CPU, and the main menu draws its background far more cheaply. Everything looks and works the same; the gains are biggest on high-refresh displays and laptops.
+- **Hardware video decoding on Linux** — on AMD and Intel graphics, round videos are now decoded by the GPU. Safe Mode and the "Disable accelerated video decode" and "Disable Zero-Copy Rendering" settings still turn it off.
+- **Cleaner menus** — the main menu, single-player setup, settings, library and onboarding were reworked to be simpler and clearer: settings save instantly, the library uses even card grids with clearer search and grouping, and empty or offline screens explain what to do next. The window can no longer be made smaller than 900×600.
+
+### Fixed
+
+- **Finish reports** — reporting a finish at a cum point no longer loops, cancelling a finish report no longer freezes the round with a device connected, and Escape on the finish dialog no longer records a result.
+- **Paid pause** — clicking the faded toolbar or pressing pause twice no longer spends a charge.
+
+---
+
 ## v0.6.33
 
 ### Added

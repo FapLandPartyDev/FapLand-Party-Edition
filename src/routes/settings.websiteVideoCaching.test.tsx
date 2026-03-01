@@ -3,7 +3,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { WEBSITE_VIDEO_CACHE_ROOT_PATH_KEY } from "../constants/websiteVideoCacheSettings";
 
 const mocks = vi.hoisted(() => {
-  const search = { section: undefined as string | undefined };
+  const search = {
+    section: undefined as string | undefined,
+    focus: undefined as string | undefined,
+  };
 
   return {
     search,
@@ -331,6 +334,8 @@ describe("Settings website video caching", () => {
   beforeEach(() => {
     cleanup();
     vi.clearAllMocks();
+    mocks.search.section = undefined;
+    mocks.search.focus = undefined;
 
     window.electronAPI = {
       file: {
@@ -545,5 +550,80 @@ describe("Settings website video caching", () => {
         target: "website-video-cache",
       });
     });
+  });
+
+  it("deep-links to the website video cache card and flags runs with failures", async () => {
+    vi.mocked(db.webVideoCache.getScanStatus).mockResolvedValue({
+      state: "done",
+      triggeredBy: "manual",
+      startedAt: null,
+      finishedAt: null,
+      totalCount: 123,
+      completedCount: 0,
+      skippedCount: 123,
+      failedCount: 123,
+      currentRoundName: null,
+      lastMessage: null,
+      errors: [
+        {
+          resourceId: "res-1",
+          roundId: "round-1",
+          roundName: "Broken Round",
+          url: "https://example.com/video",
+          reason: "HTTP 404",
+        },
+      ],
+    } as unknown as Awaited<ReturnType<typeof db.webVideoCache.getScanStatus>>);
+    const scrollIntoView = vi.fn();
+    Element.prototype.scrollIntoView = scrollIntoView;
+    mocks.search.focus = "website-video-cache";
+
+    render(<SettingsPage />);
+
+    expect(await screen.findByText("Finished with failures")).toBeDefined();
+    expect(screen.queryByText("Complete")).toBeNull();
+    expect(screen.getByRole("button", { name: "Retry caching" })).toBeDefined();
+    expect(screen.getByText("Show failed videos (123)")).toBeDefined();
+    expect(screen.getByText("Broken Round")).toBeDefined();
+    expect(screen.getByText("HTTP 404")).toBeDefined();
+    expect(screen.getByText("…and 122 more")).toBeDefined();
+    await waitFor(() => {
+      expect(scrollIntoView).toHaveBeenCalled();
+      expect(
+        document
+          .getElementById("settings-website-video-cache")
+          ?.getAttribute("data-settings-highlight")
+      ).toBe("true");
+    });
+  });
+
+  it("shows the scan-wide reason when the whole caching run fails", async () => {
+    vi.mocked(db.webVideoCache.getScanStatus).mockResolvedValue({
+      state: "error",
+      startedAt: null,
+      finishedAt: null,
+      totalCount: 0,
+      completedCount: 0,
+      skippedCount: 0,
+      failedCount: 0,
+      currentRoundName: null,
+      currentUrl: null,
+      errors: [
+        {
+          resourceId: "scan",
+          roundId: "scan",
+          roundName: "Website Video Scan",
+          url: "",
+          reason: "yt-dlp binary not found",
+        },
+      ],
+    } as unknown as Awaited<ReturnType<typeof db.webVideoCache.getScanStatus>>);
+    mocks.search.section = "app";
+
+    render(<SettingsPage />);
+
+    expect(await screen.findByText("Caching stopped: yt-dlp binary not found")).toBeDefined();
+    expect(screen.queryByText(/Show failed videos/)).toBeNull();
+    expect(screen.getByRole("button", { name: "Retry caching" })).toBeDefined();
   });
 });

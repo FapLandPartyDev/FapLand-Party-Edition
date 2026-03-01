@@ -73,7 +73,7 @@ export function SkillDetailPanel({
   const currentAmount = skill.modifier ? skill.modifier.amountPerRank * rank : null;
 
   return (
-    <aside className="flex h-full flex-col gap-4 overflow-y-auto rounded-3xl border border-white/10 bg-zinc-950/80 p-5 backdrop-blur-xl">
+    <aside className="flex h-full flex-col gap-4 overflow-y-auto rounded-3xl border border-white/10 bg-zinc-950/80 p-5">
       <div>
         <div className="flex items-start gap-3">
           <span

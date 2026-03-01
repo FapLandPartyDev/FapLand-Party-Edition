@@ -33,6 +33,23 @@ function toHeroDisplayName(round: RoundLibraryEntry): string {
   return heroName.length > 0 ? heroName : "Unknown Hero";
 }
 
+/**
+ * Places every standalone (ungrouped) round in one block after all groups,
+ * keeping the incoming sort order within each part. The grid renders that block
+ * under a single "Other rounds" header, and range selection walks the same order.
+ */
+function moveStandaloneRowsLast<TRound extends RoundLibraryEntry>(
+  rows: RoundRenderRow<TRound>[]
+): RoundRenderRow<TRound>[] {
+  const groups: RoundRenderRow<TRound>[] = [];
+  const standalone: RoundRenderRow<TRound>[] = [];
+  for (const row of rows) {
+    if (row.kind === "standalone") standalone.push(row);
+    else groups.push(row);
+  }
+  return groups.length === 0 || standalone.length === 0 ? rows : [...groups, ...standalone];
+}
+
 export function buildRoundRenderRows<TRound extends RoundLibraryEntry>(
   visibleRounds: TRound[]
 ): RoundRenderRow<TRound>[] {
@@ -77,7 +94,7 @@ export function buildRoundRenderRowsWithOptions<TRound extends RoundLibraryEntry
       }
     }
 
-    return rows;
+    return moveStandaloneRowsLast(rows);
   }
 
   const rows: RoundRenderRow<TRound>[] = [];
@@ -106,5 +123,5 @@ export function buildRoundRenderRowsWithOptions<TRound extends RoundLibraryEntry
     rows.push(nextGroup);
   }
 
-  return rows;
+  return moveStandaloneRowsLast(rows);
 }

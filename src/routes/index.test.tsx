@@ -27,6 +27,8 @@ const mocks = vi.hoisted(() => ({
   getCumLoadCount: vi.fn(async () => 0),
   countInstalled: vi.fn(async () => 0),
   getProgressionProfile: vi.fn(async () => ({ level: 1, totalXp: 0 })),
+  getInstallScanStatus: vi.fn(async (): Promise<unknown> => null),
+  getWebVideoScanStatus: vi.fn(async (): Promise<unknown> => null),
   appUpdate: {
     state: {
       status: "idle",
@@ -132,6 +134,12 @@ vi.mock("../services/db", () => ({
     round: {
       countInstalled: mocks.countInstalled,
     },
+    install: {
+      getScanStatus: mocks.getInstallScanStatus,
+    },
+    webVideoCache: {
+      getScanStatus: mocks.getWebVideoScanStatus,
+    },
   },
 }));
 
@@ -196,6 +204,9 @@ describe("Home route update menu", () => {
     mocks.appUpdate.systemMessage = "No update check has run yet.";
     mocks.appUpdate.triggerPrimaryAction.mockClear();
     mocks.sfwModeEnabled = false;
+    mocks.handy = { connected: false, isConnecting: false, error: null, connectionKey: "" };
+    mocks.getInstallScanStatus.mockResolvedValue(null);
+    mocks.getWebVideoScanStatus.mockResolvedValue(null);
     vi.mocked(trpc.store.get.query).mockResolvedValue(true);
     vi.spyOn(window, "open").mockImplementation(() => null);
 
@@ -292,9 +303,9 @@ describe("Home route update menu", () => {
       expect(screen.getByText("Level 2")).toBeDefined();
       expect(screen.getByText("50 / 127 XP")).toBeDefined();
       expect(screen.getByRole("progressbar", { name: "Level 2 progress" })).toBeDefined();
-      expect(
-        screen.getByRole("button", { name: "Progression & Skill Tree" }).textContent
-      ).toBe("Progression & Skill Tree");
+      expect(screen.getByRole("button", { name: "Progression & Skill Tree" }).textContent).toBe(
+        "Progression & Skill Tree"
+      );
     });
   });
 
@@ -323,9 +334,7 @@ describe("Home route update menu", () => {
     render(<Component />);
 
     await waitFor(() => {
-      expect(screen.getByTestId("home-route").getAttribute("data-main-menu-theme")).toBe(
-        "classic"
-      );
+      expect(screen.getByTestId("home-route").getAttribute("data-main-menu-theme")).toBe("classic");
     });
   });
 
@@ -341,9 +350,7 @@ describe("Home route update menu", () => {
     window.dispatchEvent(new CustomEvent(MENU_THEME_CHANGED_EVENT, { detail: "verdant" }));
 
     await waitFor(() => {
-      expect(screen.getByTestId("home-route").getAttribute("data-main-menu-theme")).toBe(
-        "verdant"
-      );
+      expect(screen.getByTestId("home-route").getAttribute("data-main-menu-theme")).toBe("verdant");
     });
   });
 
@@ -368,6 +375,35 @@ describe("Home route update menu", () => {
       expect(screen.getByText("v0.1.3")).toBeDefined();
       expect(mocks.appUpdate.triggerPrimaryAction).toHaveBeenCalledTimes(1);
     });
+  });
+
+  it("labels best-score flags with text chips and hides an empty load counter", async () => {
+    mocks.getLocalHighscore.mockResolvedValue({
+      highscore: 900,
+      highscoreCheatMode: true,
+      highscoreAssisted: true,
+      highscoreAssistedSaveMode: "checkpoint",
+    } as never);
+    mocks.getCumLoadCount.mockResolvedValue(0);
+
+    const Component = (Route as unknown as { component: () => ReactElement }).component;
+    render(<Component />);
+
+    await waitFor(() => {
+      expect(screen.getByText("Cheat mode")).toBeDefined();
+      expect(screen.getByText("Assisted")).toBeDefined();
+    });
+    expect(screen.queryByText(/total/i)).toBeNull();
+    expect(screen.queryByText(/Cum loads/i)).toBeNull();
+  });
+
+  it("quits the app from the Quit button", () => {
+    const Component = (Route as unknown as { component: () => ReactElement }).component;
+    render(<Component />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Quit" }));
+
+    expect(mocks.closeWindow).toHaveBeenCalledTimes(1);
   });
 
   it("opens the bug report thread from the home menu", () => {
@@ -427,7 +463,7 @@ describe("Home route update menu", () => {
 
     const multiplayerButton = screen.getByRole("button", { name: /Multiplayer/i });
     expect(multiplayerButton.hasAttribute("disabled")).toBe(true);
-    expect(screen.getByText("Blocked By SFW Mode")).toBeDefined();
+    expect(screen.getByText("Unavailable in Safe Mode")).toBeDefined();
   });
 
   it("hides the cum load counter while sfw mode is enabled", () => {
@@ -453,8 +489,56 @@ describe("Home route update menu", () => {
     render(<Component />);
 
     expect(screen.queryByRole("heading", { name: /fap land/i })).toBeNull();
-    expect(screen.getByRole("heading", { name: /safe mode/i })).toBeDefined();
+    expect(screen.getByRole("heading", { name: "F LAND" })).toBeDefined();
     expect(screen.queryByText(/party edition/i)).toBeNull();
-    expect(screen.getByText(/safe experience/i)).toBeDefined();
+    expect(screen.getByText("Safe Mode")).toBeDefined();
+  });
+
+  it("does not raise an alert when the update feed is not configured", async () => {
+    mocks.appUpdate.state = {
+      ...mocks.appUpdate.state,
+      status: "error",
+      errorMessage: "Update feed is not configured.",
+    };
+
+    const Component = (Route as unknown as { component: () => ReactElement }).component;
+    render(<Component />);
+
+    await waitFor(() => expect(mocks.getInstallScanStatus).toHaveBeenCalled());
+    expect(screen.queryByTestId("home-system-issues")).toBeNull();
+    expect(screen.queryByText(/not configured/i)).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: /System details/i }));
+    expect(screen.getByText("Not configured")).toBeDefined();
+  });
+
+  it("surfaces a disconnected TheHandy and partial web video caching as actionable rows", async () => {
+    mocks.handy = { connected: false, isConnecting: false, error: null, connectionKey: "abc" };
+    mocks.getWebVideoScanStatus.mockResolvedValue({
+      state: "done",
+      startedAt: null,
+      finishedAt: null,
+      totalCount: 10,
+      completedCount: 7,
+      skippedCount: 0,
+      failedCount: 3,
+      currentRoundName: null,
+      currentUrl: null,
+      errors: [],
+    });
+
+    const Component = (Route as unknown as { component: () => ReactElement }).component;
+    render(<Component />);
+
+    expect(screen.getByText("TheHandy is disconnected")).toBeDefined();
+    await waitFor(() => {
+      expect(screen.getByText("3 web videos not cached")).toBeDefined();
+    });
+
+    fireEvent.click(screen.getByText("3 web videos not cached"));
+    expect(mocks.navigate).toHaveBeenCalledWith({
+      to: "/settings",
+      search: { focus: "website-video-cache" },
+    });
   });
 });

@@ -31,9 +31,18 @@ export function getPlaylistBoardMode(playlist: StoredPlaylist): PlaylistBoardMod
   return "linear";
 }
 
+function finiteCount(value: unknown): number | null {
+  return typeof value === "number" && Number.isFinite(value) ? Math.max(0, Math.floor(value)) : null;
+}
+
 /**
- * Best-effort count of playable rounds/nodes for display on a picker card.
- * Returns 0 when the board config does not expose a meaningful count.
+ * Count of round tiles on the board, matching `describePlaylistBoard`
+ * (used by single-player setup) so every screen shows the same number:
+ * - linear: board fields minus safe points (rounds not explicitly assigned
+ *   are drawn from the library at runtime, so they still count)
+ * - graph: round + random-round nodes
+ * - endless: round tiles in the initial batch (minus safe points and perk nodes)
+ * Falls back defensively when the config is malformed.
  */
 export function getPlaylistRoundCount(playlist: StoredPlaylist): number {
   const boardConfig = playlist.config?.boardConfig;
@@ -41,8 +50,19 @@ export function getPlaylistRoundCount(playlist: StoredPlaylist): number {
 
   switch (getPlaylistBoardMode(playlist)) {
     case "linear": {
-      const order = (boardConfig as { normalRoundOrder?: unknown[] }).normalRoundOrder;
-      return Array.isArray(order) ? order.length : 0;
+      const linear = boardConfig as {
+        totalIndices?: unknown;
+        safePointIndices?: unknown;
+        normalRoundOrder?: unknown;
+      };
+      const totalIndices = finiteCount(linear.totalIndices);
+      if (totalIndices !== null) {
+        const safePoints = Array.isArray(linear.safePointIndices)
+          ? linear.safePointIndices.length
+          : 0;
+        return Math.max(0, totalIndices - safePoints);
+      }
+      return Array.isArray(linear.normalRoundOrder) ? linear.normalRoundOrder.length : 0;
     }
     case "graph": {
       const nodes = (boardConfig as { nodes?: Array<{ kind?: string }> }).nodes;
@@ -55,10 +75,18 @@ export function getPlaylistRoundCount(playlist: StoredPlaylist): number {
       }, 0);
     }
     case "endless": {
-      const batchSize = (boardConfig as { initialBatchSize?: unknown }).initialBatchSize;
-      return typeof batchSize === "number" && Number.isFinite(batchSize)
-        ? Math.max(0, Math.floor(batchSize))
-        : 0;
+      const endless = boardConfig as {
+        initialBatchSize?: unknown;
+        safePointEveryN?: unknown;
+        perkNodeEveryN?: unknown;
+      };
+      const batchSize = finiteCount(endless.initialBatchSize);
+      if (batchSize === null) return 0;
+      const safeEvery = finiteCount(endless.safePointEveryN);
+      const perkEvery = finiteCount(endless.perkNodeEveryN);
+      const safePoints = safeEvery ? Math.floor(batchSize / safeEvery) : 0;
+      const perkNodes = perkEvery ? Math.floor(batchSize / perkEvery) : 0;
+      return Math.max(0, batchSize - safePoints - perkNodes);
     }
     default:
       return 0;

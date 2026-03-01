@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { pickConverterVideoResource } from "./sourceResource";
 import { useLingui } from "@lingui/react/macro";
 import { loadFunscriptTimeline, type FunscriptAction } from "../../game/media/playback";
 import { converter } from "../../services/converter";
@@ -182,6 +183,8 @@ export function useConverterState(searchParams: ConverterSearchParams) {
   const pendingInstalledSegmentsRef = useRef<SegmentDraft[] | null>(null);
   const hasAppliedPreselectedSourceRef = useRef(false);
   const sourceLoadTokenRef = useRef(0);
+  // Identifies the latest source selection; results of superseded lookups are ignored.
+  const selectionRequestRef = useRef(0);
 
   const [sourceMode, setSourceMode] = useState<"local" | "installed">("installed");
   const [videoUri, setVideoUri] = useState("");
@@ -286,18 +289,27 @@ export function useConverterState(searchParams: ConverterSearchParams) {
 
   const selectRoundAndEdit = useCallback(
     async (roundId: string, options?: { silent?: boolean }) => {
-      const rounds = await db.round.findInstalled(true);
+      const requestId = ++selectionRequestRef.current;
+      setError(null);
+      let rounds: Awaited<ReturnType<typeof db.round.findInstalled>>;
+      try {
+        rounds = await db.round.findInstalled(true);
+      } catch (loadError) {
+        if (selectionRequestRef.current !== requestId) return;
+        console.error("Failed to load the selected round", loadError);
+        setError(t`Could not load the selected round.`);
+        return;
+      }
+      if (selectionRequestRef.current !== requestId) return;
       const round = rounds.find((r) => r.id === roundId);
       if (!round) {
-        setError("Round not found.");
+        setError(t`Round not found.`);
         return;
       }
 
-      const resource =
-        round.resources.find((entry) => !entry.disabled && entry.videoUri.trim().length > 0) ??
-        round.resources.find((entry) => entry.videoUri.trim().length > 0);
+      const resource = pickConverterVideoResource(round.resources);
       if (!resource) {
-        setError("Round has no usable video resource.");
+        setError(t`This round has no usable video, so it can't be converted.`);
         return;
       }
 
@@ -354,33 +366,43 @@ export function useConverterState(searchParams: ConverterSearchParams) {
       }
       setStep("edit");
     },
-    [syncUndoState]
+    [syncUndoState, t]
   );
 
   const selectHeroAndEdit = useCallback(
     async (heroId: string) => {
-      const heroes = await db.hero.findMany();
+      const requestId = ++selectionRequestRef.current;
+      setError(null);
+      let heroes: Awaited<ReturnType<typeof db.hero.findMany>>;
+      let rounds: Awaited<ReturnType<typeof db.round.findInstalled>>;
+      try {
+        [heroes, rounds] = await Promise.all([db.hero.findMany(), db.round.findInstalled(true)]);
+      } catch (loadError) {
+        if (selectionRequestRef.current !== requestId) return;
+        console.error("Failed to load the selected hero", loadError);
+        setError(t`Could not load the selected hero.`);
+        return;
+      }
+      if (selectionRequestRef.current !== requestId) return;
       const hero = heroes.find((h) => h.id === heroId);
       if (!hero) {
-        setError("Hero not found.");
+        setError(t`Hero not found.`);
         return;
       }
 
-      const rounds = await db.round.findInstalled(true);
-      const heroRounds = rounds.filter((r) => r.heroId === heroId && r.resources.length > 0);
+      const heroRounds = rounds.filter(
+        (r) => r.heroId === heroId && pickConverterVideoResource(r.resources) !== null
+      );
 
       if (heroRounds.length === 0) {
-        setError("Hero has no rounds with usable resources.");
+        setError(t`This hero has no rounds with a usable video, so it can't be converted.`);
         return;
       }
 
       const firstRound = heroRounds[0];
-      const resource =
-        firstRound?.resources.find(
-          (entry) => !entry.disabled && entry.videoUri.trim().length > 0
-        ) ?? firstRound?.resources.find((entry) => entry.videoUri.trim().length > 0);
+      const resource = pickConverterVideoResource(firstRound?.resources);
       if (!resource || !firstRound) {
-        setError("Hero rounds have no usable video resource.");
+        setError(t`This hero's rounds have no usable video, so it can't be converted.`);
         return;
       }
 
@@ -430,10 +452,20 @@ export function useConverterState(searchParams: ConverterSearchParams) {
       playSelectSound();
       setStep("edit");
     },
-    [syncUndoState]
+    [syncUndoState, t]
   );
 
+  /**
+   * Scopes selection errors to the current source tab/request: clears the error
+   * and invalidates any in-flight round/hero lookup so it can't apply late.
+   */
+  const resetSourceSelection = useCallback(() => {
+    selectionRequestRef.current += 1;
+    setError(null);
+  }, []);
+
   const selectLocalAndEdit = useCallback(async () => {
+    selectionRequestRef.current += 1;
     const path = await window.electronAPI.dialog.selectConverterVideoFile();
     if (!path) return;
     sourceLoadTokenRef.current += 1;
@@ -514,6 +546,7 @@ export function useConverterState(searchParams: ConverterSearchParams) {
 
   const selectWebsiteAndEdit = useCallback(
     async (nextVideoUri: string, nextFunscriptUri: string | null) => {
+      selectionRequestRef.current += 1;
       const normalizedVideoUri = nextVideoUri.trim();
       const normalizedFunscriptUri = nextFunscriptUri?.trim() || null;
       if (!normalizedVideoUri) {
@@ -2972,6 +3005,7 @@ export function useConverterState(searchParams: ConverterSearchParams) {
     sourceSummary,
     message,
     error,
+    resetSourceSelection,
     showHotkeys,
     toggleHotkeys,
     showHotkeysOverlay,

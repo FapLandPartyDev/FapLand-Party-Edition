@@ -256,8 +256,8 @@ if (remoteDebuggingPort !== null) {
 
 // GPU rendering flags — GPU-agnostic by default, but configurable because some
 // NVIDIA/Chromium driver paths can fail in the compositor or video surface.
-// Note: VA-API hardware video decode flags (VaapiVideoDecodeLinuxGL/VaapiVideoDecoder) are
-// Intel/AMD-only on Linux and are intentionally omitted; they cause issues on Nvidia.
+// Note: VA-API hardware video decode (AcceleratedVideoDecodeLinuxGL) is Intel/AMD-only on
+// Linux; applyGraphicsCompatibilityFlags turns it on only when no NVIDIA GPU is present.
 // For Nvidia on Linux, hardware video decode inside Chromium is not supported.
 // The decode throughput improvement comes from the FFmpeg NVDEC path in mediaResponse.ts.
 const graphicsCompatibilityFlags = applyGraphicsCompatibilityFlags();
@@ -843,6 +843,10 @@ async function createWindow(): Promise<BrowserWindow> {
   const mainWindow = new BrowserWindow({
     width: 1280,
     height: 800,
+    // Below this size the board, HUD and menus can no longer share the window
+    // without overlapping; keep layouts within a range we actually design for.
+    minWidth: 900,
+    minHeight: 600,
     title: "Fap Land",
     webPreferences: {
       preload: path.join(__dirname, "preload.cjs"),

@@ -161,17 +161,23 @@ function getKindLabel(kind: string): string {
     case "start":
       return i18n._({ id: "gameboard.kind.start", message: "START" });
     case "path":
-      return i18n._({ id: "gameboard.kind.path", message: "PATH" });
+      // Plain path tiles need no kind label.
+      return "";
     case "event":
-      return i18n._({ id: "gameboard.kind.event", message: "EVENT★" });
+      return `★ ${i18n._({ id: "gameboard.kind.event", message: "EVENT★" }).replace(/\s*★\s*/g, "")}`;
     case "perk":
       return i18n._({ id: "gameboard.kind.perk", message: "✦ PERK" });
     case "campfire":
       return i18n._({ id: "gameboard.kind.campfire", message: "CAMPFIRE" });
     case "catapult":
       return i18n._({ id: "gameboard.kind.catapult", message: "CATAPULT" });
+    case "safePoint":
+      return i18n._({ id: "gameboard.kind.safePoint", message: "SAFE POINT" });
+    case "end":
+      return i18n._({ id: "gameboard.kind.end", message: "FINISH" });
     default:
-      return kind;
+      // Never surface raw internal kind ids to players.
+      return "";
   }
 }
 

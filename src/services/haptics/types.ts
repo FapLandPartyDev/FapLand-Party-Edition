@@ -115,6 +115,7 @@ export type HapticsRuntimeAdapter<TSession extends HapticsSession> = {
     actions: FunscriptAction[],
     skipToMs?: number
   ): Promise<void>;
+  /** Adapters that check a request's isCurrent() at dispatch report "cancelled" when they drop it. */
   sendSync(
     config: HapticsConnectionConfig,
     session: TSession,
@@ -123,7 +124,7 @@ export type HapticsRuntimeAdapter<TSession extends HapticsSession> = {
     sourceId: string,
     actions: FunscriptAction[],
     options?: HapticsSyncOptions
-  ): Promise<void>;
+  ): Promise<void | "sent" | "cancelled">;
   pausePlayback(config: HapticsConnectionConfig, session: TSession | null): Promise<void>;
   resumePlayback(
     config: HapticsConnectionConfig,

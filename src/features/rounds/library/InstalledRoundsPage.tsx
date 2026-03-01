@@ -70,6 +70,7 @@ import { DEFAULT_EXPORT_COMPRESSION_STRENGTH } from "./constants";
 import { applyRoundSelectionClick, collectVisibleSelectableRoundIds } from "./selectionRange";
 import {
   formatDate,
+  formatRoundTypeLabel,
   isTemplateRound,
   normalizeHttpUrl,
   parseOptionalFloat,
@@ -1987,11 +1988,21 @@ export function InstalledRoundsPage({
 
     const updateScrollState = () => {
       const maxScrollTop = scrollContainer.scrollHeight - scrollContainer.clientHeight;
-      setLibraryScrollState({
+      const next = {
         canScroll: maxScrollTop > 1,
         atTop: scrollContainer.scrollTop <= 1,
         atBottom: scrollContainer.scrollTop >= maxScrollTop - 1,
-      });
+      };
+      // Runs on every scroll event and every grid resize (the virtualized grid grows many
+      // times while it measures on first load). Keep the previous object when nothing
+      // changed so this whole page does not re-render each time.
+      setLibraryScrollState((previous) =>
+        previous.canScroll === next.canScroll &&
+        previous.atTop === next.atTop &&
+        previous.atBottom === next.atBottom
+          ? previous
+          : next
+      );
     };
 
     updateScrollState();
@@ -2077,8 +2088,13 @@ export function InstalledRoundsPage({
                 <h1 className="app-theme-heading truncate text-xl font-black tracking-[-0.03em] sm:text-2xl">
                   <Trans>Installed Rounds</Trans>
                 </h1>
-                <span className="hidden font-[family-name:var(--font-jetbrains-mono)] text-[10px] uppercase tracking-[0.18em] text-zinc-500 sm:inline">
-                  {filteredRounds.length} / {rounds.length}
+                <span
+                  data-testid="installed-rounds-count"
+                  className="hidden text-xs font-medium tabular-nums text-zinc-500 sm:inline"
+                >
+                  {filteredRounds.length === rounds.length
+                    ? t`${rounds.length} rounds`
+                    : t`${filteredRounds.length} of ${rounds.length} rounds`}
                 </span>
               </div>
               <p className="truncate text-xs text-zinc-500">
@@ -2189,7 +2205,8 @@ export function InstalledRoundsPage({
         <div className="flex min-h-0 min-w-0 flex-1">
           <main className="relative flex min-w-0 flex-1 flex-col">
             <div ref={setScrollContainer} className="min-h-0 flex-1 overflow-y-auto">
-              <div className="mx-auto w-full max-w-[1800px] px-4 pb-10 pt-4 sm:px-6">
+              {/* Right gutter keeps the floating scroll controls from covering content. */}
+              <div className="mx-auto w-full max-w-[1800px] pb-10 pl-4 pr-16 pt-4 sm:pl-6">
                 <LibrarySectionContent
                   queryInput={queryInput}
                   setQueryInput={setQueryInput}
@@ -2333,7 +2350,7 @@ export function InstalledRoundsPage({
 
             <nav
               aria-label={t`Library scroll controls`}
-              className={`absolute bottom-5 right-5 z-20 flex flex-col overflow-hidden rounded-full border border-white/10 bg-zinc-950/70 shadow-lg shadow-black/20 backdrop-blur-md transition-opacity duration-200 ${
+              className={`absolute bottom-5 right-3 z-20 flex flex-col overflow-hidden rounded-full border border-white/10 bg-zinc-950/70 shadow-lg shadow-black/20 backdrop-blur-md transition-opacity duration-200 ${
                 libraryScrollState.canScroll ? "opacity-100" : "pointer-events-none opacity-0"
               }`}
             >
@@ -2758,6 +2775,7 @@ function RoundInspector({
   onDelete: () => void;
 }) {
   const { t } = useLingui();
+  const inspectorSfwMode = useSfwMode();
   const previewImage = cardAssets?.previewImage ?? null;
   const isTemplate = isTemplateRound(round);
   const hasScript = roundHasFunscript(round);
@@ -2799,7 +2817,12 @@ function RoundInspector({
 
         <div className="mt-4">
           <div className="flex flex-wrap gap-1.5">
-            <span className="round-poster-badge">{round.type ?? "Normal"}</span>
+            <span className="round-poster-badge">
+              {formatRoundTypeLabel(round.type, inspectorSfwMode, {
+                normal: t`Normal`,
+                finale: t`Finale`,
+              })}
+            </span>
             <span className={`round-poster-badge ${hasScript ? "is-ready" : ""}`}>
               {hasScript ? t`Script ready` : t`No script`}
             </span>
@@ -3136,12 +3159,37 @@ function LibrarySectionContent(props: LibrarySectionProps) {
     inspectedRoundId,
     inspectRound,
   } = props;
+  // Decide the media layout from catalog data (does the round have playable media?)
+  // rather than lazily-loaded thumbnails, so rows never jump height while scrolling.
+  // Card assets arrive in small batches while the grid loads. Only thumbnails of rounds
+  // *without* resources can change the answer, so the callback (and with it the grid's
+  // shelf list) is rebuilt only when that set changes, not on every asset batch.
+  const resourcelessRoundIds = useMemo(() => {
+    const ids = new Set<string>();
+    for (const round of filteredRounds) {
+      if (round.resources.length === 0) ids.add(round.id);
+    }
+    return ids;
+  }, [filteredRounds]);
+  const posterOnlyRoundIdsKey = useMemo(() => {
+    if (resourcelessRoundIds.size === 0) return "";
+    const ids: string[] = [];
+    for (const [roundId, assets] of cardAssetsByRoundId) {
+      if (assets?.previewImage && resourcelessRoundIds.has(roundId)) ids.push(roundId);
+    }
+    return ids.sort().join("\n");
+  }, [cardAssetsByRoundId, resourcelessRoundIds]);
+  const roundHasPoster = useMemo(() => {
+    const previewRoundIds = new Set(posterOnlyRoundIdsKey ? posterOnlyRoundIdsKey.split("\n") : []);
+    return (round: RoundLibraryEntry) =>
+      round.resources.length > 0 || previewRoundIds.has(round.id);
+  }, [posterOnlyRoundIdsKey]);
 
   return (
     <div className="relative space-y-4">
-      <div className="round-library-sticky-toolbar sticky top-0 z-40 -mx-2 flex flex-wrap items-center gap-2 border-b border-white/[0.06] px-2 py-3 backdrop-blur-md">
-        <div className="relative min-w-[15rem] flex-1">
-          <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-zinc-600">
+      <div className="round-library-sticky-toolbar sticky top-0 z-40 -mx-2 flex flex-wrap items-center gap-2 border-b border-white/[0.06] px-2 py-3">
+        <div className="flex h-10 min-w-[14rem] flex-1 items-center rounded-xl border border-white/[0.08] bg-white/[0.04] transition focus-within:border-cyan-300/40 focus-within:bg-white/[0.06]">
+          <span className="pointer-events-none pl-3 text-zinc-600" aria-hidden="true">
             ⌕
           </span>
           <input
@@ -3151,33 +3199,42 @@ function LibrarySectionContent(props: LibrarySectionProps) {
               setQueryInput(event.target.value);
               setQuery(event.target.value);
             }}
-            placeholder={t`Search rounds, heroes, authors…`}
-            className="h-10 w-full rounded-xl border border-white/[0.08] bg-white/[0.04] pl-9 pr-3 text-sm text-zinc-100 outline-none transition focus:border-cyan-300/40 focus:bg-white/[0.06]"
+            placeholder={
+              searchScope === "heroes"
+                ? t`Search heroes…`
+                : searchScope === "rounds"
+                  ? t`Search rounds…`
+                  : t`Search…`
+            }
+            className="h-full min-w-0 flex-1 bg-transparent pl-2 pr-3 text-sm text-zinc-100 outline-none"
           />
-        </div>
-        <div
-          className="flex rounded-xl border border-white/[0.08] bg-white/[0.03] p-1"
-          role="group"
-          aria-label={t`Search scope`}
-        >
-          {(["all", "heroes", "rounds"] as const).map((scope) => (
-            <button
-              key={scope}
-              type="button"
-              aria-pressed={searchScope === scope}
-              onClick={() => {
-                setSearchScope(scope);
-                updateSearch({ searchScope: scope === "all" ? undefined : scope });
-              }}
-              className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
-                searchScope === scope
-                  ? "bg-white/10 text-white"
-                  : "text-zinc-500 hover:text-zinc-200"
-              }`}
-            >
-              {scope === "all" ? t`All` : scope === "heroes" ? t`Heroes` : t`Rounds`}
-            </button>
-          ))}
+          <div
+            className="mr-1 flex shrink-0 items-center gap-0.5 border-l border-white/[0.08] pl-2"
+            role="group"
+            aria-label={t`Search in`}
+          >
+            <span className="mr-1 hidden text-[11px] text-zinc-600 lg:inline">
+              <Trans>Search in</Trans>
+            </span>
+            {(["all", "heroes", "rounds"] as const).map((scope) => (
+              <button
+                key={scope}
+                type="button"
+                aria-pressed={searchScope === scope}
+                onClick={() => {
+                  setSearchScope(scope);
+                  updateSearch({ searchScope: scope === "all" ? undefined : scope });
+                }}
+                className={`rounded-md px-2 py-1 text-[11px] font-semibold transition ${
+                  searchScope === scope
+                    ? "bg-white/10 text-white"
+                    : "text-zinc-500 hover:text-zinc-200"
+                }`}
+              >
+                {scope === "all" ? t`All` : scope === "heroes" ? t`Heroes` : t`Rounds`}
+              </button>
+            ))}
+          </div>
         </div>
         <button
           type="button"
@@ -3189,18 +3246,34 @@ function LibrarySectionContent(props: LibrarySectionProps) {
             <span className="round-library-count-badge">{activeFilterCount}</span>
           )}
         </button>
-        <div className="flex rounded-xl border border-white/[0.08] bg-white/[0.03] p-1">
+        <div
+          className="flex items-center rounded-xl border border-white/[0.08] bg-white/[0.03] p-1"
+          role="group"
+          aria-label={t`Group by`}
+          title={t`Group by`}
+        >
+          {/* Always labelled so "Hero | Playlist" can't be confused with the search scope;
+              a short "By" below lg keeps the toolbar on one row. */}
+          <span aria-hidden="true" className="px-2 text-[11px] text-zinc-500">
+            <span className="lg:hidden">
+              <Trans>By</Trans>
+            </span>
+            <span className="hidden lg:inline">
+              <Trans>Group by</Trans>
+            </span>
+          </span>
           {(["hero", "playlist"] as const).map((mode) => (
             <button
               key={mode}
               type="button"
+              aria-pressed={groupMode === mode}
               disabled={mode === "playlist" && playlistGroupingLoading}
               onClick={() => updateSearch({ groupMode: mode })}
               className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
                 groupMode === mode ? "bg-white/10 text-white" : "text-zinc-500 hover:text-zinc-200"
               }`}
             >
-              {mode === "hero" ? t`Heroes` : t`Playlists`}
+              {mode === "hero" ? t`Hero` : t`Playlist`}
             </button>
           ))}
         </div>
@@ -3234,7 +3307,8 @@ function LibrarySectionContent(props: LibrarySectionProps) {
         </button>
         <button
           type="button"
-          aria-label={allVisibleGroupsExpanded ? t`Collapse groups` : t`Expand groups`}
+          aria-label={allVisibleGroupsExpanded ? t`Collapse all groups` : t`Expand all groups`}
+          title={allVisibleGroupsExpanded ? t`Collapse all groups` : t`Expand all groups`}
           onClick={() =>
             setExpandedHeroGroups((previous) => {
               const next = { ...previous };
@@ -3244,7 +3318,24 @@ function LibrarySectionContent(props: LibrarySectionProps) {
           }
           className="round-library-icon-button"
         >
-          {allVisibleGroupsExpanded ? "⇱" : "⇲"}
+          <svg
+            aria-hidden="true"
+            className="h-4 w-4"
+            fill="none"
+            stroke="currentColor"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            strokeWidth={1.8}
+            viewBox="0 0 24 24"
+          >
+            {allVisibleGroupsExpanded ? (
+              // Chevrons pointing inward: collapse.
+              <path d="M7 4l5 5 5-5M7 20l5-5 5 5" />
+            ) : (
+              // Chevrons pointing outward: expand.
+              <path d="M7 9l5-5 5 5M7 15l5 5 5-5" />
+            )}
+          </svg>
         </button>
       </div>
 
@@ -3853,17 +3944,7 @@ function LibrarySectionContent(props: LibrarySectionProps) {
       )}
       {!isInitialLibraryLoading && !hasInitialLibraryError && (
         <section className="relative min-h-[20rem]">
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h3 className="text-sm font-bold text-zinc-200">
-                {t`${filteredRounds.length} rounds`}
-              </h3>
-              <p className="mt-0.5 text-xs text-zinc-600">
-                {filteredRounds.length === 0
-                  ? t`No rounds currently match the active search and filter state.`
-                  : t`${filteredRounds.length} matching rounds are currently available.`}
-              </p>
-            </div>
+          <div className="hidden">
             <div className="hidden">
               <button
                 type="button"
@@ -3930,12 +4011,15 @@ function LibrarySectionContent(props: LibrarySectionProps) {
               scrollContainer={scrollContainer}
               onVisibleRoundIdsChange={setVisibleRoundIds}
               onScrollingChange={onLibraryScrollingChange}
+              hasPoster={roundHasPoster}
               renderCard={(item) => {
                 const cardAssets = cardAssetsByRoundId.get(item.round.id);
                 return (
                   <RoundCard
                     key={item.key}
                     round={item.round}
+                    posterLayout={item.posterLayout}
+                    hideHeroName={item.groupKind === "hero"}
                     cardAssets={cardAssets}
                     index={item.renderIndex}
                     onHoverSfx={handleHoverSfx}
@@ -4054,8 +4138,8 @@ function HeroGroupHeaderShell({
     websiteVideoScanStatusRunning
   );
   const hasScript = row.rounds.some((round) => roundHasFunscript(round));
-  const isFunscriptInverted = row.rounds.some(
-    (round) => Boolean(round.resources[0]?.invertFunscript)
+  const isFunscriptInverted = row.rounds.some((round) =>
+    Boolean(round.resources[0]?.invertFunscript)
   );
   return (
     <HeroGroupHeader

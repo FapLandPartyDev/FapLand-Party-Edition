@@ -120,6 +120,10 @@ const mocks = vi.hoisted(() => ({
     },
   },
   multiplayer: {
+    getOptionalActiveMultiplayerServerProfile: vi
+      .fn()
+      .mockResolvedValue({ id: "server-1", url: "https://example.supabase.co", anonKey: "key" }),
+    isLikelyConfiguredSupabaseServer: vi.fn().mockReturnValue(true),
     listMatchHistory: vi.fn().mockResolvedValue([]),
     getMatchHistoryByLobby: vi.fn(),
     parseHistoryStandings: vi.fn(),
@@ -262,6 +266,53 @@ describe("HighscoresRoute", () => {
     expect(screen.getAllByText(/Playlist:/)).toHaveLength(2);
     expect(screen.getByText("Default Playlist")).toBeTruthy();
     expect(screen.getByText("playlist-2")).toBeTruthy();
+  });
+
+  it("shows a friendly notice with retry when online results cannot be refreshed", async () => {
+    mocks.multiplayer.listMatchHistory.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+
+    render(<Component />);
+
+    await waitFor(() => {
+      expect(
+        screen.getByText("Couldn't refresh online results — showing saved results.")
+      ).toBeTruthy();
+    });
+    expect(screen.queryByText("Failed to fetch")).toBeNull();
+    expect(screen.queryByText(/Idle/)).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Retry$/ })).toBeNull();
+    expect(screen.getAllByRole("button", { name: /sync/i })).toHaveLength(1);
+
+    fireEvent.click(screen.getByRole("button", { name: "Retry sync" }));
+    await waitFor(() => {
+      expect(mocks.multiplayer.listMatchHistory).toHaveBeenCalledTimes(2);
+    });
+    await waitFor(() => {
+      expect(
+        screen.queryByText("Couldn't refresh online results — showing saved results.")
+      ).toBeNull();
+    });
+    expect(screen.getByRole("button", { name: "Sync now" })).toBeTruthy();
+  });
+
+  it("shows a calm note instead of a failure when no multiplayer server is configured", async () => {
+    mocks.multiplayer.isLikelyConfiguredSupabaseServer.mockReturnValue(false);
+    mocks.multiplayer.listMatchHistory.mockClear();
+
+    render(<Component />);
+
+    await waitFor(() => {
+      expect(
+        screen.getByText("Showing saved results. Online results need a configured server.")
+      ).toBeTruthy();
+    });
+    expect(mocks.multiplayer.listMatchHistory).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: "Retry sync" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Sync now/ })).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: /Set up a server/ }));
+    expect(mocks.navigate).toHaveBeenCalledWith({ to: "/multiplayer", search: { tab: "server" } });
+    mocks.multiplayer.isLikelyConfiguredSupabaseServer.mockReturnValue(true);
   });
 
   it("renders highscore hub section labels beside the icons", () => {

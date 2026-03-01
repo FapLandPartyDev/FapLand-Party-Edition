@@ -3,6 +3,7 @@ import { Trans, useLingui } from "@lingui/react/macro";
 import { startTransition, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { AnimatedBackground } from "../components/AnimatedBackground";
 import { MenuButton } from "../components/MenuButton";
+import { ScoreFlagChips } from "../components/ScoreFlagChips";
 import { openGlobalCommandPalette } from "../components/CommandPalette";
 import { openGlobalHandyOverlay } from "../components/globalHandyOverlayControls";
 import { openGlobalMusicOverlay } from "../components/globalMusicOverlayControls";
@@ -30,8 +31,8 @@ import { useIdleScreenPerformance } from "../hooks/useIdleScreenPerformance";
 import { useSfwMode } from "../hooks/useSfwMode";
 import { useMenuNavigation, type MenuOption } from "../hooks/useMenuNavigation";
 import { getLevelProgress } from "../game/progression";
-import { getAssistedTooltip, getSaveModeEmoji } from "../game/saveMode";
-import { db } from "../services/db";
+import { getAssistedTooltip } from "../game/saveMode";
+import { db, type InstallScanStatus, type WebsiteVideoScanStatus } from "../services/db";
 import { parseStandingsJson } from "../services/multiplayer/results";
 import { trpc } from "../services/trpc";
 import { LibraryStatusPoller } from "../features/library/components/LibraryStatusPoller";
@@ -41,6 +42,7 @@ import { abbreviateNsfwText } from "../utils/sfwText";
 import "../styles.css";
 
 const FIRST_START_COMPLETED_KEY = "app.firstStart.completed";
+const SECONDARY_MENU_OPTION_IDS = new Set(["report-bug", "close"]);
 const BUG_REPORT_URL =
   "https://discuss.eroscripts.com/t/fapland-party-edition-public-beta-release-feedback-wanted-handy-integration-update-v0-1-28/308265/";
 
@@ -199,7 +201,8 @@ const Home = () => {
   const updateChannel = useUpdateChannel();
   const sfwModeEnabled = useSfwMode();
   const scopeRef = useRef<HTMLDivElement | null>(null);
-  const [compactSystemOpen, setCompactSystemOpen] = useState(false);
+  const [systemDetailsOpen, setSystemDetailsOpen] = useState(false);
+  const scanStatuses = useHomeScanStatuses();
 
   const {
     videos,
@@ -314,7 +317,7 @@ const Home = () => {
               multiplayerBlockedByUpdate ||
               multiplayerBlockedByRounds,
             subLabel: sfwModeEnabled
-              ? t`Blocked By SFW Mode`
+              ? t`Unavailable in Safe Mode`
               : multiplayerBlockedByDisabledUpdates
                 ? t`Updates Disabled`
                 : multiplayerBlockedByUpdate
@@ -414,7 +417,7 @@ const Home = () => {
 
     nextOptions.push({
       id: "close",
-      label: t`Close`,
+      label: t`Quit`,
       action: () => {
         void window.electronAPI.window.close();
       },
@@ -445,16 +448,129 @@ const Home = () => {
           : t`Disconnected`;
   const handyWarning = !connected && error ? error : null;
 
+  // A missing update feed (dev / unofficial builds) is a configuration fact, not a failure the
+  // player can act on, so it never surfaces as an alert.
+  const updateFeedNotConfigured =
+    appUpdate.state.status === "error" &&
+    (appUpdate.state.errorMessage ?? "").toLowerCase().includes("not configured");
+
   const updateStateLabel =
     appUpdate.state.status === "checking"
       ? t`Checking`
       : appUpdate.state.status === "update_available"
-        ? t`Out of Date`
+        ? t`Update available`
         : appUpdate.state.status === "up_to_date"
-          ? t`Current`
-          : appUpdate.state.status === "error"
-            ? t`Retry Needed`
-            : t`Idle`;
+          ? t`Up to date`
+          : updateFeedNotConfigured
+            ? t`Not configured`
+            : appUpdate.state.status === "error"
+              ? t`Check failed`
+              : t`Not checked yet`;
+
+  const systemIssues = useMemo<SystemIssue[]>(() => {
+    const issues: SystemIssue[] = [];
+
+    if (appUpdate.state.status === "update_available") {
+      issues.push({
+        id: "update",
+        tone: "warning",
+        title: appUpdate.state.latestVersion
+          ? t`Update available: v${appUpdate.state.latestVersion}`
+          : t`Update available`,
+        actionLabel: t`Get update`,
+        onSelect: () => {
+          void appUpdate.triggerPrimaryAction();
+        },
+      });
+    } else if (appUpdate.state.status === "error" && !updateFeedNotConfigured) {
+      issues.push({
+        id: "update-check",
+        tone: "info",
+        title: t`Couldn't check for updates`,
+        actionLabel: t`Retry`,
+        onSelect: () => {
+          void appUpdate.triggerPrimaryAction();
+        },
+      });
+    }
+
+    if (connectionKey.trim() && !connected && !isConnecting) {
+      issues.push({
+        id: "handy",
+        tone: "warning",
+        title: t`TheHandy is disconnected`,
+        detail: error ?? undefined,
+        actionLabel: t`Connect`,
+        onSelect: () => openGlobalHandyOverlay(),
+      });
+    }
+
+    const library = scanStatuses.library;
+    if (library?.state === "running") {
+      const total = library.stats.totalSidecars;
+      const processed =
+        library.stats.installed +
+        library.stats.updated +
+        library.stats.skipped +
+        library.stats.failed +
+        library.stats.sidecarsSeen;
+      const percent = total > 0 ? Math.min(100, Math.round((processed / total) * 100)) : null;
+      issues.push({
+        id: "library-running",
+        tone: "info",
+        title: percent === null ? t`Importing library…` : t`Importing library… ${percent}%`,
+        actionLabel: t`View`,
+        onSelect: () => void navigate({ to: "/rounds" }),
+      });
+    } else if (library?.state === "error") {
+      issues.push({
+        id: "library-error",
+        tone: "warning",
+        title: t`Library scan failed`,
+        detail: library.lastMessage ?? undefined,
+        actionLabel: t`View`,
+        onSelect: () => void navigate({ to: "/rounds" }),
+      });
+    } else if (library && library.state !== "idle" && library.stats.failed > 0) {
+      const failed = library.stats.failed;
+      issues.push({
+        id: "library-failed",
+        tone: "warning",
+        title: t`${failed} items failed to import`,
+        actionLabel: t`View`,
+        onSelect: () => void navigate({ to: "/rounds" }),
+      });
+    }
+
+    const webVideo = scanStatuses.webVideo;
+    if (
+      webVideo &&
+      (webVideo.state === "done" || webVideo.state === "error") &&
+      webVideo.failedCount > 0
+    ) {
+      const failed = webVideo.failedCount;
+      issues.push({
+        id: "web-video-failed",
+        tone: "warning",
+        title: t`${failed} web videos not cached`,
+        actionLabel: t`Settings`,
+        onSelect: () =>
+          void navigate({ to: "/settings", search: { focus: "website-video-cache" } }),
+      });
+    }
+
+    return issues;
+  }, [
+    appUpdate,
+    connected,
+    connectionKey,
+    error,
+    isConnecting,
+    navigate,
+    scanStatuses,
+    t,
+    updateFeedNotConfigured,
+  ]);
 
   useEffect(() => {
     let cancelled = false;
@@ -486,6 +602,17 @@ const Home = () => {
     return list;
   }, [currentOptions, depth, goBack, t]);
 
+  // Keep the original indices so hover/click/selection still map onto useMenuNavigation,
+  // while utility actions (Report Bug / Close) render as a compact secondary row.
+  const indexedOptions = useMemo(
+    () => renderOptions.map((option, index) => ({ option, index })),
+    [renderOptions]
+  );
+  const secondaryOptions = useMemo(
+    () => indexedOptions.filter(({ option }) => SECONDARY_MENU_OPTION_IDS.has(option.id)),
+    [indexedOptions]
+  );
+
   useControllerSurface({
     id: "home-route",
     scopeRef,
@@ -505,441 +632,324 @@ const Home = () => {
       ref={scopeRef}
       data-testid="home-route"
       data-main-menu-theme={mainMenuTheme.id}
-      className="relative min-h-screen flex flex-col items-center justify-center select-none overflow-hidden"
+      className="relative h-screen select-none overflow-x-hidden overflow-y-auto"
       style={mainMenuTheme.cssVars as CSSProperties}
     >
       <AnimatedBackground videoUris={videos} quality="light" />
 
-      <HighscoreDisplay
-        score={overallHighscore.score}
-        cheatMode={overallHighscore.localCheatMode}
-        assisted={overallHighscore.localAssisted}
-        assistedSaveMode={overallHighscore.localAssistedSaveMode}
-        cumLoadCount={cumLoadCount}
-        hideCumLoadCount={sfwModeEnabled}
-        level={currentLevel}
-        currentLevelXp={currentLevelXp}
-        xpToNextLevel={xpToNextLevel}
-        progressionCheated={progressionCheated}
-      />
+      {/* The page scrolls when the window is too short. Below 700px height the score block and
+          footer join the normal flow (and the title shrinks) so nothing overlaps or is cut off;
+          at normal heights everything is centered/pinned exactly as before. */}
+      <div className="relative flex min-h-full flex-col items-center justify-center [@media(max-height:700px)]:justify-start">
+        <HighscoreDisplay
+          score={overallHighscore.score}
+          cheatMode={overallHighscore.localCheatMode}
+          assisted={overallHighscore.localAssisted}
+          assistedSaveMode={overallHighscore.localAssistedSaveMode}
+          cumLoadCount={cumLoadCount}
+          hideCumLoadCount={sfwModeEnabled}
+          level={currentLevel}
+          currentLevelXp={currentLevelXp}
+          xpToNextLevel={xpToNextLevel}
+          progressionCheated={progressionCheated}
+        />
 
-      <main className="parallax-ui z-10 flex flex-col items-center w-full max-w-lg px-6 text-center">
-        {/* ── Game Title ── */}
-        <div
-          className="relative h-32 mb-10 w-full flex justify-center animate-entrance-fade"
-          style={{ animationDuration: "1.2s" }}
-        >
+        <main className="parallax-ui z-10 flex flex-col items-center w-full max-w-lg px-6 text-center">
+          {/* ── Game Title ── */}
           <div
-            className="absolute top-0 flex flex-col items-center transition-all duration-500 ease-[cubic-bezier(0.16,1,0.3,1)]"
-            style={{
-              transform: depth > 0 ? "scale(0.85) translateY(-10px)" : "scale(1) translateY(0)",
-              opacity: depth > 0 ? 0.6 : 1,
-            }}
+            className="relative h-32 mb-10 w-full flex justify-center animate-entrance-fade [@media(max-height:700px)]:mb-4 [@media(max-height:700px)]:h-28"
+            style={{ animationDuration: "1.2s" }}
           >
-            {/* Eyebrow */}
-            <p
-              className="text-[0.65rem] sm:text-xs font-[family-name:var(--font-jetbrains-mono)] tracking-[0.6em] uppercase mb-3 animate-entrance"
-              style={{ animationDelay: "0.1s", color: "var(--main-menu-eyebrow)" }}
-            >
-              {sfwModeEnabled ? t`Safe Experience` : t`Party Edition`}
-            </p>
-
-            {/* Main title with animated shimmer gradient */}
-            <h1
-              className="text-7xl sm:text-8xl md:text-[5.25rem] font-black tracking-tighter leading-none cursor-default animate-title"
-              style={{
-                backgroundImage: "var(--main-menu-title-gradient)",
-                backgroundClip: "text",
-                WebkitBackgroundClip: "text",
-                WebkitTextFillColor: "transparent",
-                filter: "var(--main-menu-title-shadow)",
-                backgroundSize: "200% auto",
-              }}
-            >
-              {sfwModeEnabled ? "SAFE MODE" : abbreviateNsfwText("FAP LAND", sfwModeEnabled)}
-            </h1>
-
-            {/* Decorative divider */}
             <div
-              className="mt-4 mx-auto animate-entrance"
+              className="absolute top-0 flex flex-col items-center transition-all duration-500 ease-[cubic-bezier(0.16,1,0.3,1)]"
               style={{
-                width: "120px",
-                height: "2px",
-                background: "var(--main-menu-divider)",
-                animationDelay: "0.3s",
+                transform: depth > 0 ? "scale(0.85) translateY(-10px)" : "scale(1) translateY(0)",
+                opacity: depth > 0 ? 0.6 : 1,
               }}
-            />
-          </div>
-        </div>
-
-        {cheatModeEnabled && (
-          <div
-            className="mb-6 w-full animate-entrance rounded-xl border border-amber-400/40 bg-amber-500/15 px-4 py-2.5 text-center"
-            style={{ animationDelay: "0.4s", animationDuration: "0.4s" }}
-            data-testid="cheat-mode-warning"
-          >
-            <p className="text-xs font-semibold text-amber-100">
-              <Trans>Cheat mode is active — level progression is paused.</Trans>
-            </p>
-          </div>
-        )}
-
-        {/* ── Menu Options ── */}
-        <div className="relative w-full">
-          <div
-            key={`menu-depth-${depth}`}
-            className="flex flex-col gap-2 w-full animate-entrance"
-            style={{ animationDuration: "0.4s" }}
-          >
-            {renderOptions.map((opt, index) => (
-              <div
-                key={opt.id}
-                className="animate-entrance"
-                style={{ animationDelay: `${0.1 + index * 0.05}s`, animationDuration: "0.3s" }}
+            >
+              {/* Eyebrow */}
+              <p
+                className="text-[0.65rem] sm:text-xs font-[family-name:var(--font-jetbrains-mono)] tracking-[0.6em] uppercase mb-3 animate-entrance [@media(max-height:700px)]:mb-2"
+                style={{ animationDelay: "0.1s", color: "var(--main-menu-eyebrow)" }}
               >
-                <MenuButton
-                  label={opt.label}
-                  primary={opt.primary}
-                  experimental={opt.experimental}
-                  badge={opt.badge}
-                  subLabel={opt.subLabel}
-                  statusTone={opt.statusTone}
-                  disabled={opt.disabled}
-                  selected={selectedIndex === index}
-                  onHover={() => handleMouseEnter(index)}
-                  onClick={() => handleClick(index)}
-                  controllerFocusId={`home-option-${opt.id}`}
-                  controllerInitial={index === 0}
-                  controllerBack={opt.id === "back"}
-                />
-              </div>
-            ))}
-          </div>
-        </div>
-      </main>
+                {sfwModeEnabled ? t`Safe Mode` : t`Party Edition`}
+              </p>
 
-      <aside
-        className="absolute right-6 top-1/2 z-10 hidden w-80 -translate-y-1/2 animate-entrance-fade lg:block"
-        style={{ animationDelay: "0.8s", animationDuration: "1.2s" }}
-      >
-        <div
-          className="rounded-2xl border p-3 backdrop-blur-xl shadow-2xl"
-          style={{
-            background: "var(--main-menu-system-panel-bg)",
-            borderColor: "var(--main-menu-system-panel-border)",
-          }}
-        >
-          <div className="mb-2 flex items-center gap-2">
-            <div
-              className="h-px flex-1"
-              style={{ background: "var(--main-menu-system-divider)" }}
-            />
-            <p
-              className="font-[family-name:var(--font-jetbrains-mono)] text-[9px] uppercase tracking-[0.18em] font-semibold"
-              style={{ color: "var(--main-menu-system-label)" }}
-            >
-              <Trans>System</Trans>
-            </p>
-            <div
-              className="h-px flex-1"
-              style={{ background: "var(--main-menu-system-divider)" }}
-            />
-          </div>
-
-          <div className="space-y-1.5">
-            <div
-              className="rounded-lg border px-3 py-1.5 backdrop-blur-sm"
-              style={{
-                background: "var(--main-menu-system-card-bg)",
-                borderColor: "var(--main-menu-system-card-border)",
-              }}
-            >
-              <div className="flex items-center gap-1.5 mb-1">
-                <span className="text-[8px]" style={{ color: "var(--main-menu-system-accent)" }}>
-                  ::
-                </span>
-                <p
-                  className="font-[family-name:var(--font-jetbrains-mono)] text-[9px] uppercase tracking-[0.14em] font-medium"
-                  style={{ color: "var(--main-menu-system-accent-muted)" }}
-                >
-                  <Trans>Program Version</Trans>
-                </p>
-              </div>
-              <div className="pl-3.5 space-y-0">
-                <div
-                  className="font-[family-name:var(--font-jetbrains-mono)] text-[10px] tracking-wide"
-                  style={{ color: "var(--main-menu-system-text)" }}
-                >
-                  v{import.meta.env.VITE_APP_VERSION}
-                </div>
-                <div
-                  className="font-[family-name:var(--font-jetbrains-mono)] text-[9px] tracking-wide"
-                  style={{ color: "var(--main-menu-system-text-muted)" }}
-                >
-                  <Trans>Early Access</Trans>
-                </div>
-              </div>
-            </div>
-
-            <div
-              className={`rounded-lg border px-3 py-1.5 backdrop-blur-sm transition-all duration-300 ${
-                connected
-                  ? "border-emerald-400/30 bg-emerald-950/8"
-                  : isConnecting
-                    ? "border-cyan-400/30 bg-cyan-950/8"
-                    : "border-amber-400/30 bg-amber-950/8"
-              }`}
-            >
-              <div className="flex items-center gap-1.5 mb-1">
+              {/* Main title with animated shimmer gradient */}
+              {/* Two stacked copies: the bottom one is static and carries the big glow filter
+                  (rasterised once), the top one shimmers on its own layer without a filter.
+                  Re-blurring the glow on every shimmer frame was the home screen's most
+                  expensive paint. */}
+              <h1
+                className="relative text-7xl sm:text-8xl md:text-[5.25rem] font-black tracking-tighter leading-none cursor-default animate-title-flicker [@media(max-height:700px)]:text-6xl!"
+                data-testid="home-title"
+              >
                 <span
-                  className={`text-[8px] ${
-                    connected
-                      ? "text-emerald-300/80"
-                      : isConnecting
-                        ? "text-cyan-300/80 animate-pulse"
-                        : "text-amber-300/80"
-                  }`}
+                  aria-hidden="true"
+                  className="block"
+                  data-testid="home-title-glow"
+                  style={{
+                    backgroundImage: "var(--main-menu-title-gradient)",
+                    backgroundClip: "text",
+                    WebkitBackgroundClip: "text",
+                    WebkitTextFillColor: "transparent",
+                    filter: "var(--main-menu-title-shadow)",
+                    backgroundSize: "200% auto",
+                  }}
                 >
-                  ◆
+                  {abbreviateNsfwText("FAP LAND", sfwModeEnabled)}
                 </span>
-                <p
-                  className={`font-[family-name:var(--font-jetbrains-mono)] text-[9px] uppercase tracking-[0.14em] font-medium ${
-                    connected
-                      ? "text-emerald-200/70"
-                      : isConnecting
-                        ? "text-cyan-200/70"
-                        : "text-amber-200/70"
-                  }`}
-                >
-                  <Trans>TheHandy</Trans>
-                </p>
-              </div>
-              <div className="pl-3.5">
-                <div
-                  className={`font-[family-name:var(--font-jetbrains-mono)] text-[10px] tracking-wide ${
-                    connected
-                      ? "text-emerald-100/90"
-                      : isConnecting
-                        ? "text-cyan-100/90"
-                        : "text-amber-100/90"
-                  }`}
-                >
-                  {handyLabel}
-                </div>
-                {handyWarning && (
-                  <div
-                    className={`mt-0.5 font-[family-name:var(--font-jetbrains-mono)] text-[9px] tracking-wide normal-case ${
-                      connected
-                        ? "text-emerald-200/60"
-                        : isConnecting
-                          ? "text-cyan-200/60"
-                          : "text-amber-200/60"
-                    }`}
-                  >
-                    {handyWarning}
-                  </div>
-                )}
-              </div>
-            </div>
-
-            <LibraryStatusPoller />
-
-            <PhashScanStatusPoller />
-
-            <WebsiteVideoScanStatusPoller />
-
-            <div
-              className={`rounded-lg border px-3 py-1.5 backdrop-blur-sm transition-all duration-300 ${
-                appUpdate.state.status === "update_available"
-                  ? "border-amber-400/30 bg-amber-950/8"
-                  : appUpdate.state.status === "up_to_date"
-                    ? "border-emerald-400/30 bg-emerald-950/8"
-                    : appUpdate.state.status === "error"
-                      ? "border-rose-400/30 bg-rose-950/8"
-                      : "border-zinc-400/20 bg-zinc-950/8"
-              }`}
-            >
-              <div className="flex items-center gap-1.5 mb-1">
                 <span
-                  className={`text-[8px] ${
-                    appUpdate.state.status === "update_available"
-                      ? "text-amber-300/80"
-                      : appUpdate.state.status === "up_to_date"
-                        ? "text-emerald-300/80"
-                        : appUpdate.state.status === "error"
-                          ? "text-rose-300/80"
-                          : "text-zinc-300/80"
-                  }`}
+                  className="absolute inset-0 block animate-title-shimmer"
+                  style={{
+                    backgroundImage: "var(--main-menu-title-gradient)",
+                    backgroundClip: "text",
+                    WebkitBackgroundClip: "text",
+                    WebkitTextFillColor: "transparent",
+                  }}
                 >
-                  ◆
+                  {/* Safe Mode keeps the (abbreviated) brand; the eyebrow says which mode is on. */}
+                  {abbreviateNsfwText("FAP LAND", sfwModeEnabled)}
                 </span>
-                <p
-                  className={`font-[family-name:var(--font-jetbrains-mono)] text-[9px] uppercase tracking-[0.14em] font-medium ${
-                    appUpdate.state.status === "update_available"
-                      ? "text-amber-200/70"
-                      : appUpdate.state.status === "up_to_date"
-                        ? "text-emerald-200/70"
-                        : appUpdate.state.status === "error"
-                          ? "text-rose-200/70"
-                          : "text-zinc-200/70"
-                  }`}
-                >
-                  <Trans>Update Status</Trans>
-                </p>
-              </div>
-              <div className="pl-3.5 space-y-0">
-                <div
-                  className={`font-[family-name:var(--font-jetbrains-mono)] text-[10px] tracking-wide ${
-                    appUpdate.state.status === "update_available"
-                      ? "text-amber-100/90"
-                      : appUpdate.state.status === "up_to_date"
-                        ? "text-emerald-100/90"
-                        : appUpdate.state.status === "error"
-                          ? "text-rose-100/90"
-                          : "text-zinc-100/90"
-                  }`}
-                >
-                  {updateStateLabel}
-                </div>
-                <div
-                  className={`font-[family-name:var(--font-jetbrains-mono)] text-[9px] tracking-wide ${
-                    appUpdate.state.status === "update_available"
-                      ? "text-amber-200/60"
-                      : appUpdate.state.status === "up_to_date"
-                        ? "text-emerald-200/60"
-                        : appUpdate.state.status === "error"
-                          ? "text-rose-200/60"
-                          : "text-zinc-200/60"
-                  }`}
-                >
-                  <Trans>Installed v{appUpdate.state.currentVersion}</Trans>
-                </div>
-                {appUpdate.state.latestVersion && (
-                  <div
-                    className={`font-[family-name:var(--font-jetbrains-mono)] text-[9px] tracking-wide ${
-                      appUpdate.state.status === "update_available"
-                        ? "text-amber-200/60"
-                        : appUpdate.state.status === "up_to_date"
-                          ? "text-emerald-200/60"
-                          : appUpdate.state.status === "error"
-                            ? "text-rose-200/60"
-                            : "text-zinc-200/60"
-                    }`}
-                  >
-                    <Trans>Latest v{appUpdate.state.latestVersion}</Trans>
-                  </div>
-                )}
-                {appUpdate.systemMessage && (
-                  <div
-                    className={`mt-0.5 font-[family-name:var(--font-jetbrains-mono)] text-[9px] tracking-wide normal-case ${
-                      appUpdate.state.status === "update_available"
-                        ? "text-amber-200/60"
-                        : appUpdate.state.status === "up_to_date"
-                          ? "text-emerald-200/60"
-                          : appUpdate.state.status === "error"
-                            ? "text-rose-200/60"
-                            : "text-zinc-200/60"
-                    }`}
-                  >
-                    {appUpdate.systemMessage}
-                  </div>
-                )}
-              </div>
+              </h1>
+
+              {/* Decorative divider */}
+              <div
+                className="mt-4 mx-auto animate-entrance"
+                style={{
+                  width: "120px",
+                  height: "2px",
+                  background: "var(--main-menu-divider)",
+                  animationDelay: "0.3s",
+                }}
+              />
             </div>
           </div>
-        </div>
-      </aside>
 
-      <div className="absolute left-4 right-4 top-4 z-20 lg:hidden">
-        <div
-          className="rounded-2xl border p-2 shadow-2xl backdrop-blur-xl"
-          style={{
-            background: "var(--main-menu-system-panel-bg)",
-            borderColor: "var(--main-menu-system-panel-border)",
-          }}
-        >
-          <button
-            type="button"
-            className="flex w-full items-center justify-between gap-3 px-3 py-2 text-left font-[family-name:var(--font-jetbrains-mono)] text-[10px] uppercase tracking-[0.16em] text-zinc-300"
-            onClick={() => setCompactSystemOpen((open) => !open)}
-            aria-expanded={compactSystemOpen}
-            data-controller-focus-id="home-system-status"
-          >
-            <span className="flex items-center gap-2">
-              <span style={{ color: "var(--main-menu-system-accent)" }}>◆</span>
-              <Trans>System</Trans>
-            </span>
-            <span className="text-zinc-500">
-              {handyLabel} · {updateStateLabel}
-            </span>
-          </button>
-          {compactSystemOpen && (
-            <div className="mt-1 grid gap-1.5 px-1 pb-1" role="status" aria-live="polite">
-              <div className="rounded-lg border border-white/10 bg-black/25 px-3 py-2 text-xs text-zinc-300">
-                <span className="font-semibold text-zinc-100">
-                  <Trans>TheHandy</Trans>
-                </span>
-                <span className="ml-2">{handyLabel}</span>
-                {handyWarning && <span className="ml-2 text-amber-200">{handyWarning}</span>}
-              </div>
-              <div className="rounded-lg border border-white/10 bg-black/25 px-3 py-2 text-xs text-zinc-300">
-                <span className="font-semibold text-zinc-100">
-                  <Trans>Update Status</Trans>
-                </span>
-                <span className="ml-2">{updateStateLabel}</span>
-              </div>
-              <LibraryStatusPoller />
-              <PhashScanStatusPoller />
-              <WebsiteVideoScanStatusPoller />
+          {cheatModeEnabled && (
+            <div
+              className="mb-6 w-full animate-entrance rounded-xl border border-amber-400/40 bg-amber-500/15 px-4 py-2.5 text-center"
+              style={{ animationDelay: "0.4s", animationDuration: "0.4s" }}
+              data-testid="cheat-mode-warning"
+            >
+              <p className="text-xs font-semibold text-amber-100">
+                <Trans>Cheat mode is active — level progression is paused.</Trans>
+              </p>
             </div>
           )}
-        </div>
-      </div>
 
-      <div className="absolute left-6 bottom-6 z-10 flex items-center gap-2 font-[family-name:var(--font-jetbrains-mono)] text-[10px] uppercase tracking-[0.15em] text-zinc-500 transition-colors">
-        <button
-          type="button"
-          onClick={() => {
-            openGlobalCommandPalette();
-          }}
-          className="transition-colors hover:text-zinc-300"
-          data-controller-focus-id="home-command-palette"
-        >
-          <span>Command</span> <span className="text-zinc-600">Ctrl/Cmd+K</span>
-        </button>
-        <span className="text-zinc-700">·</span>
-        <button
-          type="button"
-          onClick={() => {
-            openGlobalHandyOverlay();
-          }}
-          className="transition-colors hover:text-zinc-300"
-          data-controller-focus-id="home-handy"
-        >
-          Handy
-        </button>
-        <span className="text-zinc-700">·</span>
-        <button
-          type="button"
-          onClick={() => {
-            openGlobalMusicOverlay();
-          }}
-          className="transition-colors hover:text-zinc-300"
-          data-controller-focus-id="home-music"
-        >
-          Music
-        </button>
-        <span className="text-zinc-700">·</span>
-        <button
-          type="button"
-          onClick={() => {
-            void handleFullscreenToggle();
-          }}
-          className="transition-colors hover:text-zinc-300"
-          data-controller-focus-id="home-fullscreen"
-        >
-          F11
-        </button>
+          {/* ── Menu Options ── */}
+          <div className="relative w-full">
+            <div
+              key={`menu-depth-${depth}`}
+              className="flex flex-col gap-2 w-full animate-entrance"
+              style={{ animationDuration: "0.4s" }}
+            >
+              {indexedOptions
+                .filter(({ option }) => !SECONDARY_MENU_OPTION_IDS.has(option.id))
+                .map(({ option: opt, index }) => (
+                  <div
+                    key={opt.id}
+                    className="animate-entrance"
+                    style={{ animationDelay: `${0.1 + index * 0.05}s`, animationDuration: "0.3s" }}
+                  >
+                    <MenuButton
+                      label={opt.label}
+                      primary={opt.primary}
+                      experimental={opt.experimental}
+                      badge={opt.badge}
+                      subLabel={opt.subLabel}
+                      statusTone={opt.statusTone}
+                      disabled={opt.disabled}
+                      selected={selectedIndex === index}
+                      onHover={() => handleMouseEnter(index)}
+                      onClick={() => handleClick(index)}
+                      controllerFocusId={`home-option-${opt.id}`}
+                      controllerInitial={index === 0}
+                      controllerBack={opt.id === "back"}
+                    />
+                  </div>
+                ))}
+              {secondaryOptions.length > 0 && (
+                <div
+                  className="mt-3 flex w-full justify-center gap-2 animate-entrance"
+                  style={{ animationDelay: "0.45s", animationDuration: "0.3s" }}
+                >
+                  {secondaryOptions.map(({ option: opt, index }) => (
+                    <div key={opt.id} className="min-w-[8.5rem]">
+                      <MenuButton
+                        size="compact"
+                        label={opt.label}
+                        subLabel={opt.subLabel}
+                        disabled={opt.disabled}
+                        selected={selectedIndex === index}
+                        onHover={() => handleMouseEnter(index)}
+                        onClick={() => handleClick(index)}
+                        controllerFocusId={`home-option-${opt.id}`}
+                      />
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        </main>
+
+        <div className="absolute inset-x-6 bottom-6 z-10 flex items-end justify-between gap-4 [@media(max-height:700px)]:static [@media(max-height:700px)]:mt-auto [@media(max-height:700px)]:w-full [@media(max-height:700px)]:px-6 [@media(max-height:700px)]:pb-4 [@media(max-height:700px)]:pt-6">
+          <div className="flex items-center gap-2 font-[family-name:var(--font-jetbrains-mono)] text-[10px] uppercase tracking-[0.1em] text-zinc-500 transition-colors">
+            <button
+              type="button"
+              onClick={() => {
+                openGlobalCommandPalette();
+              }}
+              className="transition-colors hover:text-zinc-300"
+              data-controller-focus-id="home-command-palette"
+            >
+              <span>
+                <Trans>Command</Trans>
+              </span>{" "}
+              <span className="text-zinc-600">Ctrl/Cmd+K</span>
+            </button>
+            <span className="text-zinc-700">·</span>
+            <button
+              type="button"
+              onClick={() => {
+                openGlobalHandyOverlay();
+              }}
+              className="transition-colors hover:text-zinc-300"
+              data-controller-focus-id="home-handy"
+            >
+              <Trans>Handy</Trans>
+            </button>
+            <span className="text-zinc-700">·</span>
+            <button
+              type="button"
+              onClick={() => {
+                openGlobalMusicOverlay();
+              }}
+              className="transition-colors hover:text-zinc-300"
+              data-controller-focus-id="home-music"
+            >
+              <Trans>Music</Trans>
+            </button>
+            <span className="text-zinc-700">·</span>
+            <button
+              type="button"
+              onClick={() => {
+                void handleFullscreenToggle();
+              }}
+              className="transition-colors hover:text-zinc-300"
+              data-controller-focus-id="home-fullscreen"
+            >
+              F11
+            </button>
+          </div>
+
+          {/* Anchor for the notices and the details popover; typography lives on the inner row so
+              the overlays keep their own styles. */}
+          <div className="relative">
+            {systemIssues.length > 0 && !systemDetailsOpen && (
+              <aside
+                className="absolute bottom-full right-0 z-10 mb-6 hidden w-72 flex-col gap-1.5 animate-entrance-fade lg:flex"
+                style={{ animationDelay: "0.8s", animationDuration: "0.8s" }}
+                aria-label={t`System notices`}
+                data-testid="home-system-issues"
+              >
+                {systemIssues.map((issue) => (
+                  <SystemIssueRow key={issue.id} issue={issue} />
+                ))}
+              </aside>
+            )}
+
+            {systemDetailsOpen && (
+              <div
+                id="home-system-details"
+                className="absolute bottom-full right-0 z-30 mb-4 w-80 max-w-[calc(100vw-3rem)] rounded-xl border p-3 shadow-2xl backdrop-blur-xl animate-entrance"
+                style={{
+                  background: "var(--main-menu-system-panel-bg)",
+                  borderColor: "var(--main-menu-system-panel-border)",
+                  animationDuration: "0.2s",
+                }}
+                role="region"
+                aria-label={t`System details`}
+                data-testid="home-system-details"
+              >
+                {systemIssues.length > 0 && (
+                  <div className="mb-2 flex flex-col gap-1.5">
+                    {systemIssues.map((issue) => (
+                      <SystemIssueRow key={issue.id} issue={issue} />
+                    ))}
+                  </div>
+                )}
+                <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5 px-1 text-xs">
+                  <dt className="text-zinc-500">
+                    <Trans>Version</Trans>
+                  </dt>
+                  <dd className="text-zinc-200">
+                    v{import.meta.env.VITE_APP_VERSION}{" "}
+                    <span className="text-zinc-500">
+                      · <Trans>Early Access</Trans>
+                    </span>
+                  </dd>
+                  <dt className="text-zinc-500">
+                    <Trans>TheHandy</Trans>
+                  </dt>
+                  <dd className="text-zinc-200">
+                    {handyLabel}
+                    {handyWarning && (
+                      <div className="text-[11px] text-zinc-500">{handyWarning}</div>
+                    )}
+                  </dd>
+                  <dt className="text-zinc-500">
+                    <Trans>Updates</Trans>
+                  </dt>
+                  <dd className="text-zinc-200">
+                    {updateStateLabel}
+                    {appUpdate.state.latestVersion && appUpdate.state.status !== "up_to_date" && (
+                      <span className="text-zinc-500"> · v{appUpdate.state.latestVersion}</span>
+                    )}
+                    {updateFeedNotConfigured ? (
+                      <div className="text-[11px] text-zinc-500">
+                        {t`Update checks aren't set up for this build.`}
+                      </div>
+                    ) : null}
+                  </dd>
+                </dl>
+                <div className="mt-2 space-y-1.5 empty:hidden">
+                  <LibraryStatusPoller />
+                  <PhashScanStatusPoller />
+                  <WebsiteVideoScanStatusPoller />
+                </div>
+              </div>
+            )}
+
+            <div className="flex items-center gap-2 font-[family-name:var(--font-jetbrains-mono)] text-[10px] uppercase tracking-[0.1em] text-zinc-500">
+              <span className="normal-case">v{import.meta.env.VITE_APP_VERSION}</span>
+              <span className="text-zinc-700">·</span>
+              <button
+                type="button"
+                onClick={() => setSystemDetailsOpen((open) => !open)}
+                className="flex items-center gap-1.5 transition-colors hover:text-zinc-300"
+                aria-expanded={systemDetailsOpen}
+                aria-controls="home-system-details"
+                data-controller-focus-id="home-system-status"
+              >
+                {systemIssues.length > 0 && (
+                  <span
+                    className={`inline-block h-1.5 w-1.5 rounded-full ${
+                      systemIssues.some((issue) => issue.tone === "warning")
+                        ? "bg-amber-300"
+                        : "bg-sky-300"
+                    }`}
+                    aria-hidden="true"
+                  />
+                )}
+                <Trans>System details</Trans>
+                <span aria-hidden="true">{systemDetailsOpen ? "▾" : "▴"}</span>
+              </button>
+            </div>
+          </div>
+        </div>
       </div>
     </div>
   );
@@ -1001,7 +1011,7 @@ function HighscoreDisplay({
 
   return (
     <div
-      className="absolute top-6 left-6 z-20 animate-entrance-fade"
+      className="absolute top-6 left-6 z-20 animate-entrance-fade [@media(max-height:700px)]:static [@media(max-height:700px)]:self-start [@media(max-height:700px)]:px-6 [@media(max-height:700px)]:pt-4 [@media(max-height:700px)]:pb-2"
       style={{ animationDelay: "0.5s", animationDuration: "1s" }}
     >
       <div
@@ -1017,41 +1027,34 @@ function HighscoreDisplay({
         <p className="font-[family-name:var(--font-jetbrains-mono)] text-[9px] uppercase tracking-[0.18em] text-zinc-500">
           <Trans>Best</Trans>
         </p>
-        <div className="flex items-baseline gap-1">
+        <div className="flex items-center gap-1.5">
           <span className="font-[family-name:var(--font-jetbrains-mono)] text-sm font-semibold tabular-nums text-zinc-300">
             {displayScore.toLocaleString()}
           </span>
-          {cheatMode && (
-            <span
-              className="text-xs cursor-help"
-              title={t`This highscore was achieved with cheat mode active`}
-            >
-              🎭
-            </span>
-          )}
-          {assisted && assistedSaveMode && (
-            <span className="text-xs cursor-help" title={getAssistedTooltip(assistedSaveMode)}>
-              {getSaveModeEmoji(assistedSaveMode)}
-            </span>
-          )}
+          <ScoreFlagChips
+            cheatMode={cheatMode}
+            assisted={assisted}
+            assistedSaveMode={assistedSaveMode}
+          />
         </div>
-        {!hideCumLoadCount && (
-          <p className="font-[family-name:var(--font-jetbrains-mono)] text-[9px] tracking-wide text-zinc-600">
-            {abbreviateNsfwText(
-              t`${cumLoadCount.toLocaleString()} total`,
-              Boolean(hideCumLoadCount)
-            )}
+        {!hideCumLoadCount && cumLoadCount > 0 && (
+          <p className="font-[family-name:var(--font-jetbrains-mono)] text-[9px] tracking-wide text-zinc-500">
+            {t`Cum loads: ${cumLoadCount.toLocaleString()}`}
           </p>
         )}
-        <div className="mt-2 w-48">
-          <div className="mb-1 flex items-center justify-between font-[family-name:var(--font-jetbrains-mono)] text-[9px] uppercase tracking-[0.12em]">
+        <div className="mt-3 w-56">
+          <div className="mb-1.5 flex items-center gap-2 whitespace-nowrap font-[family-name:var(--font-jetbrains-mono)] text-[10px] uppercase tracking-[0.08em]">
             <span className="font-semibold text-violet-200">
               <Trans>Level {level}</Trans>
-              {progressionCheated ? " 🎭 CHEATED" : ""}
             </span>
-            <span className="tabular-nums text-zinc-500">
-              {currentLevelXp.toLocaleString()} / {xpToNextLevel.toLocaleString()} XP
-            </span>
+            {progressionCheated && (
+              <span
+                className="rounded border border-amber-400/40 bg-amber-500/10 px-1.5 py-px text-[9px] font-medium text-amber-200"
+                title={t`Progression includes cheat-mode XP`}
+              >
+                {t`Cheated`}
+              </span>
+            )}
           </div>
           <div
             className="main-menu-level-track"
@@ -1065,8 +1068,101 @@ function HighscoreDisplay({
               <span className="main-menu-level-spark" />
             </div>
           </div>
+          <p className="mt-1 whitespace-nowrap font-[family-name:var(--font-jetbrains-mono)] text-[9px] tabular-nums tracking-[0.04em] text-zinc-500">
+            {currentLevelXp.toLocaleString()} / {xpToNextLevel.toLocaleString()} XP
+          </p>
         </div>
       </div>
     </div>
+  );
+}
+
+type SystemIssue = {
+  id: string;
+  tone: "warning" | "info";
+  title: string;
+  detail?: string;
+  actionLabel: string;
+  onSelect: () => void;
+};
+
+type HomeScanStatuses = {
+  library: InstallScanStatus | null;
+  webVideo: WebsiteVideoScanStatus | null;
+};
+
+/**
+ * Lightweight poll of background scan state so the home screen can surface only the
+ * results a player might act on (running imports, failures) instead of full status cards.
+ */
+function useHomeScanStatuses(): HomeScanStatuses {
+  const [statuses, setStatuses] = useState<HomeScanStatuses>({ library: null, webVideo: null });
+
+  useEffect(() => {
+    let mounted = true;
+    let timeout: number | null = null;
+
+    const poll = async () => {
+      let nextLibrary: InstallScanStatus | null = null;
+      let nextWebVideo: WebsiteVideoScanStatus | null = null;
+      if (!document.hidden) {
+        const [library, webVideo] = await Promise.all([
+          Promise.resolve()
+            .then(() => db.install.getScanStatus())
+            .catch(() => null),
+          Promise.resolve()
+            .then(() => db.webVideoCache.getScanStatus())
+            .catch(() => null),
+        ]);
+        nextLibrary = library;
+        nextWebVideo = webVideo;
+        if (!mounted) return;
+        setStatuses((previous) =>
+          previous.library === library && previous.webVideo === webVideo
+            ? previous
+            : { library, webVideo }
+        );
+      }
+      if (!mounted) return;
+      const running = nextLibrary?.state === "running" || nextWebVideo?.state === "running";
+      timeout = window.setTimeout(() => void poll(), running ? 3_000 : 15_000);
+    };
+
+    void poll();
+
+    return () => {
+      mounted = false;
+      if (timeout) window.clearTimeout(timeout);
+    };
+  }, []);
+
+  return statuses;
+}
+
+function SystemIssueRow({ issue }: { issue: SystemIssue }) {
+  return (
+    <button
+      type="button"
+      onClick={issue.onSelect}
+      className="group flex w-full items-center gap-2.5 rounded-lg border border-white/10 bg-black/40 px-3 py-2 text-left backdrop-blur-md transition-colors hover:border-white/20 hover:bg-black/55 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--main-menu-focus-ring)]"
+      data-controller-focus-id={`home-system-issue-${issue.id}`}
+      title={issue.detail}
+    >
+      <span
+        className={`h-1.5 w-1.5 shrink-0 rounded-full ${
+          issue.tone === "warning" ? "bg-amber-300" : "bg-sky-300"
+        }`}
+        aria-hidden="true"
+      />
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-xs text-zinc-200">{issue.title}</span>
+        {issue.detail && (
+          <span className="block truncate text-[11px] text-zinc-500">{issue.detail}</span>
+        )}
+      </span>
+      <span className="shrink-0 text-[11px] font-medium text-zinc-400 transition-colors group-hover:text-zinc-100">
+        {issue.actionLabel} →
+      </span>
+    </button>
   );
 }

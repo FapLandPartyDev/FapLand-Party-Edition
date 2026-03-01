@@ -52,19 +52,33 @@ import { THEHANDY_OFFSET_FINE_STEP_MS, THEHANDY_OFFSET_STEP_MS } from "../../con
 import { playRoundRewardSound, playRoundRewardTickSound } from "../../utils/audio";
 
 import { formatDurationLabel } from "../../utils/duration";
-import { abbreviateNsfwText } from "../../utils/sfwText";
 import {
   RoundVideoOverlay,
   type RoundOverlayDifficultyControl,
   type RoundOverlayOptionsAction,
 } from "./RoundVideoOverlay";
 import { buildGameplayRoundVideoOverlayProps } from "./buildRoundVideoOverlayProps";
-import { RoundStartTransition } from "./RoundStartTransition";
+import { LiveRoundStartTransition } from "./LiveRoundStartTransition";
 import { getPerkIconGlyph } from "./PerkIcon";
 import { InventoryDockButton } from "./InventoryDockButton";
 import { PerkInventoryPanel } from "./PerkInventoryPanel";
 import { buildTileDurationLabelByFieldId } from "./tileDurationLabels";
 import { buildPixiLayoutKey } from "./gameSceneLayoutKey";
+import { useModalFocusScope } from "./useModalFocusScope";
+import { computeBottomDockLayout } from "./bottomDockLayout";
+import {
+  ClearableGraphics,
+  RedrawGate,
+  createAvatarToken,
+  createBoardSweep,
+  createConnectorFlow,
+  createConstellationBackground,
+  createTwinklingStars,
+  createIsolatedLayer,
+  type AvatarToken,
+} from "./boardPixiLayers";
+import { readableButtonColors } from "./buttonContrast";
+import { getInputModality } from "./inputModality";
 import { getNodeScale, parseHexColorToNumber } from "../../features/map-editor/nodeVisuals";
 import { normalizeRoadPalette } from "../../features/map-editor/EditorState";
 import { resolveEffectiveRestPauseMs } from "../../game/restPause";
@@ -88,6 +102,61 @@ const ACTIVE_LAYOUT: BoardLayout = "snake";
 // ─── Tile geometry ────────────────────────────────────────────────────────────
 const TILE_W = 108;
 const TILE_H = 108;
+// Tile titles are counter-scaled against the board zoom so they stay readable on screen.
+const TILE_TITLE_FONT_PX = 11;
+const TILE_TITLE_MIN_SCREEN_PX = 12;
+const TILE_TITLE_MAX_SCALE = 2.4;
+// Below this scale a long title switches to a compact form / ellipsis instead of shrinking.
+const TILE_TITLE_MIN_SCALE = 0.95;
+// One-line title band inside the visible tile face (drawTile insets the face by 8/10px
+// and its inner panel by a further 4px), above the centre icon.
+const TILE_TITLE_TOP = 17;
+const TILE_TITLE_MAX_H = 24;
+const TILE_TITLE_SIDE_INSET = 15;
+// The token sits in the lower part of the tile; titles render above it regardless.
+const TOKEN_TILE_OFFSET_Y = 14;
+/** Short tile title for generated tiles, so the number survives on narrow tiles. */
+function buildCompactTileTitle(field: BoardField): string | null {
+  const numbered = /(\d+)\s*$/.exec(field.name);
+  if (field.kind === "safePoint" && numbered) {
+    return i18n._({
+      id: "gameboard.tile.safePointCompact",
+      message: "Safe {number}",
+      values: { number: numbered[1] },
+    });
+  }
+  return null;
+}
+
+/**
+ * Longest "prefix… 25" form of `title` that fits `maxWidth`, keeping any trailing number.
+ * Uses a binary search over the prefix length (one measurement per step).
+ */
+function fitTileTitleWithEllipsis(
+  title: string,
+  maxWidth: number,
+  widthOf: (text: string) => number
+): string {
+  if (widthOf(title) <= maxWidth) return title;
+  const match = /^(.*?)(\s*\d+)$/.exec(title);
+  const prefix = match ? match[1]! : title;
+  const suffix = match ? match[2]!.trim() : "";
+  const build = (length: number) =>
+    `${prefix.slice(0, length).trimEnd()}…${suffix ? ` ${suffix}` : ""}`;
+  let low = 0;
+  let high = prefix.length;
+  while (low < high) {
+    const mid = Math.ceil((low + high) / 2);
+    if (widthOf(build(mid)) <= maxWidth) low = mid;
+    else high = mid - 1;
+  }
+  const result = low === 0 && suffix ? suffix : build(low);
+  widthOf(result);
+  return result;
+}
+
+// Kind / duration labels hide once they would render smaller than this on screen.
+const TILE_SECONDARY_MIN_SCREEN_PX = 5.5;
 const PERK_CARD_W = 240;
 const PERK_CARD_H = 164;
 const PERK_CARD_GAP = 24;
@@ -450,6 +519,29 @@ function relativeColorLuminance(color: number): number {
   return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
 }
 
+/** The video overlay asks "did you finish as instructed?" itself on these rounds. */
+function overlayOwnsCumOutcome(state: GameState): boolean {
+  const phaseKind = state.activeRound?.phaseKind;
+  if (phaseKind === "cumPoint") return true;
+  return (
+    state.sessionPhase === "cum" &&
+    phaseKind === "cum" &&
+    state.nextCumRoundIndex >= state.config.singlePlayer.cumRoundIds.length
+  );
+}
+
+/**
+ * The board's bottom dock owns Space / Enter / A unless the user navigated to a real DOM
+ * control (Tab / D-pad to Options, Perks, Force Stop Handy…): then that control gets them.
+ * Focus left on a button by a mouse click does not take input away from the dock.
+ */
+function isBoardOwningKeyboard(board: HTMLElement | null): boolean {
+  if (typeof document === "undefined") return true;
+  const active = document.activeElement;
+  if (!active || active === document.body || active === board) return true;
+  return getInputModality() === "pointer";
+}
+
 function ensureReadableOnDark(color: number, minLuminance = 0.58): number {
   const luminance = relativeColorLuminance(color);
   if (luminance >= minLuminance) return color;
@@ -465,13 +557,14 @@ function clampBoardOffset(
   viewportSize: number,
   boardSize: number,
   preferredOffset: number,
-  margin: number
+  margin: number,
+  // Space reserved at the far edge (e.g. the bottom action dock); defaults to `margin`.
+  farMargin = margin
 ): number {
-  const centeredOffset = (viewportSize - boardSize) / 2;
-  if (boardSize + margin * 2 <= viewportSize) {
-    return centeredOffset;
+  if (boardSize + margin + farMargin <= viewportSize) {
+    return (viewportSize - boardSize + margin - farMargin) / 2;
   }
-  const minOffset = viewportSize - boardSize - margin;
+  const minOffset = viewportSize - boardSize - farMargin;
   const maxOffset = margin;
   return clampNum(preferredOffset, minOffset, maxOffset);
 }
@@ -1024,67 +1117,6 @@ function drawTokenTrail(
   }
 }
 
-function drawBoardSweep(g: Graphics, width: number, height: number, t: number, alpha = 1): void {
-  const sweepX = ((t * 180) % (width + 260)) - 130;
-  g.poly([sweepX - 90, -30, sweepX + 70, -30, sweepX + 180, height + 30, sweepX + 20, height + 30]);
-  g.fill({ color: 0x8ad6ff, alpha: 0.05 * alpha });
-}
-
-function drawPlayerAvatarToken(
-  g: Graphics,
-  cx: number,
-  cy: number,
-  playerIndex: number,
-  bob: number,
-  stretchScale: number,
-  t: number,
-  overrideColor?: number
-): void {
-  const color = overrideColor ?? PLAYER_COLOURS[playerIndex % PLAYER_COLOURS.length];
-  const pulse = 0.5 + 0.5 * Math.sin(t * 4.1);
-  const centerY = cy - bob - 8;
-  const auraR = 24 + 4 * pulse;
-
-  g.ellipse(cx, centerY + 34, 20, 6);
-  g.fill({ color: 0x000000, alpha: 0.33 });
-
-  g.circle(cx, centerY, auraR + 8);
-  g.fill({ color, alpha: 0.09 + pulse * 0.08 });
-  g.circle(cx, centerY, auraR);
-  g.fill({ color, alpha: 0.17 + pulse * 0.09 });
-
-  const crystalH = 46 * stretchScale;
-  const crystalW = 26 * (1 / stretchScale);
-  g.poly([
-    cx,
-    centerY - crystalH * 0.58,
-    cx + crystalW * 0.5,
-    centerY - 2,
-    cx,
-    centerY + crystalH * 0.48,
-    cx - crystalW * 0.5,
-    centerY - 2,
-  ]);
-  g.fill({ color: blendColor(color, 0xffffff, 0.24), alpha: 0.95 });
-  g.stroke({ color: 0xe6f7ff, alpha: 0.85, width: 1.5 });
-
-  g.poly([
-    cx - crystalW * 0.12,
-    centerY - crystalH * 0.3,
-    cx + crystalW * 0.28,
-    centerY - 2,
-    cx - crystalW * 0.06,
-    centerY + crystalH * 0.28,
-    cx - crystalW * 0.26,
-    centerY - 2,
-  ]);
-  g.fill({ color: 0xffffff, alpha: 0.24 });
-
-  g.circle(cx, centerY + crystalH * 0.52, 11);
-  g.fill({ color: blendColor(color, 0x000000, 0.24), alpha: 1 });
-  g.stroke({ color: 0xffffff, alpha: 0.52, width: 1.1 });
-}
-
 function drawDiceFrame(
   g: Graphics,
   cx: number,
@@ -1222,144 +1254,6 @@ function getDiceDots(value: number): [number, number][] {
 }
 
 /**
- * Perfect balance of fun and calm: Constellation network + Floating Triangles and Hexagons.
- */
-function drawBackground(g: Graphics, w: number, h: number, t: number): void {
-  // 1. Deep space base backdrop
-  const baseTop = 0x060714;
-  const baseBottom = 0x1d0a2b;
-  const bands = Math.max(12, Math.floor(h / 30));
-  const bandH = h / bands;
-
-  // Smooth vertical gradient
-  for (let i = 0; i < bands; i++) {
-    const p = i / (bands - 1);
-    const col = blendColor(baseTop, baseBottom, p);
-    g.rect(0, i * bandH, w, bandH + 1);
-    g.fill({ color: col, alpha: 1 });
-  }
-
-  // 2. Dynamic Constellation Network
-  const numNodes = 75;
-  const maxDist = 200;
-  const nodes: { x: number; y: number; r: number; c: number }[] = [];
-
-  for (let i = 0; i < numNodes; i++) {
-    const sx = Math.sin(i * 12.5) * 10000;
-    const sy = Math.cos(i * 4.3) * 10000;
-    const startX = (sx - Math.floor(sx)) * w;
-    const startY = (sy - Math.floor(sy)) * h;
-
-    // Complex movement: drifting and swirling
-    const speed = 15 + (i % 10);
-    const moveX = Math.sin(t * 0.4 + i) * speed;
-    const moveY = Math.cos(t * 0.3 + i * 1.2) * speed;
-
-    // Wrap around logic
-    let nx = startX + moveX + ((t * 8) % w);
-    if (nx > w + 50) nx = (nx % w) - 50;
-    else if (nx < -50) nx = w + 50 - (-nx % w);
-
-    let ny = startY + moveY + ((t * (4 + (i % 4))) % h);
-    if (ny > h + 50) ny = (ny % h) - 50;
-    else if (ny < -50) ny = h + 50 - (-ny % h);
-
-    const r = 2.0 + (i % 4);
-    const col = i % 2 === 0 ? 0x00f3ff : 0xff3b99;
-    nodes.push({ x: nx, y: ny, r, c: col });
-  }
-
-  // Draw Constellation Lines + Nodes
-  const grid = new Map<string, number[]>();
-  const cellSize = maxDist;
-  for (let i = 0; i < nodes.length; i += 1) {
-    const node = nodes[i]!;
-    const cellX = Math.floor(node.x / cellSize);
-    const cellY = Math.floor(node.y / cellSize);
-    const key = `${cellX}:${cellY}`;
-    const entries = grid.get(key);
-    if (entries) entries.push(i);
-    else grid.set(key, [i]);
-  }
-  const maxDistSquared = maxDist * maxDist;
-  for (let i = 0; i < numNodes; i++) {
-    const n1 = nodes[i];
-    if (!n1) continue;
-    const cellX = Math.floor(n1.x / cellSize);
-    const cellY = Math.floor(n1.y / cellSize);
-    for (let offsetX = -1; offsetX <= 1; offsetX += 1) {
-      for (let offsetY = -1; offsetY <= 1; offsetY += 1) {
-        const candidates = grid.get(`${cellX + offsetX}:${cellY + offsetY}`);
-        if (!candidates) continue;
-        for (const j of candidates) {
-          if (j <= i) continue;
-          const n2 = nodes[j]!;
-          const dx = n2.x - n1.x;
-          const dy = n2.y - n1.y;
-          const distanceSquared = dx * dx + dy * dy;
-          if (distanceSquared >= maxDistSquared) continue;
-          const dist = Math.sqrt(distanceSquared);
-          const alpha = Math.pow(1 - dist / maxDist, 2) * 0.55;
-          g.moveTo(n1.x, n1.y);
-          g.lineTo(n2.x, n2.y);
-          g.stroke({ color: blendColor(n1.c, n2.c, 0.5), alpha, width: 2.0 });
-        }
-      }
-    }
-  }
-
-  // Draw Nodes over lines
-  nodes.forEach((n) => {
-    g.circle(n.x, n.y, n.r);
-    g.fill({ color: n.c, alpha: 0.95 });
-    g.circle(n.x, n.y, n.r * 2.5);
-    g.fill({ color: n.c, alpha: 0.25 });
-  });
-
-  // 3. Floating Geometric Polygons (Hexagons and Triangles)
-  const numShapes = 12;
-  for (let i = 0; i < numShapes; i++) {
-    const sx = Math.sin(i * 33.1) * 10000;
-    const startX = (sx - Math.floor(sx)) * w;
-
-    // Float upwards while rotating
-    const floatSpeed = 12 + (i % 8);
-    const my = h + 150 - ((t * floatSpeed + i * 200) % (h + 300));
-    const mx = startX + Math.sin(t * 0.5 + i) * 60;
-
-    const size = 20 + (i % 4) * 15;
-    const col = i % 3 === 0 ? 0xff00b3 : i % 3 === 1 ? 0x00f3ff : 0x7b2cbf;
-    const rot = t * (0.3 + (i % 2) * 0.2) + i;
-
-    const shapePulse = 0.5 + 0.5 * Math.sin(t * 1.5 + i);
-    const alpha = 0.12 + shapePulse * 0.08;
-
-    if (i % 2 === 0) {
-      // Hexagon
-      const pts = [];
-      for (let a = 0; a < 6; a++) {
-        const ang = rot + a * (Math.PI / 3);
-        pts.push(mx + Math.cos(ang) * size);
-        pts.push(my + Math.sin(ang) * size);
-      }
-      g.poly(pts);
-      g.stroke({ color: col, alpha, width: 2.5 });
-      g.fill({ color: col, alpha: alpha * 0.2 });
-    } else {
-      // Triangle
-      const pts = [];
-      for (let a = 0; a < 3; a++) {
-        pts.push(mx + Math.cos(rot + a * ((Math.PI * 2) / 3)) * size);
-        pts.push(my + Math.sin(rot + a * ((Math.PI * 2) / 3)) * size);
-      }
-      g.poly(pts);
-      g.stroke({ color: col, alpha, width: 2.5 });
-      g.fill({ color: col, alpha: alpha * 0.2 });
-    }
-  }
-}
-
-/**
  * Empty static grid (now drawn dynamically in drawBackground context)
  */
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
@@ -1367,22 +1261,28 @@ function drawGrid(_g: Graphics, _w: number, _h: number): void {
   // Dynamic grid implementation moved to drawBackground for animation sync
 }
 
-function drawStars(
-  g: Graphics,
-  stars: { x: number; y: number; r: number; twinkle: number }[],
-  t: number
-): void {
-  stars.forEach((s, idx) => {
-    const alpha = 0.16 + 0.5 * Math.abs(Math.sin(t * s.twinkle));
-    const col = idx % 2 === 0 ? 0x8fc3ff : 0xff86d6;
-    g.circle(s.x, s.y, s.r);
-    g.fill({ color: col, alpha });
-  });
-}
-
 const HUD_W = 348;
-const HUD_H = 390;
 const HUD_MARGIN = 16;
+// Active-effects box: a header line plus at most HUD_EFFECTS_MAX_LINES lines
+// (the last one becomes "+N more" on overflow), all fully inside the box.
+const HUD_EFFECTS_LINE_H = 14;
+const HUD_EFFECTS_MAX_LINES = 3;
+const HUD_EFFECTS_PAD_Y = 8;
+const HUD_EFFECTS_BOX_H = HUD_EFFECTS_PAD_Y * 2 + HUD_EFFECTS_LINE_H * (HUD_EFFECTS_MAX_LINES + 1);
+const HUD_EFFECTS_MAX_CHARS = 40;
+// Two rows (label above its bar) for intermediary and anti-perk odds.
+const HUD_PROB_BOX_H = 54;
+const HUD_PROB_LABEL_1_Y = 7;
+const HUD_PROB_BAR_1_Y = 23;
+const HUD_PROB_LABEL_2_Y = 29;
+const HUD_PROB_BAR_2_Y = 45;
+// Offsets relative to the panel top: header (16) + progress (75) + stats (60) + 70.
+const HUD_EFFECTS_TOP = 16 + 75 + 60 + 70;
+const HUD_PROB_TOP = HUD_EFFECTS_TOP + HUD_EFFECTS_BOX_H + 10;
+const HUD_H = HUD_PROB_TOP + HUD_PROB_BOX_H + 16;
+// Compact HUD for tiny windows: header, progress and score / money only (effects and odds
+// collapse) so the bottom dock can fit underneath it.
+const HUD_COMPACT_H = 16 + 75 + 60 + 56 + 14;
 
 function formatHudDurationRounds(rounds: number | null | undefined): string {
   if (rounds === null) return i18n._({ id: "hud.duration.perm", message: "perm" });
@@ -1435,7 +1335,11 @@ function buildHudActiveEffectLines(player: PlayerState | undefined): string[] {
   const skipCharges = Math.max(0, player.roundControl?.skipCharges ?? 0);
   if (pauseCharges > 0 || skipCharges > 0) {
     entries.push(
-      `${i18n._({ id: "hud.controls", message: "Controls" })} P${pauseCharges} S${skipCharges}`
+      i18n._({
+        id: "hud.controls.charges",
+        message: "Pauses {pauses} · Skips {skips}",
+        values: { pauses: pauseCharges, skips: skipCharges },
+      })
     );
   }
 
@@ -1447,13 +1351,25 @@ function formatHudActiveEffects(player: PlayerState | undefined): string {
   if (entries.length === 0)
     return `${i18n._({ id: "hud.activeEffects", message: "ACTIVE EFFECTS" })}\n${i18n._({ id: "hud.none", message: "None" })}`;
 
-  const visible = entries.slice(0, 3);
-  if (entries.length > visible.length) {
+  const truncate = (line: string) =>
+    line.length > HUD_EFFECTS_MAX_CHARS ? `${line.slice(0, HUD_EFFECTS_MAX_CHARS - 1)}…` : line;
+  const overflow = entries.length > HUD_EFFECTS_MAX_LINES;
+  const visible = entries
+    .slice(0, overflow ? HUD_EFFECTS_MAX_LINES - 1 : HUD_EFFECTS_MAX_LINES)
+    .map(truncate);
+  if (overflow) {
     visible.push(
       `+${entries.length - visible.length} ${i18n._({ id: "hud.more", message: "more" })}`
     );
   }
   return `${i18n._({ id: "hud.activeEffects", message: "ACTIVE EFFECTS" })} ${entries.length}\n${visible.join("\n")}`;
+}
+
+/** "FIELD 25 · Safe Point" — the field number once, even when the tile name repeats it. */
+function formatHudFieldLine(fieldNumber: number, fieldName: string): string {
+  const label = i18n._({ id: "hud.field", message: "FIELD" });
+  const trimmedName = fieldName.replace(new RegExp(`(^|\\s)#?${fieldNumber}\\s*$`), "").trim();
+  return trimmedName ? `${label} ${fieldNumber} · ${trimmedName}` : `${label} ${fieldNumber}`;
 }
 
 function formatHudDiceMeta(player: PlayerState | undefined): string {
@@ -1473,54 +1389,60 @@ function formatHudDiceMeta(player: PlayerState | undefined): string {
 }
 const ROUND_REWARD_FX_DURATION = 2.25;
 
-function drawHUD(
-  hudG: Graphics,
-  state: GameState,
-  w: number,
-  uiPalette: RuntimeUiPalette,
-  rewardPulse = 0
-): void {
-  const player = state.players[state.currentPlayerIndex];
-  const pulse = 0.5 + 0.5 * Math.sin(performance.now() * 0.003);
+type HudPanelValues = {
+  boardProgress: number;
+  scoreRatio: number;
+  moneyRatio: number;
+  intermediaryRatio: number;
+  antiRatio: number;
+};
 
-  const px = w - HUD_W - HUD_MARGIN;
-  const py = 12;
+function computeHudPanelValues(state: GameState): HudPanelValues {
+  const player = state.players[state.currentPlayerIndex];
   const score = player?.score ?? 0;
   const money = player?.money ?? 0;
-  const boardProgress = getBoardProgressRatio(state, player?.position);
   const highscore = Math.max(1, state.highscore, score);
-  const scoreRatio = Math.max(0, Math.min(1, score / highscore));
   const moneyCap = Math.max(1, state.config.economy.startingMoney * 2);
-  const moneyRatio = Math.max(0, Math.min(1, money / moneyCap));
-  const intermediaryRatio = Math.max(0, Math.min(1, state.intermediaryProbability));
-  const antiRatio = Math.max(0, Math.min(1, state.antiPerkProbability));
+  return {
+    boardProgress: getBoardProgressRatio(state, player?.position),
+    scoreRatio: Math.max(0, Math.min(1, score / highscore)),
+    moneyRatio: Math.max(0, Math.min(1, money / moneyCap)),
+    intermediaryRatio: Math.max(0, Math.min(1, state.intermediaryProbability)),
+    antiRatio: Math.max(0, Math.min(1, state.antiPerkProbability)),
+  };
+}
 
-  const outerX = px - 6;
-  const outerY = py - 6;
-
-  // Outer glow
-  hudG.roundRect(outerX, outerY, HUD_W + 12, HUD_H + 12, 28);
-  hudG.fill({ color: uiPalette.glow, alpha: 0.05 + pulse * 0.03 });
+/**
+ * The HUD panel without its pulsing parts (outer glow, header accent line, progress dot),
+ * which createHudLayer() animates as separate shapes.
+ */
+function drawHudPanel(
+  hudG: Graphics,
+  values: HudPanelValues,
+  w: number,
+  uiPalette: RuntimeUiPalette,
+  rewardPulse = 0,
+  compact = false
+): void {
+  const hudH = compact ? HUD_COMPACT_H : HUD_H;
+  const px = w - HUD_W - HUD_MARGIN;
+  const py = 12;
+  const { boardProgress, scoreRatio, moneyRatio, intermediaryRatio, antiRatio } = values;
 
   // Main dark glass background
-  hudG.roundRect(px, py, HUD_W, HUD_H, 20);
+  hudG.roundRect(px, py, HUD_W, hudH, 20);
   hudG.fill({ color: uiPalette.panelBg, alpha: 0.85 });
 
   // Sleek inner border
   hudG.stroke({ color: uiPalette.panelBorder, alpha: 0.8, width: 2 });
 
   // Top bright highlight edge (glass rim)
-  hudG.roundRect(px + 1, py + 1, HUD_W - 2, HUD_H - 2, 18);
+  hudG.roundRect(px + 1, py + 1, HUD_W - 2, hudH - 2, 18);
   hudG.stroke({ color: uiPalette.panelRim, alpha: 0.4, width: 1 });
 
   const headerX = px + 16;
   const headerY = py + 16;
   const headerW = HUD_W - 32;
-
-  // Subtle accent line under header
-  hudG.moveTo(headerX, headerY + 61);
-  hudG.lineTo(headerX + headerW, headerY + 61);
-  hudG.stroke({ color: uiPalette.secondary, alpha: 0.35 + pulse * 0.15, width: 1.5 });
 
   const section2Y = headerY + 75;
 
@@ -1535,11 +1457,6 @@ function drawHUD(
   // Progress fill (Cyan)
   hudG.roundRect(progressBarX, progressBarY, progressBarW * boardProgress, 6, 3);
   hudG.fill({ color: uiPalette.progress, alpha: 0.95 });
-
-  if (boardProgress > 0) {
-    hudG.circle(progressBarX + progressBarW * boardProgress, progressBarY + 3, 5 + pulse * 2);
-    hudG.fill({ color: uiPalette.progress, alpha: 0.6 });
-  }
 
   const statCardY = section2Y + 60;
   const statW = (HUD_W - 40) / 2;
@@ -1584,21 +1501,28 @@ function drawHUD(
   hudG.roundRect(moneyX + 8, moneyBarY, (statW - 16) * moneyRatio, 4, 2);
   hudG.fill({ color: uiPalette.money, alpha: 0.9 });
 
+  if (compact) {
+    hudG.roundRect(px + HUD_W - 86, py + 16, 70, 18, 6);
+    hudG.fill({ color: blendColor(uiPalette.panelBg, uiPalette.glow, 0.16), alpha: 0.85 });
+    hudG.stroke({ color: uiPalette.panelBorder, alpha: 0.7, width: 1 });
+    return;
+  }
+
   // Effects Area
-  const effectsY = statCardY + 70;
-  hudG.roundRect(headerX, effectsY, headerW, 60, 8);
+  const effectsY = py + HUD_EFFECTS_TOP;
+  hudG.roundRect(headerX, effectsY, headerW, HUD_EFFECTS_BOX_H, 8);
   hudG.fill({ color: blendColor(uiPalette.panelBg, uiPalette.glow, 0.07), alpha: 0.7 });
   hudG.stroke({ color: uiPalette.glow, alpha: 0.5, width: 1 });
 
   // Probabilities Area
-  const probY = effectsY + 74;
-  hudG.roundRect(headerX, probY, headerW, 50, 8);
+  const probY = py + HUD_PROB_TOP;
+  hudG.roundRect(headerX, probY, headerW, HUD_PROB_BOX_H, 8);
   hudG.fill({ color: blendColor(uiPalette.panelBg, uiPalette.secondary, 0.07), alpha: 0.7 });
   hudG.stroke({ color: uiPalette.secondary, alpha: 0.5, width: 1 });
 
   const probBarW = headerW - 24;
-  const interBarY = probY + 20;
-  const antiBarY = probY + 34;
+  const interBarY = probY + HUD_PROB_BAR_1_Y;
+  const antiBarY = probY + HUD_PROB_BAR_2_Y;
 
   hudG.roundRect(headerX + 12, interBarY, probBarW, 4, 2);
   hudG.fill({ color: blendColor(uiPalette.panelBg, 0x000000, 0.1), alpha: 1 });
@@ -1613,6 +1537,103 @@ function drawHUD(
   hudG.roundRect(px + HUD_W - 86, py + 16, 70, 18, 6);
   hudG.fill({ color: blendColor(uiPalette.panelBg, uiPalette.glow, 0.16), alpha: 0.85 });
   hudG.stroke({ color: uiPalette.panelBorder, alpha: 0.7, width: 1 });
+}
+
+const HUD_PROGRESS_DOT_BASE_R = 6;
+
+/**
+ * Builds the HUD key that decides whether the panel geometry must be rebuilt. The reward
+ * glow is quantised to 1 % so its fade does not rebuild the panel for invisible steps.
+ */
+function hudPanelKey(
+  values: HudPanelValues,
+  w: number,
+  compact: boolean,
+  rewardPulse: number
+): string {
+  return [
+    w,
+    compact ? 1 : 0,
+    values.boardProgress,
+    values.scoreRatio,
+    values.moneyRatio,
+    values.intermediaryRatio,
+    values.antiRatio,
+    Math.round(rewardPulse * 100),
+  ].join("|");
+}
+
+/**
+ * HUD backdrop in layers: an optional full-screen dim (perk modal), the pulsing outer glow,
+ * the static panel (rebuilt only when its values change), and the pulsing header accent line
+ * and progress dot. The pulsing shapes are built once and only faded / scaled per frame.
+ */
+function createHudLayer() {
+  const container = new Container();
+  container.interactiveChildren = false;
+  const dimG = new Graphics();
+  const glowG = new Graphics();
+  const panelG = new Graphics();
+  const accentG = new Graphics();
+  const dotG = new Graphics();
+  container.addChild(dimG, glowG, panelG, accentG, dotG);
+  const dimGate = new RedrawGate();
+  const frameGate = new RedrawGate();
+  let panelKey: string | null = null;
+
+  return {
+    container,
+    /** True when the panel geometry is out of date for these inputs. */
+    needsPanelRedraw(values: HudPanelValues, w: number, compact: boolean, rewardPulse: number) {
+      return hudPanelKey(values, w, compact, rewardPulse) !== panelKey;
+    },
+    redrawPanel(
+      values: HudPanelValues,
+      w: number,
+      uiPalette: RuntimeUiPalette,
+      rewardPulse: number,
+      compact: boolean
+    ) {
+      panelKey = hudPanelKey(values, w, compact, rewardPulse);
+      panelG.clear();
+      drawHudPanel(panelG, values, w, uiPalette, Math.round(rewardPulse * 100) / 100, compact);
+      const hudH = compact ? HUD_COMPACT_H : HUD_H;
+      const px = w - HUD_W - HUD_MARGIN;
+      const py = 12;
+      const headerX = px + 16;
+      const headerY = py + 16;
+      const headerW = HUD_W - 32;
+      frameGate.run(`${w}|${hudH}`, () => {
+        glowG.clear();
+        glowG.roundRect(px - 6, py - 6, HUD_W + 12, hudH + 12, 28);
+        glowG.fill({ color: uiPalette.glow, alpha: 1 });
+        accentG.clear();
+        accentG.moveTo(headerX, headerY + 61);
+        accentG.lineTo(headerX + headerW, headerY + 61);
+        accentG.stroke({ color: uiPalette.secondary, alpha: 1, width: 1.5 });
+        dotG.clear();
+        dotG.circle(0, 0, HUD_PROGRESS_DOT_BASE_R);
+        dotG.fill({ color: uiPalette.progress, alpha: 0.6 });
+      });
+      dotG.visible = values.boardProgress > 0;
+      dotG.position.set(headerX + headerW * values.boardProgress, headerY + 75 + 28 + 3);
+    },
+    /** Per-frame pulse of the glow, accent line and progress dot. */
+    updatePulse(pulse: number) {
+      glowG.alpha = 0.05 + pulse * 0.03;
+      accentG.alpha = 0.35 + pulse * 0.15;
+      dotG.scale.set((5 + pulse * 2) / HUD_PROGRESS_DOT_BASE_R);
+    },
+    setDim(dim: boolean, w: number, h: number) {
+      dimG.visible = dim;
+      if (!dim) return;
+      dimGate.run(`${w}x${h}`, () => {
+        dimG.clear();
+        dimG.rect(0, 0, w, h);
+        dimG.fill({ color: 0x000000, alpha: 0.45 });
+      });
+    },
+  };
 }
 
 function drawRoundRewardOverlay(g: Graphics, w: number, h: number, elapsed: number): void {
@@ -1663,6 +1684,17 @@ function setTextIfChanged(textNode: Text, nextText: string): void {
   }
 }
 
+// The round video overlay's root while it fully covers the screen with an opaque background
+// (it is transparent for board-only anti-perk sequences and the missing-video notice).
+const OPAQUE_ROUND_OVERLAY_SELECTOR = '[data-board-cover="opaque"]';
+
+function isOpaqueRoundOverlayMounted(): boolean {
+  if (typeof document === "undefined") return false;
+  // The marker is only set while the overlay is opaque, so presence is enough. No layout
+  // query here: this runs every frame.
+  return document.querySelector(OPAQUE_ROUND_OVERLAY_SELECTOR) !== null;
+}
+
 // ─── Props ────────────────────────────────────────────────────────────────────
 
 interface GameSceneProps {
@@ -1671,6 +1703,10 @@ interface GameSceneProps {
   installedRounds: InstalledRound[];
   onGiveUp: () => void;
   giveUpLabel?: string;
+  /** Ask "Abandon run?" before calling onGiveUp. Disable for non-destructive exits (e.g. editor test runs). */
+  confirmGiveUp?: boolean;
+  /** A save snapshot exists for this run (loaded or written), so giving up can be resumed later. */
+  hasRunSave?: boolean;
   optionsActions?: Array<{
     id: string;
     label: string;
@@ -1684,6 +1720,11 @@ interface GameSceneProps {
   onRoundPlayed?: (payload: { roundId: string; nodeId: string; poolId: string | null }) => void;
   onPlaybackTelemetry?: (event: RoundPlaybackTelemetryEvent) => void;
   onStateChange?: (state: GameState) => void;
+  /**
+   * Receives a getter for the live game state. `onStateChange` only fires on game events,
+   * so the automation clock in its state can lag; read this getter when saving.
+   */
+  liveStateGetterRef?: { current: (() => GameState) | null };
   onPrepareCumPoint?: (resumeState: GameState) => Promise<boolean>;
   multiplayerRemotePlayers?: Array<{
     id: string;
@@ -1737,6 +1778,8 @@ export const GameScene = memo(function GameScene({
   installedRounds,
   onGiveUp,
   giveUpLabel = undefined,
+  confirmGiveUp = true,
+  hasRunSave = false,
   optionsActions = [],
   allowDebugRoundControls = false,
   showDevPerkMenu = false,
@@ -1744,6 +1787,7 @@ export const GameScene = memo(function GameScene({
   onRoundPlayed,
   onPlaybackTelemetry,
   onStateChange,
+  liveStateGetterRef,
   onPrepareCumPoint,
   multiplayerRemotePlayers = [],
   externalAntiPerkEvent,
@@ -1771,6 +1815,66 @@ export const GameScene = memo(function GameScene({
   const { t } = useLingui();
   const sfwMode = useSfwMode();
   const containerRef = useRef<HTMLDivElement>(null);
+  // DOM controls beside the canvas bottom dock: Perks pill (left) and Cum / Options /
+  // Handy (right). Their edges are cached for the Pixi dock layout and kept current by a
+  // ResizeObserver plus window resize, instead of measuring every frame.
+  const rightControlsRef = useRef<HTMLDivElement | null>(null);
+  const leftControlsRef = useRef<HTMLButtonElement | null>(null);
+  const dockEdgesRef = useRef<{ left: number | null; right: number | null }>({
+    left: null,
+    right: null,
+  });
+  const dockObserverRef = useRef<ResizeObserver | null>(null);
+  const measureDockEdges = useCallback(() => {
+    const host = containerRef.current;
+    const hostRect = host?.getBoundingClientRect();
+    const hostLeft = hostRect?.left ?? 0;
+    const hostMidX = hostLeft + (hostRect?.width || window.innerWidth) / 2;
+    const leftRect = leftControlsRef.current?.getBoundingClientRect();
+    const rightRect = rightControlsRef.current?.getBoundingClientRect();
+    dockEdgesRef.current = {
+      // The Perks pill moves to the right during board sequences; only count it on the left.
+      left:
+        leftRect && leftRect.width > 0 && leftRect.left < hostMidX
+          ? leftRect.right - hostLeft
+          : null,
+      right: rightRect && rightRect.width > 0 ? rightRect.left - hostLeft : null,
+    };
+  }, []);
+  const trackDockElement = useCallback(
+    <T extends HTMLElement>(ref: { current: T | null }, element: T | null) => {
+      const observer = dockObserverRef.current;
+      if (ref.current && ref.current !== element) observer?.unobserve?.(ref.current);
+      ref.current = element;
+      if (element) observer?.observe(element);
+      measureDockEdges();
+    },
+    [measureDockEdges]
+  );
+  const setRightControlsElement = useCallback(
+    (element: HTMLDivElement | null) => trackDockElement(rightControlsRef, element),
+    [trackDockElement]
+  );
+  const setLeftControlsElement = useCallback(
+    (element: HTMLButtonElement | null) => trackDockElement(leftControlsRef, element),
+    [trackDockElement]
+  );
+  useEffect(() => {
+    window.addEventListener("resize", measureDockEdges);
+    if (typeof ResizeObserver !== "undefined") {
+      const observer = new ResizeObserver(() => measureDockEdges());
+      dockObserverRef.current = observer;
+      for (const element of [leftControlsRef.current, rightControlsRef.current]) {
+        if (element) observer.observe(element);
+      }
+    }
+    measureDockEdges();
+    return () => {
+      window.removeEventListener("resize", measureDockEdges);
+      dockObserverRef.current?.disconnect();
+      dockObserverRef.current = null;
+    };
+  }, [measureDockEdges]);
   const appRef = useRef<Application | null>(null);
   const onReadyRef = useRef(onReady);
   onReadyRef.current = onReady;
@@ -1786,8 +1890,12 @@ export const GameScene = memo(function GameScene({
 
   const {
     state,
+    stateRef: liveStateRef,
     animPhase,
+    getAnimPhase,
+    subscribeAnimPhase,
     nextAutoRollInSec,
+    nextAutoRollInSecRef,
     pathChoiceRemainingMs,
     handleRoll,
     handleStartQueuedRound,
@@ -1809,11 +1917,16 @@ export const GameScene = memo(function GameScene({
     () => new Map()
   );
 
-  // Stable refs for RAF
-  const stateRef = useRef(state);
-  stateRef.current = state;
-  const animPhaseRef = useRef(animPhase);
-  animPhaseRef.current = animPhase;
+  // Stable refs for RAF. The live state ref is updated on every tick (it is never older
+  // than `state`); React only re-renders on game events.
+  const stateRef = liveStateRef;
+  useEffect(() => {
+    if (!liveStateGetterRef) return;
+    liveStateGetterRef.current = () => liveStateRef.current;
+    return () => {
+      liveStateGetterRef.current = null;
+    };
+  }, [liveStateGetterRef, liveStateRef]);
   const handleRollRef = useRef(handleRoll);
   handleRollRef.current = handleRoll;
   const handleCompleteRoundRef = useRef(handleCompleteRound);
@@ -1836,8 +1949,6 @@ export const GameScene = memo(function GameScene({
   handleAdjustPlayerMoneyRef.current = handleAdjustPlayerMoney;
   const tickAnimRef = useRef(tickAnim);
   tickAnimRef.current = tickAnim;
-  const nextAutoRollInSecRef = useRef(nextAutoRollInSec);
-  nextAutoRollInSecRef.current = nextAutoRollInSec;
   const multiplayerRemotePlayersRef = useRef(multiplayerRemotePlayers);
   multiplayerRemotePlayersRef.current = multiplayerRemotePlayers;
   const showMultiplayerPlayerNamesRef = useRef(showMultiplayerPlayerNames);
@@ -1848,6 +1959,24 @@ export const GameScene = memo(function GameScene({
   const mapZoomMultiplierRef = useRef(MAP_ZOOM_DEFAULT);
   mapZoomMultiplierRef.current = mapZoomMultiplier;
   const [showOptionsMenu, setShowOptionsMenu] = useState(false);
+  const [confirmingGiveUp, setConfirmingGiveUp] = useState(false);
+  const confirmingGiveUpRef = useRef(confirmingGiveUp);
+  confirmingGiveUpRef.current = confirmingGiveUp;
+  const giveUpButtonRef = useRef<HTMLButtonElement | null>(null);
+  const giveUpCancelButtonRef = useRef<HTMLButtonElement | null>(null);
+  const wasConfirmingGiveUpRef = useRef(false);
+  useEffect(() => {
+    if (!showOptionsMenu) setConfirmingGiveUp(false);
+  }, [showOptionsMenu]);
+  useEffect(() => {
+    // Move keyboard/mouse focus into the confirm, and back to "Give Up" when it is cancelled.
+    if (confirmingGiveUp) {
+      giveUpCancelButtonRef.current?.focus();
+    } else if (wasConfirmingGiveUpRef.current && showOptionsMenu) {
+      giveUpButtonRef.current?.focus();
+    }
+    wasConfirmingGiveUpRef.current = confirmingGiveUp;
+  }, [confirmingGiveUp, showOptionsMenu]);
   const [roundOverlayOptionsActions, setRoundOverlayOptionsActions] = useState<
     RoundOverlayOptionsAction[]
   >([]);
@@ -1865,10 +1994,26 @@ export const GameScene = memo(function GameScene({
   const [hasConnectedGamepad, setHasConnectedGamepad] = useState(false);
   const [cumRequestSignal, setCumRequestSignal] = useState(0);
   const [showNonCumOutcomeMenu, setShowNonCumOutcomeMenu] = useState(false);
+  const reportedDuringRoundRef = useRef(false);
+  // The overlay suspended the device for this report (playback or board sequence).
+  const reportSuspendedDeviceRef = useRef(false);
+  const deviceSequenceActiveRef = useRef(false);
+  const [resumeAfterReportSignal, setResumeAfterReportSignal] = useState(0);
   const [cumPointSavePending, setCumPointSavePending] = useState(false);
   const [cumPointSaveError, setCumPointSaveError] = useState<string | null>(null);
   const showNonCumOutcomeMenuRef = useRef(showNonCumOutcomeMenu);
   showNonCumOutcomeMenuRef.current = showNonCumOutcomeMenu;
+  const nonCumOutcomeCancelRef = useRef<HTMLButtonElement | null>(null);
+  const nonCumOutcomeDialogRef = useRef<HTMLDivElement | null>(null);
+  const optionsDialogRef = useRef<HTMLDivElement | null>(null);
+  const giveUpConfirmRef = useRef<HTMLDivElement | null>(null);
+  // Safe default: the report-finish confirmation opens with Cancel focused, keeps focus
+  // inside while open (even above a playing round video) and returns it to the opener.
+  useModalFocusScope({
+    open: showNonCumOutcomeMenu,
+    containerRef: nonCumOutcomeDialogRef,
+    initialFocusSelector: '[data-controller-focus-id="non-cum-outcome-close"]',
+  });
   const [handyNotification, setHandyNotification] = useState<string | null>(null);
   const [roundPreviewState, setRoundPreviewState] = useState({ active: false, loading: false });
   const backgroundParallaxElementRef = useRef<HTMLDivElement | null>(null);
@@ -1906,6 +2051,21 @@ export const GameScene = memo(function GameScene({
   const showOptionsMenuRef = useRef(showOptionsMenu);
   showOptionsMenuRef.current = showOptionsMenu;
   const showPerkInventoryMenuRef = useRef(showPerkInventoryMenu);
+  useModalFocusScope({
+    open: showOptionsMenu && !showNonCumOutcomeMenu,
+    // While "Abandon this run?" is shown, only its two buttons are reachable.
+    containerRef: confirmingGiveUp ? giveUpConfirmRef : optionsDialogRef,
+    initialFocusSelector: '[data-controller-focus-id="game-options-inventory"]',
+    // Opening the inventory / dev perks or giving up hands focus to the next screen.
+    shouldRestoreFocus: () =>
+      !showPerkInventoryMenuRef.current &&
+      !showDevPerkMenuModalRef.current &&
+      !showNonCumOutcomeMenuRef.current,
+    // Closing Options opened from the board's own Options button returns input to the board
+    // (the dock owns Space again) instead of re-arming the Options button.
+    resolveRestoreTarget: (opener) =>
+      opener.dataset.controllerFocusId === "game-options-open" ? containerRef.current : opener,
+  });
   showPerkInventoryMenuRef.current = showPerkInventoryMenu;
   const showDevPerkMenuModalRef = useRef(showDevPerkMenuModal);
   showDevPerkMenuModalRef.current = showDevPerkMenuModal;
@@ -1931,10 +2091,7 @@ export const GameScene = memo(function GameScene({
     }, 2400);
   }, []);
 
-  const isLastCumRoundActive =
-    state.sessionPhase === "cum" &&
-    state.activeRound?.phaseKind === "cum" &&
-    state.nextCumRoundIndex >= state.config.singlePlayer.cumRoundIds.length;
+  const overlayCumOutcome = overlayOwnsCumOutcome(state);
   const tileDurationLabelByFieldId = useMemo(
     () => buildTileDurationLabelByFieldId(initialState.config.board, installedRounds),
     [initialState.config.board, installedRounds]
@@ -2028,15 +2185,41 @@ export const GameScene = memo(function GameScene({
     };
   }, [installedRounds]);
 
+  // Report-finish routing. The video overlay shows its own outcome dialog for the final cum
+  // round and for Cum Point (checkpoint) rounds; every other report opens the board's
+  // confirmation. The overlay's `onRequestCum` callback opens the board confirmation
+  // directly, so a report can never bounce between board and overlay.
+  // During playback every report (mouse, C, controller) goes through the overlay first: it
+  // stops the device at once and either shows its own outcome dialog or calls back into
+  // openBoardFinishConfirmation. Without a video the board confirmation opens directly.
   const requestCumConfirmation = useCallback(() => {
-    if (stateRef.current.sessionPhase === "completed") return;
-    if (
-      stateRef.current.activeRound?.phaseKind === "cum" ||
-      stateRef.current.activeRound?.phaseKind === "cumPoint"
-    ) {
+    const current = stateRef.current;
+    if (current.sessionPhase === "completed") return;
+    // A board anti-perk sequence drives the device as well: the overlay stops it first.
+    if (current.activeRound || deviceSequenceActiveRef.current || overlayOwnsCumOutcome(current)) {
       setCumRequestSignal((previous) => previous + 1);
     } else {
+      reportedDuringRoundRef.current = false;
       setShowNonCumOutcomeMenu(true);
+    }
+  }, [stateRef]);
+  const openBoardFinishConfirmation = useCallback(() => {
+    if (stateRef.current.sessionPhase === "completed") return;
+    // Remember the report came from a playing round: a confirm annotates that playback
+    // even if the video ends meanwhile, and a cancel resumes device sync.
+    reportedDuringRoundRef.current = Boolean(stateRef.current.activeRound);
+    reportSuspendedDeviceRef.current =
+      Boolean(stateRef.current.activeRound) || deviceSequenceActiveRef.current;
+    setShowNonCumOutcomeMenu(true);
+  }, [stateRef]);
+  // Cancel / Esc / B on the board confirmation: dismiss, and resume device sync if the
+  // report stopped it during playback.
+  const cancelBoardFinishConfirmation = useCallback(() => {
+    setShowNonCumOutcomeMenu(false);
+    reportedDuringRoundRef.current = false;
+    if (reportSuspendedDeviceRef.current) {
+      reportSuspendedDeviceRef.current = false;
+      setResumeAfterReportSignal((previous) => previous + 1);
     }
   }, []);
 
@@ -2070,7 +2253,7 @@ export const GameScene = memo(function GameScene({
     } finally {
       setCumPointSavePending(false);
     }
-  }, [cumPointSavePending, handleAcceptCumPoint, installedRounds, onPrepareCumPoint, t]);
+  }, [cumPointSavePending, handleAcceptCumPoint, installedRounds, onPrepareCumPoint, stateRef, t]);
 
   useEffect(() => {
     if (state.pendingCumPointChoice && !onPrepareCumPoint) {
@@ -2078,14 +2261,20 @@ export const GameScene = memo(function GameScene({
     }
   }, [handleDeclineCumPoint, onPrepareCumPoint, state.pendingCumPointChoice]);
 
+  // Bumped only when "End run as a loss" is confirmed: the video overlay then records the
+  // manual_loss outcome. Reporting and cancelling leaves no trace (mouse, C and controller
+  // all go through this one confirm path).
+  const [manualLossSignal, setManualLossSignal] = useState(0);
   const handleSelfReportedCum = useCallback(() => {
+    if (reportedDuringRoundRef.current) setManualLossSignal((previous) => previous + 1);
+    reportedDuringRoundRef.current = false;
     void forceStop().catch((err) => console.warn("Failed to stop Handy after cum report", err));
     onStateChangeRef.current?.({
       ...stateRef.current,
       sessionPhase: "completed",
       completionReason: "self_reported_cum",
     });
-  }, [forceStop]);
+  }, [forceStop, stateRef]);
 
   const handleHandyManualToggle = useCallback(() => {
     void toggleManualStop().then((result) => {
@@ -2336,6 +2525,18 @@ export const GameScene = memo(function GameScene({
     !state.pendingPerkSelection &&
     !state.activeRound;
   const canFinishRoundViaController = Boolean(state.activeRound) && animPhase.kind === "idle";
+  // On skippable turns Roll Dice and Play are both offered. Left/Right (when no DOM control
+  // is being navigated) or LB/RB (Q/E) move the dock focus; A/Space activates it.
+  const bothDockActionsAvailable = canRollViaController && canStartQueuedRoundViaController;
+  const [dockFocus, setDockFocus] = useState<"roll" | "start">("roll");
+  const effectiveDockFocus = bothDockActionsAvailable ? dockFocus : "roll";
+  const dockFocusRef = useRef(effectiveDockFocus);
+  useEffect(() => {
+    dockFocusRef.current = effectiveDockFocus;
+  }, [effectiveDockFocus]);
+  useEffect(() => {
+    if (!bothDockActionsAvailable) setDockFocus("roll");
+  }, [bothDockActionsAvailable]);
   const perkOptionCount = state.pendingPerkSelection?.options.length ?? 0;
   const shouldPrioritiseGameplayPrimaryAction =
     !showPerkInventoryMenu &&
@@ -2345,13 +2546,60 @@ export const GameScene = memo(function GameScene({
     !state.pendingPerkSelection;
   const shouldShowControllerPrompts = controllerSupportEnabled && hasConnectedGamepad;
   shouldShowControllerPromptsRef.current = shouldShowControllerPrompts;
+  // Who owns Space / Enter / A right now: the dock, or a navigated-to DOM control. Mirrors
+  // isBoardOwningKeyboard() (used by the canvas every frame) for the React-rendered legend.
+  const [inputOwner, setInputOwner] = useState<{ board: boolean; label: string | null }>({
+    board: true,
+    label: null,
+  });
+  useEffect(() => {
+    let scheduled = false;
+    const update = () => {
+      scheduled = false;
+      const board = isBoardOwningKeyboard(containerRef.current);
+      const active = document.activeElement;
+      const label =
+        board || !(active instanceof HTMLElement)
+          ? null
+          : (active.getAttribute("aria-label") ?? active.textContent ?? "").trim() || null;
+      setInputOwner((previous) =>
+        previous.board === board && previous.label === label ? previous : { board, label }
+      );
+    };
+    const schedule = () => {
+      if (scheduled) return;
+      scheduled = true;
+      queueMicrotask(update);
+    };
+    document.addEventListener("focusin", schedule);
+    document.addEventListener("focusout", schedule);
+    window.addEventListener("pointerdown", schedule, true);
+    window.addEventListener("keydown", schedule, true);
+    update();
+    return () => {
+      document.removeEventListener("focusin", schedule);
+      document.removeEventListener("focusout", schedule);
+      window.removeEventListener("pointerdown", schedule, true);
+      window.removeEventListener("keydown", schedule, true);
+    };
+  }, []);
+  const boardInputVisible =
+    !showPerkInventoryMenu &&
+    !showOptionsMenu &&
+    !showDevPerkMenuModal &&
+    !showNonCumOutcomeMenu &&
+    !state.activeRound &&
+    state.sessionPhase !== "completed" &&
+    !state.pendingPathChoice &&
+    !state.pendingPerkSelection;
   const controllerPrimaryHint =
+    inputOwner.board &&
     !showPerkInventoryMenu &&
     !showOptionsMenu &&
     !showDevPerkMenuModal &&
     !state.pendingPathChoice &&
     !state.pendingPerkSelection
-      ? canRollViaController
+      ? canRollViaController && !(bothDockActionsAvailable && effectiveDockFocus === "start")
         ? t`Roll Dice`
         : canStartQueuedRoundViaController
           ? state.queuedRound?.skippable
@@ -2362,6 +2610,10 @@ export const GameScene = memo(function GameScene({
             : null
       : null;
   const tryHandlePrimaryGameplayAction = () => {
+    if (bothDockActionsAvailable && effectiveDockFocus === "start") {
+      handleStartQueuedRoundRef.current();
+      return true;
+    }
     if (canRollViaController) {
       handleRollRef.current();
       return true;
@@ -2414,13 +2666,54 @@ export const GameScene = memo(function GameScene({
     return false;
   };
 
+  // In-game dialogs own controller/keyboard input while open. Their priority sits above
+  // the round video overlay (90/120) so it cannot pull focus back or re-route Back/Esc.
+  const topGameDialog = showNonCumOutcomeMenu ? "finish" : showOptionsMenu ? "options" : null;
+  const closeTopGameDialogLayer = useCallback(() => {
+    if (showNonCumOutcomeMenu) {
+      cancelBoardFinishConfirmation();
+      return true;
+    }
+    if (showOptionsMenu) {
+      if (confirmingGiveUp) {
+        setConfirmingGiveUp(false);
+      } else {
+        setShowOptionsMenu(false);
+      }
+      return true;
+    }
+    return false;
+  }, [cancelBoardFinishConfirmation, confirmingGiveUp, showNonCumOutcomeMenu, showOptionsMenu]);
+  useControllerSurface({
+    id: "game-dialog",
+    scopeRef:
+      topGameDialog === "finish"
+        ? nonCumOutcomeDialogRef
+        : confirmingGiveUp
+          ? giveUpConfirmRef
+          : optionsDialogRef,
+    priority: 200,
+    enabled: topGameDialog !== null,
+    initialFocusId:
+      topGameDialog === "finish"
+        ? "non-cum-outcome-close"
+        : confirmingGiveUp
+          ? "game-options-give-up-cancel"
+          : "game-options-inventory",
+    onBack: closeTopGameDialogLayer,
+    // Swallow everything else so nothing underneath (board, video) reacts.
+    onUnhandledAction: () => true,
+  });
+
   useControllerSurface({
     id: "game-scene",
     priority: 70,
     initialFocusId: showPerkInventoryMenu
       ? "game-inventory-close"
       : showOptionsMenu
-        ? "game-options-proceed"
+        ? confirmingGiveUp
+          ? "game-options-give-up-cancel"
+          : "game-options-inventory"
         : showDevPerkMenuModal
           ? "game-dev-close"
           : state.pendingPathChoice?.options[0]
@@ -2434,18 +2727,50 @@ export const GameScene = memo(function GameScene({
       if (tryHandlePerkSelectionControllerAction(action)) {
         return true;
       }
-      if (action !== "PRIMARY" || !shouldPrioritiseGameplayPrimaryAction) {
+      if (!shouldPrioritiseGameplayPrimaryAction) {
         return false;
       }
-      const activeElement =
-        document.activeElement instanceof HTMLElement ? document.activeElement : null;
-      const focusId = activeElement?.dataset.controllerFocusId;
-      if (focusId && focusId !== "game-handy-toggle" && focusId !== "game-options-open") {
+      const restingFocus = isBoardOwningKeyboard(containerRef.current);
+      // LB / RB (Q / E) always hand input back to the dock, even with a single action.
+      if (
+        (action === "LB" || action === "RB") &&
+        !bothDockActionsAvailable &&
+        (canRollViaController || canStartQueuedRoundViaController || canFinishRoundViaController)
+      ) {
+        containerRef.current?.focus({ preventScroll: true });
+        return true;
+      }
+      if (
+        bothDockActionsAvailable &&
+        (action === "LB" ||
+          action === "RB" ||
+          ((action === "LEFT" || action === "RIGHT") && restingFocus))
+      ) {
+        // Left → Roll Dice, Right → Play; LB / RB (Q / E) toggle.
+        setDockFocus((previous) =>
+          action === "LEFT"
+            ? "roll"
+            : action === "RIGHT"
+              ? "start"
+              : previous === "roll"
+                ? "start"
+                : "roll"
+        );
+        // The dock selection becomes the activation target: move focus off any DOM control
+        // (e.g. Cum) onto the board canvas so A / Space trigger the selected dock action.
+        containerRef.current?.focus({ preventScroll: true });
+        return true;
+      }
+      if (action !== "PRIMARY" || !restingFocus) {
         return false;
       }
       return tryHandlePrimaryGameplayAction();
     },
     onBack: () => {
+      if (showNonCumOutcomeMenu) {
+        cancelBoardFinishConfirmation();
+        return true;
+      }
       if (showDevPerkMenuModal) {
         setShowDevPerkMenuModal(false);
         return true;
@@ -2455,6 +2780,10 @@ export const GameScene = memo(function GameScene({
         return true;
       }
       if (showOptionsMenu) {
+        if (confirmingGiveUp) {
+          setConfirmingGiveUp(false);
+          return true;
+        }
         setShowOptionsMenu(false);
         return true;
       }
@@ -2512,9 +2841,16 @@ export const GameScene = memo(function GameScene({
       }
 
       if (action !== "PRIMARY") return false;
+      // A navigated-to DOM control keeps A / Space even if the DOM layer skipped it.
+      if (!isBoardOwningKeyboard(containerRef.current)) {
+        const active = document.activeElement;
+        if (active instanceof HTMLElement) active.click();
+        return true;
+      }
       return tryHandlePrimaryGameplayAction();
     },
   });
+  // (D-pad / arrow navigation marks keyboard modality in ControllerProvider for every screen.)
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -2525,9 +2861,19 @@ export const GameScene = memo(function GameScene({
       )
         return;
       if (event.repeat) return;
+      // Haptics Controls (Ctrl+H) is open on top: it owns the keyboard, including Escape.
+      if (document.body.dataset.hapticsControlsOpen === "true") return;
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "w") {
         event.preventDefault();
         handleHandyManualToggle();
+        return;
+      }
+      // While Options or a confirmation is open, only Escape (and the Ctrl+W safety stop
+      // above) reach the game; gameplay and device shortcuts are paused.
+      if (
+        event.key !== "Escape" &&
+        (showOptionsMenuRef.current || showNonCumOutcomeMenuRef.current)
+      ) {
         return;
       }
       if (event.code === "BracketLeft") {
@@ -2550,7 +2896,24 @@ export const GameScene = memo(function GameScene({
         return;
       }
       if (event.key === "Escape") {
+        // The ControllerProvider maps Escape to SECONDARY and already ran this surface's
+        // onBack (and preventDefault). Browsers flush React's sync update between window
+        // listeners, so handling it again here would see the freshly opened menu and
+        // immediately close it. Only handle Escape when nothing else did.
+        if (event.defaultPrevented) return;
         event.preventDefault();
+        if (showNonCumOutcomeMenuRef.current) {
+          cancelBoardFinishConfirmation();
+          return;
+        }
+        if (showOptionsMenuRef.current) {
+          if (confirmingGiveUpRef.current) {
+            setConfirmingGiveUp(false);
+          } else {
+            setShowOptionsMenu(false);
+          }
+          return;
+        }
         if (showDevPerkMenuModalRef.current) {
           setShowDevPerkMenuModal(false);
           return;
@@ -2616,10 +2979,8 @@ export const GameScene = memo(function GameScene({
       }
       if (event.key.toLowerCase() !== "c") return;
       event.preventDefault();
-      if (showNonCumOutcomeMenuRef.current) {
-        setShowNonCumOutcomeMenu(false);
-        handleSelfReportedCum();
-      } else {
+      // While the confirmation is open, C does nothing: ending the run needs an explicit click.
+      if (!showNonCumOutcomeMenuRef.current && !showOptionsMenuRef.current) {
         requestCumConfirmation();
       }
     };
@@ -2629,11 +2990,12 @@ export const GameScene = memo(function GameScene({
       window.removeEventListener("keydown", onKeyDown);
     };
   }, [
+    cancelBoardFinishConfirmation,
     handleHandyManualToggle,
     handleHandyOffsetAdjust,
     handleHandyOffsetReset,
-    handleSelfReportedCum,
     requestCumConfirmation,
+    stateRef,
   ]);
 
   useEffect(() => {
@@ -2742,7 +3104,21 @@ export const GameScene = memo(function GameScene({
     const MAX_BOARD_ZOOM = 2.1;
     const ZOOM_BIAS = 1.2;
     const CAMERA_MARGIN_X = 36;
+    // Below this width the HUD panel would sit over the board: the camera keeps the board
+    // (and the token it follows) in the area left of the HUD.
+    const HUD_CAMERA_RESERVE_BREAKPOINT = 1200;
+    const cameraRightReserve = (viewportW: number) =>
+      viewportW < HUD_CAMERA_RESERVE_BREAKPOINT ? HUD_W + HUD_MARGIN + 12 : CAMERA_MARGIN_X;
+    const followCentreX = (viewportW: number) =>
+      (viewportW + CAMERA_MARGIN_X - cameraRightReserve(viewportW)) / 2;
     const CAMERA_MARGIN_Y = 52;
+    // Height of the bottom action dock (Roll Dice / auto-roll pill / Options) plus a gap:
+    // the camera never parks tiles underneath it. Updated every frame by
+    // layoutBottomDock() (the dock grows when it stacks or rises in narrow windows).
+    let cameraBottomInset = 88;
+    // Vertical centre of the visible area between the top margin and the dock.
+    const followCentreY = (viewportH: number) =>
+      (viewportH + CAMERA_MARGIN_Y - cameraBottomInset) / 2;
     const boardProjection = buildBoardRenderProjection(
       stateRef.current.config.board,
       stateRef.current.config.runtimeGraph
@@ -2773,6 +3149,10 @@ export const GameScene = memo(function GameScene({
           resolution: Math.min(window.devicePixelRatio ?? 1, 1.5),
           autoDensity: true,
           skipExtensionImports: true,
+          // The board's own frame loop renders once per frame after updating the scene (and
+          // skips rendering while the round video covers the board). Pixi's ticker would
+          // render a second time per frame from its own requestAnimationFrame.
+          autoStart: false,
         });
 
         if (disposed || !containerRef.current) {
@@ -2790,14 +3170,12 @@ export const GameScene = memo(function GameScene({
 
         // ── Layer stack ────────────────────────────────────────────────────────
 
-        // 1. Background (stars + nebula)
-        const bgG = new Graphics();
-        bgG.interactiveChildren = false;
-        stage.addChild(bgG);
+        // 1. Background (stars + nebula). Built once; the frame loop only moves and fades it.
+        const animatedBackground = createConstellationBackground(W, H);
+        stage.addChild(animatedBackground.container);
 
-        const starG = new Graphics();
-        starG.interactiveChildren = false;
-        stage.addChild(starG);
+        const starField = createTwinklingStars(generateStars(W, H, 120));
+        stage.addChild(starField.container);
 
         // Static sparkle stripe overlay (drawn once)
         const gridG = new Graphics();
@@ -2847,6 +3225,10 @@ export const GameScene = memo(function GameScene({
         const boardOffsetY = (H - 80 - scaledBoardH) / 2 + 20;
 
         const boardContainer = new Container();
+        // The camera moves, scales and rotates the whole board every frame. As a render group
+        // that transform is applied on the GPU instead of re-transforming every tile, label
+        // and road on the CPU each frame.
+        boardContainer.isRenderGroup = true;
         boardContainer.x = boardOffsetX;
         boardContainer.y = boardOffsetY;
         boardContainer.scale.set(effectiveScale());
@@ -2861,14 +3243,16 @@ export const GameScene = memo(function GameScene({
         let camX = clampBoardOffset(
           W,
           rawBoardW * effectiveScale(),
-          W / 2 - initTile.x * effectiveScale(),
-          CAMERA_MARGIN_X
+          followCentreX(W) - initTile.x * effectiveScale(),
+          CAMERA_MARGIN_X,
+          cameraRightReserve(W)
         );
         let camY = clampBoardOffset(
           H,
           rawBoardH * effectiveScale(),
-          H / 2 - initTile.y * effectiveScale() + 30,
-          CAMERA_MARGIN_Y
+          followCentreY(H) - initTile.y * effectiveScale(),
+          CAMERA_MARGIN_Y,
+          cameraBottomInset
         );
         boardContainer.x = camX;
         boardContainer.y = camY;
@@ -2881,6 +3265,7 @@ export const GameScene = memo(function GameScene({
           appRef.current.renderer.resize(W, H);
           gridG.clear();
           drawGrid(gridG, W, H);
+          animatedBackground.resize(W, H);
           const newAvailW = W - 60;
           const newAvailH = H - 80;
           boardScale = clampNum(
@@ -2891,8 +3276,8 @@ export const GameScene = memo(function GameScene({
           boardContainer.scale.set(effectiveScale());
           const scaledWidth = rawBoardW * effectiveScale();
           const scaledHeight = rawBoardH * effectiveScale();
-          camX = clampBoardOffset(W, scaledWidth, camX, CAMERA_MARGIN_X);
-          camY = clampBoardOffset(H, scaledHeight, camY, CAMERA_MARGIN_Y);
+          camX = clampBoardOffset(W, scaledWidth, camX, CAMERA_MARGIN_X, cameraRightReserve(W));
+          camY = clampBoardOffset(H, scaledHeight, camY, CAMERA_MARGIN_Y, cameraBottomInset);
           boardContainer.x = camX;
           boardContainer.y = camY;
         });
@@ -2906,9 +3291,16 @@ export const GameScene = memo(function GameScene({
         gateG.interactiveChildren = false;
         boardContainer.addChild(gateG);
 
+        // Light flowing along every road: built once below, only the dots move per frame.
+        const connFlowLayer = new Container();
+        connFlowLayer.interactiveChildren = false;
+        boardContainer.addChild(connFlowLayer);
+
+        // Path-choice route previews (only drawn while a route choice is pending).
         const connFxG = new Graphics();
         connFxG.interactiveChildren = false;
-        boardContainer.addChild(connFxG);
+        boardContainer.addChild(createIsolatedLayer(connFxG));
+        const connFx = new ClearableGraphics(connFxG);
 
         const tileG = new Graphics();
         tileG.interactiveChildren = false;
@@ -2916,50 +3308,115 @@ export const GameScene = memo(function GameScene({
 
         const tileFxG = new Graphics();
         tileFxG.interactiveChildren = false;
-        boardContainer.addChild(tileFxG);
+        boardContainer.addChild(createIsolatedLayer(tileFxG));
+        const tileFx = new ClearableGraphics(tileFxG);
 
-        const boardSweepG = new Graphics();
-        boardSweepG.interactiveChildren = false;
-        boardContainer.addChild(boardSweepG);
+        const boardSweep = createBoardSweep(rawBoardW, rawBoardH);
+        boardContainer.addChild(boardSweep.graphics);
 
         // Text labels for tiles
         const textContainer = new Container();
         boardContainer.addChild(textContainer);
+        // Tile titles get their own layer above the player token (added after tokenG).
+        const tileTitleContainer = new Container();
+        tileTitleContainer.interactiveChildren = false;
 
-        type LabelSet = { name: Text; kind: Text; num: Text; duration: Text; durationBg: Graphics };
+        type LabelSet = {
+          name: Text;
+          kind: Text;
+          duration: Text;
+          durationBg: Graphics;
+          hasDuration: boolean;
+          tileW: number;
+          fullName: string;
+          compactName: string | null;
+        };
         const labelMap = new Map<string, LabelSet>();
+        let appliedTileLabelScale = -1;
+        const applyTileLabelZoom = (boardZoom: number) => {
+          if (Math.abs(boardZoom - appliedTileLabelScale) < 0.01) return;
+          appliedTileLabelScale = boardZoom;
+          const desired = clampNum(
+            TILE_TITLE_MIN_SCREEN_PX / (TILE_TITLE_FONT_PX * Math.max(0.05, boardZoom)),
+            1,
+            TILE_TITLE_MAX_SCALE
+          );
+          const showSecondary = 8 * boardZoom >= TILE_SECONDARY_MIN_SCREEN_PX;
+          labelMap.forEach((pair) => {
+            const avail = Math.max(24, pair.tileW - TILE_TITLE_SIDE_INSET * 2);
+            pair.name.scale.set(1);
+            pair.name.text = pair.fullName;
+            const naturalW = Math.max(1, pair.name.width);
+            const lineH = Math.max(1, pair.name.height);
+            const cap = Math.min(desired, TILE_TITLE_MAX_H / lineH);
+            const minScale = Math.min(cap, TILE_TITLE_MIN_SCALE);
+            let scale = Math.min(cap, avail / naturalW);
+            const widthOf = (text: string) => {
+              pair.name.text = text;
+              return pair.name.width;
+            };
+            // A compact label ("Safe 25") wins when the full title would render much smaller.
+            const compact = pair.compactName;
+            if (compact && scale < cap * 0.8) {
+              const compactScale = Math.min(cap, avail / Math.max(1, widthOf(compact)));
+              if (compactScale > scale * 1.25 && compactScale >= minScale) {
+                scale = compactScale;
+              } else {
+                pair.name.text = pair.fullName;
+              }
+            }
+            if (scale < minScale) {
+              // Still too long for one legible line: ellipsis in the middle that always keeps
+              // a trailing number ("Very Lo… 25").
+              scale = minScale;
+              pair.name.text = fitTileTitleWithEllipsis(pair.fullName, avail / scale, widthOf);
+            }
+            pair.name.scale.set(scale);
+            pair.kind.visible = showSecondary && pair.kind.text.length > 0;
+            pair.duration.visible = showSecondary && pair.hasDuration;
+            pair.durationBg.visible = pair.duration.visible;
+          });
+        };
         const gateCostLabelMap = new Map<string, Text>();
 
         const brd = boardProjection.board;
         const mapTextAnnotations = stateRef.current.config.mapTextAnnotations ?? [];
-        brd.forEach((field, idx) => {
+        brd.forEach((field) => {
           const nameT = new Text({
             text: field.name,
             style: new TextStyle({
               fontFamily: "Inter,sans-serif",
-              fontSize: 9.5,
+              fontSize: TILE_TITLE_FONT_PX,
+              lineHeight: 12.5,
               fill: 0xe8efff,
               fontWeight: "700",
+              // Dark outline keeps the title legible where it overlaps the token glow.
+              stroke: { color: 0x041225, width: 3, join: "round" },
               align: "center",
-              wordWrap: true,
-              wordWrapWidth: TILE_W - 24,
             }),
           });
-          nameT.anchor.set(0.5, 0.5);
+          nameT.anchor.set(0.5, 0);
           nameT.interactiveChildren = false;
 
           const KIND_MAP: Record<string, string> = {
             start: i18n._({ id: "gameboard.kind.start", message: "START" }),
-            path: i18n._({ id: "gameboard.kind.path", message: "PATH" }),
-            event: i18n._({ id: "gameboard.kind.event", message: "EVENT★" }),
+            // Plain path tiles need no kind label.
+            path: "",
+            event: `★ ${i18n._({ id: "gameboard.kind.event", message: "EVENT★" }).replace(/\s*★\s*/g, "")}`,
             perk: i18n._({ id: "gameboard.kind.perk", message: "✦ PERK" }),
             catapult: i18n._({ id: "gameboard.kind.catapult", message: "CATAPULT" }),
+            campfire: i18n._({ id: "gameboard.kind.campfire", message: "CAMPFIRE" }),
+            safePoint: i18n._({ id: "gameboard.kind.safePoint", message: "SAFE POINT" }),
+            end: i18n._({ id: "gameboard.kind.end", message: "FINISH" }),
+            round: i18n._({ id: "gameboard.kind.round", message: "ROUND" }),
+            randomRound: i18n._({ id: "gameboard.kind.randomRound", message: "RANDOM" }),
           };
           const kindT = new Text({
-            text: KIND_MAP[field.kind] ?? field.kind,
+            // Never show a raw internal kind id on the board.
+            text: KIND_MAP[field.kind] ?? "",
             style: new TextStyle({
               fontFamily: "JetBrains Mono,monospace",
-              fontSize: 7,
+              fontSize: 8,
               fill: 0x8da5d5,
               fontWeight: "700",
             }),
@@ -2989,30 +3446,19 @@ export const GameScene = memo(function GameScene({
           durationBg.visible = durationLabel.length > 0;
           durationBg.interactiveChildren = false;
 
-          const numT = new Text({
-            text: `${idx + 1}`,
-            style: new TextStyle({
-              fontFamily: "JetBrains Mono,monospace",
-              fontSize: 8,
-              fill: 0xc8d5f7,
-              fontWeight: "700",
-            }),
-          });
-          numT.anchor.set(0.5, 0);
-          numT.alpha = 0.84;
-          numT.interactiveChildren = false;
-
-          textContainer.addChild(nameT);
+          tileTitleContainer.addChild(nameT);
           textContainer.addChild(durationBg);
           textContainer.addChild(durationT);
           textContainer.addChild(kindT);
-          textContainer.addChild(numT);
           labelMap.set(field.id, {
             name: nameT,
             kind: kindT,
-            num: numT,
             duration: durationT,
             durationBg,
+            hasDuration: durationLabel.length > 0,
+            tileW: TILE_W,
+            fullName: field.name,
+            compactName: buildCompactTileTitle(field),
           });
         });
 
@@ -3100,19 +3546,17 @@ export const GameScene = memo(function GameScene({
 
             const pair = labelMap.get(f.id);
             if (!pair) return;
-            pair.name.style.wordWrapWidth = Math.max(40, width - 24);
+            pair.tileW = width;
             pair.name.x = x + width / 2;
-            pair.name.y = y + 27;
+            pair.name.y = y + TILE_TITLE_TOP;
             pair.duration.x = x + width / 2;
             pair.duration.y = y + height - 31;
             pair.kind.style.fill = tileColours.accent;
             pair.kind.x = x + width / 2;
             pair.kind.y = y + height - 17;
-            pair.num.x = x + width / 2;
-            pair.num.y = y + 7;
 
             pair.durationBg.clear();
-            if (pair.duration.visible) {
+            if (pair.hasDuration) {
               const badgeWidth = Math.max(30, Math.ceil(pair.duration.width + 16));
               const badgeHeight = 15;
               pair.durationBg.roundRect(
@@ -3126,6 +3570,8 @@ export const GameScene = memo(function GameScene({
               pair.durationBg.stroke({ color: 0x8ab6ff, alpha: 0.45, width: 1 });
             }
           });
+          // Tile widths may have changed: re-apply the zoom-dependent title scaling.
+          appliedTileLabelScale = -1;
 
           mapTextAnnotations.forEach((annotation) => {
             const label = mapTextAnnotationLabelMap.get(annotation.id);
@@ -3138,10 +3584,50 @@ export const GameScene = memo(function GameScene({
         };
         drawStaticBoard();
 
-        // Token layer
+        const connectorFlow = createConnectorFlow(
+          validatedRuntimeEdges,
+          (index) => (index % 2 === 0 ? roadPalette.railA : roadPalette.railB),
+          0.9
+        );
+        connFlowLayer.addChild(connectorFlow.container);
+
+        // Token layer: the hop trail (immediate mode, only while moving) under the tokens.
         const tokenG = new Graphics();
         tokenG.interactiveChildren = false;
-        boardContainer.addChild(tokenG);
+        // Trail and tokens share one small render group: the crystal is redrawn while hopping.
+        const tokenGroup = createIsolatedLayer(tokenG);
+        boardContainer.addChild(tokenGroup);
+        const tokenTrail = new ClearableGraphics(tokenG);
+        const tokenLayer = new Container();
+        tokenLayer.interactiveChildren = false;
+        tokenGroup.addChild(tokenLayer);
+        const avatarTokenById = new Map<string, { token: AvatarToken; color: number }>();
+        const seenAvatarTokenIds = new Set<string>();
+        const updateAvatarToken = (
+          id: string,
+          color: number,
+          cx: number,
+          cy: number,
+          bob: number,
+          stretchScale: number,
+          tokenT: number
+        ) => {
+          let entry = avatarTokenById.get(id);
+          if (entry && entry.color !== color) {
+            tokenLayer.removeChild(entry.token.container);
+            entry.token.destroy();
+            avatarTokenById.delete(id);
+            entry = undefined;
+          }
+          if (!entry) {
+            entry = { token: createAvatarToken(color), color };
+            avatarTokenById.set(id, entry);
+            tokenLayer.addChild(entry.token.container);
+          }
+          entry.token.update(cx, cy, bob, stretchScale, tokenT);
+          seenAvatarTokenIds.add(id);
+        };
+        boardContainer.addChild(tileTitleContainer);
 
         const tokenLabelContainer = new Container();
         tokenLabelContainer.interactiveChildren = false;
@@ -3175,21 +3661,45 @@ export const GameScene = memo(function GameScene({
         const hitContainer = new Container();
         boardContainer.addChild(hitContainer);
 
-        // HUD layer
-        const hudG = new Graphics();
-        stage.addChild(hudG);
+        // HUD layer: the panel is rebuilt only when what it shows changes; the pulsing glow,
+        // accent line and progress dot are separate shapes that are just faded / scaled.
+        const hudLayer = createHudLayer();
+        stage.addChild(hudLayer.container);
 
         const hudText = new Container();
+        // Texts change (clock every second, values on events): their own render group.
+        hudText.isRenderGroup = true;
         stage.addChild(hudText);
 
         // Dice overlay layer
         const diceG = new Graphics();
         diceG.interactiveChildren = false;
-        stage.addChild(diceG);
+        stage.addChild(createIsolatedLayer(diceG));
+        const diceFx = new ClearableGraphics(diceG);
+
+        // Auto-roll countdown pill (between the dice overlay and the dock buttons, where it
+        // used to be drawn into the dice layer): panel + bar track are static per layout, the
+        // pulsing outline is faded and only the progress fill is redrawn.
+        const autoRollPillContainer = new Container();
+        autoRollPillContainer.interactiveChildren = false;
+        autoRollPillContainer.visible = false;
+        autoRollPillContainer.isRenderGroup = true;
+        stage.addChild(autoRollPillContainer);
+        const autoRollPanelG = new Graphics();
+        const autoRollOutlineG = new Graphics();
+        const autoRollBarFillG = new Graphics();
+        autoRollPillContainer.addChild(autoRollPanelG, autoRollOutlineG, autoRollBarFillG);
+        const autoRollPanelGate = new RedrawGate();
+        const autoRollBarFillGate = new RedrawGate();
 
         // Button container (roll dice, etc.)
         const btnContainer = new Container();
         stage.addChild(btnContainer);
+        // Subtle translucent plate behind the dock buttons (like the auto-roll chip) so they
+        // read as controls, not as part of the tile row underneath.
+        const dockBackdropG = new Graphics();
+        dockBackdropG.interactiveChildren = false;
+        btnContainer.addChild(dockBackdropG);
 
         // ── Hit areas for tiles ────────────────────────────────────────────────
         brd.forEach((field: BoardField, idx: number) => {
@@ -3221,56 +3731,103 @@ export const GameScene = memo(function GameScene({
           hitContainer.addChild(hit);
         });
 
-        const bottomActionBtnY = H - 72;
+        // Bottom action dock. All positions are `let`: layoutBottomDock() recomputes them on
+        // resize, and the buttons/pill are redrawn from them every frame (hit areas follow).
+        let bottomActionBtnY = H - 72;
         const bottomActionBtnH = 46;
-        const autoRollPanelH = 52;
-        const autoRollPanelGap = 28;
-        const autoRollPanelY = bottomActionBtnY - autoRollPanelH - autoRollPanelGap;
+        // Auto-roll countdown sits beside the centred primary button, or stacks above it
+        // when it would collide with the right-hand DOM controls (Cum / Options).
+        const autoRollPanelW = 188;
+        // Set by layoutBottomDock() in tiny windows.
+        let hudCompact = false;
+        let lastHudRedrawAt = Number.NEGATIVE_INFINITY;
+        let autoRollHidden = false;
+        let autoRollPanelH = bottomActionBtnH;
+        let autoRollPanelX = W / 2 + 96;
+        let autoRollPanelY = bottomActionBtnY;
 
         // ── Roll Dice button ───────────────────────────────────────────────────
         const rollBtn = new Graphics();
-        const rollBtnX = W / 2 - 70;
-        const rollBtnY = bottomActionBtnY;
+        let rollBtnX = W / 2 - 70;
+        let rollBtnY = bottomActionBtnY;
         const rollBtnW = 140;
         const rollBtnH = bottomActionBtnH;
 
-        function drawRollBtn(pressed: boolean, hovered: boolean) {
-          rollBtn.clear();
-          rollBtn.roundRect(rollBtnX - 4, rollBtnY - 4, rollBtnW + 8, rollBtnH + 8, 16);
-          rollBtn.fill({ color: uiPalette.glow, alpha: hovered ? 0.28 : 0.16 });
-          rollBtn.roundRect(rollBtnX, rollBtnY, rollBtnW, rollBtnH, 12);
-          rollBtn.fill({
-            color: pressed
-              ? uiPalette.buttonBgPressed
-              : hovered
-                ? uiPalette.buttonBgHover
-                : uiPalette.buttonBg,
-            alpha: 1,
+        // Primary action: saturated theme-primary fill so it outranks the side controls.
+        // The label colour is picked from the rest fill (≥4.5:1, also for custom palettes)
+        // and the hover / pressed fills are kept readable against it.
+        const rollFillFor = (pressed: boolean, hovered: boolean) =>
+          blendColor(uiPalette.primary, 0x000000, pressed ? 0.5 : hovered ? 0.22 : 0.34);
+        const rollTextColor = readableButtonColors(rollFillFor(false, false)).text;
+        // Real pointer state; controller / keyboard selection is shown by the focus ring.
+        let rollHovered = false;
+        let rollPressed = false;
+
+        // Redrawn only when its look changes (position, pointer state, focus ring), not every frame.
+        const rollBtnGate = new RedrawGate();
+        let rollRing = false;
+        function drawRollBtn(pressed: boolean, hovered: boolean, ring = rollRing) {
+          rollRing = ring;
+          rollBtnGate.run(`${rollBtnX},${rollBtnY},${pressed},${hovered},${ring}`, () => {
+            rollBtn.clear();
+            rollBtn.roundRect(rollBtnX - 4, rollBtnY - 4, rollBtnW + 8, rollBtnH + 8, 16);
+            rollBtn.fill({ color: uiPalette.glow, alpha: hovered ? 0.28 : 0.16 });
+            rollBtn.roundRect(rollBtnX, rollBtnY, rollBtnW, rollBtnH, 12);
+            rollBtn.fill({
+              color: readableButtonColors(rollFillFor(pressed, hovered), rollTextColor).fill,
+              alpha: 1,
+            });
+            rollBtn.stroke({
+              color: blendColor(uiPalette.primary, 0xffffff, 0.45),
+              alpha: 0.95,
+              width: 1.8,
+            });
+            rollBtn.roundRect(rollBtnX + 3, rollBtnY + 3, rollBtnW - 6, rollBtnH * 0.42, 9);
+            rollBtn.fill({ color: 0xffffff, alpha: 0.08 });
+            if (ring) {
+              rollBtn.roundRect(rollBtnX - 7, rollBtnY - 7, rollBtnW + 14, rollBtnH + 14, 18);
+              rollBtn.stroke({ color: 0xffffff, alpha: 0.9, width: 2 });
+            }
           });
-          rollBtn.stroke({ color: uiPalette.primary, alpha: 0.9, width: 1.6 });
-          rollBtn.roundRect(rollBtnX + 3, rollBtnY + 3, rollBtnW - 6, rollBtnH * 0.42, 9);
-          rollBtn.fill({ color: 0xffffff, alpha: 0.08 });
         }
 
         drawRollBtn(false, false);
         rollBtn.interactive = true;
         rollBtn.eventMode = "static";
         rollBtn.cursor = "pointer";
-        rollBtn.on("pointerover", () => drawRollBtn(false, true));
-        rollBtn.on("pointerout", () => drawRollBtn(false, false));
-        rollBtn.on("pointerdown", () => drawRollBtn(true, true));
+        rollBtn.on("pointerover", () => {
+          rollHovered = true;
+          drawRollBtn(rollPressed, true);
+        });
+        rollBtn.on("pointerout", () => {
+          rollHovered = false;
+          rollPressed = false;
+          drawRollBtn(false, false);
+        });
+        rollBtn.on("pointerdown", () => {
+          rollPressed = true;
+          drawRollBtn(true, true);
+        });
         rollBtn.on("pointerup", () => {
+          rollPressed = false;
           drawRollBtn(false, true);
           handleRollRef.current();
         });
         btnContainer.addChild(rollBtn);
+        // Auto-roll progress drawn on the Roll Dice button when there is no room for the pill
+        // (above the button, below its label).
+        const rollAutoBarG = new Graphics();
+        rollAutoBarG.interactiveChildren = false;
+        btnContainer.addChild(createIsolatedLayer(rollAutoBarG));
+        const rollAutoBar = new ClearableGraphics(rollAutoBarG);
+        const rollAutoBarGate = new RedrawGate();
 
         const rollBtnLabel = new Text({
           text: i18n._({ id: "game.btn.rollDice", message: "ROLL DICE (SPACE)" }),
           style: new TextStyle({
             fontFamily: "Inter,sans-serif",
             fontSize: 11,
-            fill: uiPalette.text,
+            fill: rollTextColor,
             fontWeight: "700",
             letterSpacing: 1.1,
           }),
@@ -3282,31 +3839,45 @@ export const GameScene = memo(function GameScene({
 
         // Finish Round button
         const finishBtn = new Graphics();
-        const finishBtnX = W / 2 - 70;
-        const finishBtnY = bottomActionBtnY;
+        let finishBtnX = W / 2 - 70;
+        let finishBtnY = bottomActionBtnY;
 
+        const finishFillFor = (hovered: boolean) =>
+          hovered
+            ? blendColor(uiPalette.buttonBgHover, uiPalette.progress, 0.28)
+            : blendColor(uiPalette.buttonBg, uiPalette.progress, 0.18);
+        const finishTextColor = readableButtonColors(finishFillFor(false)).text;
+        let finishHovered = false;
+
+        const finishBtnGate = new RedrawGate();
         function drawFinishBtn(hovered: boolean) {
-          finishBtn.clear();
-          finishBtn.roundRect(finishBtnX - 3, finishBtnY - 3, 146, 52, 14);
-          finishBtn.fill({ color: uiPalette.progress, alpha: hovered ? 0.24 : 0.1 });
-          finishBtn.roundRect(finishBtnX, finishBtnY, 140, 46, 12);
-          finishBtn.fill({
-            color: hovered
-              ? blendColor(uiPalette.buttonBgHover, uiPalette.progress, 0.28)
-              : blendColor(uiPalette.buttonBg, uiPalette.progress, 0.18),
-            alpha: 1,
+          finishBtnGate.run(`${finishBtnX},${finishBtnY},${hovered}`, () => {
+            finishBtn.clear();
+            finishBtn.roundRect(finishBtnX - 3, finishBtnY - 3, 146, 52, 14);
+            finishBtn.fill({ color: uiPalette.progress, alpha: hovered ? 0.24 : 0.1 });
+            finishBtn.roundRect(finishBtnX, finishBtnY, 140, 46, 12);
+            finishBtn.fill({
+              color: readableButtonColors(finishFillFor(hovered), finishTextColor).fill,
+              alpha: 1,
+            });
+            finishBtn.stroke({ color: uiPalette.progress, alpha: 0.92, width: 1.6 });
+            finishBtn.roundRect(finishBtnX + 3, finishBtnY + 3, 134, 18, 8);
+            finishBtn.fill({ color: 0xffffff, alpha: 0.07 });
           });
-          finishBtn.stroke({ color: uiPalette.progress, alpha: 0.92, width: 1.6 });
-          finishBtn.roundRect(finishBtnX + 3, finishBtnY + 3, 134, 18, 8);
-          finishBtn.fill({ color: 0xffffff, alpha: 0.07 });
         }
 
         drawFinishBtn(false);
         finishBtn.interactive = true;
         finishBtn.eventMode = "static";
         finishBtn.cursor = "pointer";
-        finishBtn.on("pointerover", () => drawFinishBtn(true));
-        finishBtn.on("pointerout", () => drawFinishBtn(false));
+        finishBtn.on("pointerover", () => {
+          finishHovered = true;
+          drawFinishBtn(true);
+        });
+        finishBtn.on("pointerout", () => {
+          finishHovered = false;
+          drawFinishBtn(false);
+        });
         finishBtn.on("pointertap", () => handleCompleteRoundRef.current());
         btnContainer.addChild(finishBtn);
 
@@ -3315,7 +3886,7 @@ export const GameScene = memo(function GameScene({
           style: new TextStyle({
             fontFamily: "Inter,sans-serif",
             fontSize: 12,
-            fill: uiPalette.text,
+            fill: finishTextColor,
             fontWeight: "700",
             letterSpacing: 1,
           }),
@@ -3327,31 +3898,51 @@ export const GameScene = memo(function GameScene({
 
         // Start queued round button
         const startRoundBtn = new Graphics();
-        const startRoundBtnX = W / 2 - 86;
-        const startRoundBtnY = bottomActionBtnY;
+        let startRoundBtnX = W / 2 - 86;
+        let startRoundBtnY = bottomActionBtnY;
 
-        function drawStartRoundBtn(hovered: boolean) {
-          startRoundBtn.clear();
-          startRoundBtn.roundRect(startRoundBtnX - 3, startRoundBtnY - 3, 178, 52, 14);
-          startRoundBtn.fill({ color: uiPalette.secondary, alpha: hovered ? 0.24 : 0.1 });
-          startRoundBtn.roundRect(startRoundBtnX, startRoundBtnY, 172, 46, 12);
-          startRoundBtn.fill({
-            color: hovered
-              ? blendColor(uiPalette.buttonBgHover, uiPalette.secondary, 0.32)
-              : blendColor(uiPalette.buttonBg, uiPalette.secondary, 0.2),
-            alpha: 1,
+        const startFillFor = (hovered: boolean) =>
+          hovered
+            ? blendColor(uiPalette.buttonBgHover, uiPalette.secondary, 0.32)
+            : blendColor(uiPalette.buttonBg, uiPalette.secondary, 0.2);
+        const startTextColor = readableButtonColors(startFillFor(false)).text;
+        let startHovered = false;
+
+        const startRoundBtnGate = new RedrawGate();
+        let startRoundRing = false;
+        function drawStartRoundBtn(hovered: boolean, ring = startRoundRing) {
+          startRoundRing = ring;
+          startRoundBtnGate.run(`${startRoundBtnX},${startRoundBtnY},${hovered},${ring}`, () => {
+            startRoundBtn.clear();
+            startRoundBtn.roundRect(startRoundBtnX - 3, startRoundBtnY - 3, 178, 52, 14);
+            startRoundBtn.fill({ color: uiPalette.secondary, alpha: hovered ? 0.24 : 0.1 });
+            startRoundBtn.roundRect(startRoundBtnX, startRoundBtnY, 172, 46, 12);
+            startRoundBtn.fill({
+              color: readableButtonColors(startFillFor(hovered), startTextColor).fill,
+              alpha: 1,
+            });
+            startRoundBtn.stroke({ color: uiPalette.secondary, alpha: 0.9, width: 1.6 });
+            startRoundBtn.roundRect(startRoundBtnX + 3, startRoundBtnY + 3, 166, 18, 8);
+            startRoundBtn.fill({ color: 0xffffff, alpha: 0.08 });
+            if (ring) {
+              startRoundBtn.roundRect(startRoundBtnX - 7, startRoundBtnY - 7, 186, 60, 18);
+              startRoundBtn.stroke({ color: 0xffffff, alpha: 0.9, width: 2 });
+            }
           });
-          startRoundBtn.stroke({ color: uiPalette.secondary, alpha: 0.9, width: 1.6 });
-          startRoundBtn.roundRect(startRoundBtnX + 3, startRoundBtnY + 3, 166, 18, 8);
-          startRoundBtn.fill({ color: 0xffffff, alpha: 0.08 });
         }
 
         drawStartRoundBtn(false);
         startRoundBtn.interactive = true;
         startRoundBtn.eventMode = "static";
         startRoundBtn.cursor = "pointer";
-        startRoundBtn.on("pointerover", () => drawStartRoundBtn(true));
-        startRoundBtn.on("pointerout", () => drawStartRoundBtn(false));
+        startRoundBtn.on("pointerover", () => {
+          startHovered = true;
+          drawStartRoundBtn(true);
+        });
+        startRoundBtn.on("pointerout", () => {
+          startHovered = false;
+          drawStartRoundBtn(false);
+        });
         startRoundBtn.on("pointertap", () => handleStartQueuedRoundRef.current());
         btnContainer.addChild(startRoundBtn);
 
@@ -3360,7 +3951,7 @@ export const GameScene = memo(function GameScene({
           style: new TextStyle({
             fontFamily: "Inter,sans-serif",
             fontSize: 12,
-            fill: uiPalette.text,
+            fill: startTextColor,
             fontWeight: "700",
             letterSpacing: 1.2,
           }),
@@ -3369,6 +3960,91 @@ export const GameScene = memo(function GameScene({
         startRoundLabel.x = startRoundBtnX + 86;
         startRoundLabel.y = startRoundBtnY + 23;
         btnContainer.addChild(startRoundLabel);
+
+        type DockButtonId = "roll" | "start" | "finish";
+        const DOCK_BUTTON_WIDTHS: Record<DockButtonId, number> = {
+          roll: rollBtnW,
+          start: 172,
+          finish: 140,
+        };
+        // Lays out whichever primary buttons are visible this frame (Roll Dice and Play sit
+        // side by side on skippable rounds) plus the auto-roll pill, around the DOM controls.
+        // The layout only depends on the viewport, the visible buttons and the DOM controls'
+        // edges: it is recomputed when one of them changes, not every frame.
+        let bottomDockLayoutKey = "";
+        const layoutBottomDock = (visibleButtons: DockButtonId[]) => {
+          const edges = dockEdgesRef.current;
+          const layoutKey = `${W}x${H}|${visibleButtons.join(",")}|${edges.left}|${edges.right}`;
+          if (layoutKey === bottomDockLayoutKey) return;
+          bottomDockLayoutKey = layoutKey;
+          const layoutWithHud = (hudHeight: number) =>
+            computeBottomDockLayout({
+              viewportW: W,
+              viewportH: H,
+              buttonWidths: visibleButtons.map((id) => DOCK_BUTTON_WIDTHS[id]),
+              leftControlsRight: edges.left,
+              rightControlsLeft: edges.right,
+              // The HUD panel (top right, incl. its outer glow) must stay uncovered.
+              avoidRects: [
+                { x: W - HUD_W - HUD_MARGIN - 6, y: 6, width: HUD_W + 12, height: hudHeight + 12 },
+              ],
+            });
+          // Full HUD when everything fits; otherwise collapse the HUD; as a last resort the
+          // countdown pill is hidden (its progress moves onto the Roll Dice button).
+          let layout = layoutWithHud(HUD_H);
+          let compact = false;
+          if (!layout.buttonsFit || !layout.autoRollFits) {
+            const compactLayout = layoutWithHud(HUD_COMPACT_H);
+            if (
+              (compactLayout.buttonsFit && compactLayout.autoRollFits) ||
+              (compactLayout.buttonsFit && !layout.buttonsFit)
+            ) {
+              layout = compactLayout;
+              compact = true;
+            }
+          }
+          if (compact !== hudCompact) {
+            hudCompact = compact;
+            lastHudRedrawAt = Number.NEGATIVE_INFINITY;
+          }
+          autoRollHidden = !layout.autoRollFits;
+          dockBackdropG.clear();
+          if (visibleButtons.length > 0 && layout.buttons.length > 0) {
+            const pad = 10;
+            const left = Math.min(...layout.buttons.map((rect) => rect.x)) - pad;
+            const top = Math.min(...layout.buttons.map((rect) => rect.y)) - pad;
+            const right = Math.max(...layout.buttons.map((rect) => rect.x + rect.width)) + pad;
+            const bottom = Math.max(...layout.buttons.map((rect) => rect.y + rect.height)) + pad;
+            dockBackdropG.roundRect(left, top, right - left, bottom - top, 18);
+            dockBackdropG.fill({ color: uiPalette.panelBg, alpha: 0.55 });
+            dockBackdropG.stroke({ color: uiPalette.panelBorder, alpha: 0.3, width: 1 });
+          }
+          visibleButtons.forEach((id, index) => {
+            const rect = layout.buttons[index]!;
+            if (id === "roll") {
+              rollBtnX = rect.x;
+              rollBtnY = rect.y;
+            } else if (id === "start") {
+              startRoundBtnX = rect.x;
+              startRoundBtnY = rect.y;
+            } else {
+              finishBtnX = rect.x;
+              finishBtnY = rect.y;
+            }
+          });
+          bottomActionBtnY = layout.buttons[0]?.y ?? H - 72;
+          rollBtnLabel.x = rollBtnX + rollBtnW / 2;
+          rollBtnLabel.y = rollBtnY + rollBtnH / 2;
+          finishLabel.x = finishBtnX + 70;
+          finishLabel.y = finishBtnY + 23;
+          startRoundLabel.x = startRoundBtnX + 86;
+          startRoundLabel.y = startRoundBtnY + 23;
+          autoRollPanelX = layout.autoRoll.x;
+          autoRollPanelY = layout.autoRoll.y;
+          autoRollPanelH = layout.autoRoll.height;
+          cameraBottomInset = layout.bottomInset;
+        };
+        layoutBottomDock(["roll"]);
 
         // ── HUD text objects ───────────────────────────────────────────────────
         const hudTurnLabel = new Text({
@@ -3446,6 +4122,21 @@ export const GameScene = memo(function GameScene({
         hudDiceLabel.anchor.set(1, 0);
         hudText.addChild(hudDiceLabel);
 
+        // Caption for the big last-roll number, to its left.
+        const hudLastRollCaption = new Text({
+          text: i18n._({ id: "hud.lastRoll", message: "LAST ROLL" }),
+          style: new TextStyle({
+            fontFamily: "JetBrains Mono,monospace",
+            fontSize: 9,
+            fill: uiPalette.mutedText,
+            fontWeight: "700",
+            letterSpacing: 1,
+          }),
+        });
+        hudLastRollCaption.anchor.set(1, 0);
+        hudLastRollCaption.visible = false;
+        hudText.addChild(hudLastRollCaption);
+
         const hudDiceMetaLabel = new Text({
           text: "",
           style: new TextStyle({
@@ -3512,11 +4203,9 @@ export const GameScene = memo(function GameScene({
           style: new TextStyle({
             fontFamily: "JetBrains Mono,monospace",
             fontSize: 11,
+            lineHeight: HUD_EFFECTS_LINE_H,
             fill: uiPalette.panelRim,
             fontWeight: "600",
-            wordWrap: true,
-            wordWrapWidth: HUD_W - 52,
-            breakWords: true,
           }),
         });
         hudText.addChild(hudEffectsLabel);
@@ -3525,34 +4214,45 @@ export const GameScene = memo(function GameScene({
           text: "",
           style: new TextStyle({
             fontFamily: "JetBrains Mono,monospace",
-            fontSize: 10,
-            fill: uiPalette.glow,
+            fontSize: 11,
+            // Neutral light text for contrast; the coloured bars carry the hue.
+            fill: 0xd4d4d8,
             fontWeight: "600",
-            wordWrap: true,
-            wordWrapWidth: HUD_W - 52,
           }),
         });
         hudText.addChild(hudProbabilityLabel);
+        const hudAntiPerkProbabilityLabel = new Text({
+          text: "",
+          style: new TextStyle({
+            fontFamily: "JetBrains Mono,monospace",
+            fontSize: 11,
+            fill: 0xd4d4d8,
+            fontWeight: "600",
+          }),
+        });
+        hudText.addChild(hudAntiPerkProbabilityLabel);
 
         const autoRollLabel = new Text({
           text: "",
           style: new TextStyle({
             fontFamily: "JetBrains Mono,monospace",
-            fontSize: 12,
+            fontSize: 10,
             fill: uiPalette.text,
             fontWeight: "700",
-            letterSpacing: 1.2,
+            letterSpacing: 1,
           }),
         });
         autoRollLabel.anchor.set(0.5, 0.5);
-        autoRollLabel.x = W / 2;
-        autoRollLabel.y = autoRollPanelY + 16;
+        autoRollLabel.x = autoRollPanelX + autoRollPanelW / 2;
+        autoRollLabel.y = autoRollPanelY + autoRollPanelH / 2 - 6;
         autoRollLabel.visible = false;
-        stage.addChild(autoRollLabel);
+        stage.addChild(createIsolatedLayer(autoRollLabel));
 
         const antiPerkAlertG = new Graphics();
         antiPerkAlertG.interactiveChildren = false;
-        stage.addChild(antiPerkAlertG);
+        const antiPerkAlertLayer = createIsolatedLayer(antiPerkAlertG);
+        stage.addChild(antiPerkAlertLayer);
+        const antiPerkAlert = new ClearableGraphics(antiPerkAlertG);
 
         const antiPerkAlertLabel = new Text({
           text: "",
@@ -3569,11 +4269,14 @@ export const GameScene = memo(function GameScene({
         });
         antiPerkAlertLabel.anchor.set(0.5, 0.5);
         antiPerkAlertLabel.visible = false;
-        stage.addChild(antiPerkAlertLabel);
+        antiPerkAlertLayer.addChild(antiPerkAlertLabel);
 
         const rewardFxG = new Graphics();
         rewardFxG.interactiveChildren = false;
-        stage.addChild(rewardFxG);
+        // Round reward effect and its counting labels change every frame while shown.
+        const rewardLayer = createIsolatedLayer(rewardFxG);
+        stage.addChild(rewardLayer);
+        const rewardFx = new ClearableGraphics(rewardFxG);
 
         const rewardTitleLabel = new Text({
           text: "",
@@ -3588,7 +4291,7 @@ export const GameScene = memo(function GameScene({
         });
         rewardTitleLabel.anchor.set(0.5, 0.5);
         rewardTitleLabel.visible = false;
-        stage.addChild(rewardTitleLabel);
+        rewardLayer.addChild(rewardTitleLabel);
 
         const rewardMoneyLabel = new Text({
           text: "",
@@ -3603,7 +4306,7 @@ export const GameScene = memo(function GameScene({
         });
         rewardMoneyLabel.anchor.set(0.5, 0.5);
         rewardMoneyLabel.visible = false;
-        stage.addChild(rewardMoneyLabel);
+        rewardLayer.addChild(rewardMoneyLabel);
 
         const rewardScoreLabel = new Text({
           text: "",
@@ -3618,7 +4321,7 @@ export const GameScene = memo(function GameScene({
         });
         rewardScoreLabel.anchor.set(0.5, 0.5);
         rewardScoreLabel.visible = false;
-        stage.addChild(rewardScoreLabel);
+        rewardLayer.addChild(rewardScoreLabel);
 
         const rewardTotalMoneyLabel = new Text({
           text: "",
@@ -3633,7 +4336,7 @@ export const GameScene = memo(function GameScene({
         });
         rewardTotalMoneyLabel.anchor.set(0.5, 0.5);
         rewardTotalMoneyLabel.visible = false;
-        stage.addChild(rewardTotalMoneyLabel);
+        rewardLayer.addChild(rewardTotalMoneyLabel);
 
         const rewardTotalScoreLabel = new Text({
           text: "",
@@ -3648,7 +4351,7 @@ export const GameScene = memo(function GameScene({
         });
         rewardTotalScoreLabel.anchor.set(0.5, 0.5);
         rewardTotalScoreLabel.visible = false;
-        stage.addChild(rewardTotalScoreLabel);
+        rewardLayer.addChild(rewardTotalScoreLabel);
 
         // Perk overlay header text
         const perkHeaderLabel = new Text({
@@ -3679,6 +4382,7 @@ export const GameScene = memo(function GameScene({
           { length: MAX_PERKS },
           () => null
         );
+        const perkCardGates = Array.from({ length: MAX_PERKS }, () => new RedrawGate());
 
         for (let pi = 0; pi < MAX_PERKS; pi++) {
           const pc = new Container();
@@ -3770,6 +4474,7 @@ export const GameScene = memo(function GameScene({
         }
 
         const skipPerkBtn = new Graphics();
+        const skipPerkBtnGate = new RedrawGate();
         skipPerkBtn.visible = false;
         skipPerkBtn.interactive = true;
         skipPerkBtn.eventMode = "static";
@@ -3810,10 +4515,8 @@ export const GameScene = memo(function GameScene({
         bigDiceText.x = W / 2;
         bigDiceText.y = H / 2;
         bigDiceText.visible = false;
-        stage.addChild(bigDiceText);
+        stage.addChild(createIsolatedLayer(bigDiceText));
 
-        // ── Star field ─────────────────────────────────────────────────────────
-        const stars = generateStars(W, H, 120);
         const offsetByPlayerIdCache = new Map<string, Point>();
         const getOffsetByPlayerId = (playerId: string): Point => {
           const cached = offsetByPlayerIdCache.get(playerId);
@@ -3833,7 +4536,6 @@ export const GameScene = memo(function GameScene({
         const HUD_REDRAW_INTERVAL = 1 / 30;
         let lastBgRedrawAt = Number.NEGATIVE_INFINITY;
         let lastBoardFxRedrawAt = Number.NEGATIVE_INFINITY;
-        let lastHudRedrawAt = Number.NEGATIVE_INFINITY;
         let previousShowRoundReward = false;
         let previousCanRoll: boolean | null = null;
         let previousCanFinishRound: boolean | null = null;
@@ -3866,6 +4568,22 @@ export const GameScene = memo(function GameScene({
         const seenRemoteIds = new Set<string>();
         let hasReportedReady = false;
 
+        // While the opaque full-screen round video overlay is up the board cannot be seen: the
+        // game clock keeps ticking, but the scene is neither updated nor rendered. The check is a
+        // single attribute selector, so it runs every frame and the board never shows a stale frame
+        // when the overlay turns see-through or unmounts.
+        let wasBoardCovered = false;
+        const isBoardCoveredByRoundOverlay = (current: GameState): boolean => {
+          const covered = Boolean(current.activeRound) && isOpaqueRoundOverlayMounted();
+          if (wasBoardCovered && !covered) {
+            // Remote tokens kept moving while hidden. Start them at their current tiles instead
+            // of replaying a catch-up animation from where they were before the round.
+            remoteMotionById.clear();
+          }
+          wasBoardCovered = covered;
+          return covered;
+        };
+
         const renderFrame = (now: number) => {
           rafId = 0;
           if (disposed) return;
@@ -3881,6 +4599,10 @@ export const GameScene = memo(function GameScene({
 
             const phase = tickAnimRef.current(dt);
             const s = stateRef.current;
+            if (hasReportedReady && isBoardCoveredByRoundOverlay(s)) {
+              rafId = requestAnimationFrame(renderFrame);
+              return;
+            }
             const total = boardProjection.board.length;
             const board = boardProjection.board;
             const currentPlayer = s.players[s.currentPlayerIndex];
@@ -3968,14 +4690,16 @@ export const GameScene = memo(function GameScene({
             const targetCamX = clampBoardOffset(
               W,
               scaledWidth,
-              W / 2 - targetScenePos.x * curEffectiveScale,
-              CAMERA_MARGIN_X
+              followCentreX(W) - targetScenePos.x * curEffectiveScale,
+              CAMERA_MARGIN_X,
+              cameraRightReserve(W)
             );
             const targetCamY = clampBoardOffset(
               H,
               scaledHeight,
-              H / 2 - targetScenePos.y * curEffectiveScale + 30,
-              CAMERA_MARGIN_Y
+              followCentreY(H) - targetScenePos.y * curEffectiveScale,
+              CAMERA_MARGIN_Y,
+              cameraBottomInset
             );
             // Fast during hop, slow gentle drift otherwise
             const camLerp = phase.kind === "movingToken" ? 0.08 : 0.035;
@@ -3985,13 +4709,15 @@ export const GameScene = memo(function GameScene({
               W,
               scaledWidth,
               camX + Math.sin(t * 0.42) * 6,
-              CAMERA_MARGIN_X
+              CAMERA_MARGIN_X,
+              cameraRightReserve(W)
             );
             boardContainer.y = clampBoardOffset(
               H,
               scaledHeight,
               camY + Math.cos(t * 0.35) * 4,
-              CAMERA_MARGIN_Y
+              CAMERA_MARGIN_Y,
+              cameraBottomInset
             );
             const background =
               stateRef.current.runtimeMapOverrides.backgroundOverride ??
@@ -4009,22 +4735,20 @@ export const GameScene = memo(function GameScene({
             }
             const ambientScale = 1 + Math.sin(t * 0.55) * 0.008;
             boardContainer.scale.set(curEffectiveScale * ambientScale);
+            applyTileLabelZoom(curEffectiveScale);
             boardContainer.rotation = Math.sin(t * 0.22) * 0.008;
 
             // ── BG ──────────────────────────────────────────────────────────
             const shouldRedrawBackground = t - lastBgRedrawAt >= BG_REDRAW_INTERVAL;
             if (shouldRedrawBackground) {
               lastBgRedrawAt = t;
-              bgG.clear();
-              const activeBackground =
+              // A map background (image / video) replaces the animated backdrop.
+              animatedBackground.container.visible = !(
                 stateRef.current.runtimeMapOverrides.backgroundOverride ??
-                stateRef.current.config.mapStyle?.background;
-              if (!activeBackground) {
-                drawBackground(bgG, W, H, t);
-              }
-
-              starG.clear();
-              drawStars(starG, stars, t);
+                stateRef.current.config.mapStyle?.background
+              );
+              if (animatedBackground.container.visible) animatedBackground.update(t);
+              starField.update(t);
             }
 
             // ── Dynamic tile highlights only (static board geometry is cached) ──
@@ -4033,22 +4757,10 @@ export const GameScene = memo(function GameScene({
             if (shouldRedrawBoardFx) {
               const pendingPathChoice = s.pendingPathChoice;
               lastBoardFxRedrawAt = t;
-              connFxG.clear();
-              tileFxG.clear();
-              boardSweepG.clear();
-              drawBoardSweep(boardSweepG, rawBoardW, rawBoardH, t);
-              validatedRuntimeEdges.forEach((edge, index) => {
-                drawConnectorFlow(
-                  connFxG,
-                  edge.from.x,
-                  edge.from.y,
-                  edge.to.x,
-                  edge.to.y,
-                  t + index * 0.17,
-                  index % 2 === 0 ? roadPalette.railA : roadPalette.railB,
-                  0.9
-                );
-              });
+              connFx.clear();
+              tileFx.clear();
+              boardSweep.update(t);
+              connectorFlow.update(t);
               if (phase.kind !== "movingToken") {
                 const activeField = board[currentPos];
                 if (activeField) {
@@ -4056,11 +4768,14 @@ export const GameScene = memo(function GameScene({
                   const { width, height } = tileDimensions(boardLayout, currentPos);
                   const color = resolveTileColours(activeField).glow;
                   const pulse = 0.65 + 0.35 * Math.sin(t * 2.1);
+                  const tileFxG = tileFx.begin();
                   drawTileHighlight(tileFxG, x, y, width, height, color, pulse);
                   drawTileBeacon(tileFxG, x + width / 2, y + height / 2, color, t, 0.75);
                 }
               }
               if (pendingPathChoice) {
+                const connFxG = connFx.begin();
+                const tileFxG = tileFx.begin();
                 const focusEdgeId =
                   highlightedPathEdgeIdRef.current ?? pendingPathChoice.options[0]?.edgeId ?? null;
                 const fromIndex = displayIndexFromNodeId(
@@ -4121,6 +4836,7 @@ export const GameScene = memo(function GameScene({
               if (hopHighlight >= 0 && hopHighlight < total) {
                 const hopField = board[hopHighlight];
                 if (hopField) {
+                  const tileFxG = tileFx.begin();
                   const { x, y } =
                     tileOrigins[hopHighlight] ?? tileOrigin(boardLayout, hopHighlight);
                   const { width, height } = tileDimensions(boardLayout, hopHighlight);
@@ -4133,7 +4849,8 @@ export const GameScene = memo(function GameScene({
             }
 
             // ── Token ─────────────────────────────────────────────────────────────
-            tokenG.clear();
+            tokenTrail.clear();
+            seenAvatarTokenIds.clear();
             if (phase.kind === "movingToken") {
               const startNodeId = s.lastTraversalPathNodeIds[0];
               const startIdx = wrapIndex(
@@ -4158,10 +4875,11 @@ export const GameScene = memo(function GameScene({
               const to = tileCentres[toIdx] ?? tileCentre(boardLayout, toIdx);
               const stepT = Math.min(1, phase.stepElapsed / STEP_DURATION);
               const trailColor = board[toIdx] ? resolveTileColours(board[toIdx]!).accent : 0x7de0ff;
-              drawTokenTrail(tokenG, from, to, trailColor, stepT);
+              drawTokenTrail(tokenTrail.begin(), from, to, trailColor, stepT);
             }
             const localTX = tokenDisplayPos.x;
-            const localTY = tokenDisplayPos.y;
+            // Sit the token in the lower part of the tile so it never covers the title.
+            const localTY = tokenDisplayPos.y + TOKEN_TILE_OFFSET_Y;
             activeTokenLabelIds.clear();
 
             const localPlayerId = currentPlayer?.id ?? "local-player";
@@ -4179,22 +4897,21 @@ export const GameScene = memo(function GameScene({
                   ? `${trimmedName.slice(0, MAX_PLAYER_LABEL_LENGTH - 1)}…`
                   : trimmedName;
               const label = ensureTokenLabel(playerId);
-              label.text = displayName;
+              setTextIfChanged(label, displayName);
               label.x = x;
               label.y = y - 42;
               label.visible = true;
               activeTokenLabelIds.add(playerId);
             };
 
-            drawPlayerAvatarToken(
-              tokenG,
+            updateAvatarToken(
+              localPlayerId,
+              uiPalette.secondary,
               localTX,
               localTY,
-              0,
               tokenBob,
               tokenScaleY,
-              t,
-              uiPalette.secondary
+              t
             );
             labelPlayerToken(
               localPlayerId,
@@ -4266,18 +4983,26 @@ export const GameScene = memo(function GameScene({
                   ? 1 + Math.sin(motionProgress * Math.PI) * 0.16
                   : 1;
               const remoteTokenX = center.x + offset.x;
-              const remoteTokenY = center.y + offset.y;
+              const remoteTokenY = center.y + offset.y + TOKEN_TILE_OFFSET_Y;
               const remoteBob = Math.sin(t * 1.35 + hash) * 2.2 + travelArc;
-              drawPlayerAvatarToken(
-                tokenG,
+              updateAvatarToken(
+                remote.id,
+                PLAYER_COLOURS[
+                  (1 + (hash % Math.max(1, PLAYER_COLOURS.length - 1))) % PLAYER_COLOURS.length
+                ],
                 remoteTokenX,
                 remoteTokenY,
-                1 + (hash % Math.max(1, PLAYER_COLOURS.length - 1)),
                 remoteBob,
                 remoteScale,
                 t + hash * 0.01
               );
               labelPlayerToken(remote.id, remote.name, remoteTokenX, remoteTokenY - remoteBob);
+            }
+            for (const [tokenId, entry] of avatarTokenById) {
+              if (seenAvatarTokenIds.has(tokenId)) continue;
+              tokenLayer.removeChild(entry.token.container);
+              entry.token.destroy();
+              avatarTokenById.delete(tokenId);
             }
             for (const [remoteId, motion] of remoteMotionById.entries()) {
               if (seenRemoteIds.has(remoteId)) continue;
@@ -4299,12 +5024,18 @@ export const GameScene = memo(function GameScene({
             }
 
             // ── HUD — always in screen space ───────────────────────────────────────
+            // The panel is rebuilt (at most at the HUD redraw rate) only when a value it
+            // shows changed; the pulse is a cheap alpha / scale update every frame.
+            const hudValues = computeHudPanelValues(s);
             const shouldRedrawHud = t - lastHudRedrawAt >= HUD_REDRAW_INTERVAL;
-            if (shouldRedrawHud) {
+            if (
+              shouldRedrawHud &&
+              hudLayer.needsPanelRedraw(hudValues, W, hudCompact, roundRewardPulse)
+            ) {
               lastHudRedrawAt = t;
-              hudG.clear();
-              drawHUD(hudG, s, W, uiPalette, roundRewardPulse);
+              hudLayer.redrawPanel(hudValues, W, uiPalette, roundRewardPulse, hudCompact);
             }
+            hudLayer.updatePulse(0.5 + 0.5 * Math.sin(performance.now() * 0.003));
 
             // Reposition HUD text to right side
             const hudPanelX = W - HUD_W - HUD_MARGIN;
@@ -4313,8 +5044,8 @@ export const GameScene = memo(function GameScene({
             const headerY = py + 16;
             const section2Y = headerY + 75;
             const statCardY = section2Y + 60;
-            const effectsY = statCardY + 70;
-            const probY = effectsY + 74;
+            const effectsY = py + HUD_EFFECTS_TOP;
+            const probY = py + HUD_PROB_TOP;
             const statW = (HUD_W - 40) / 2;
 
             hudTurnLabel.x = headerX;
@@ -4334,6 +5065,7 @@ export const GameScene = memo(function GameScene({
 
             hudDiceLabel.x = hudPanelX + HUD_W - 16;
             hudDiceLabel.y = section2Y - 4;
+            hudLastRollCaption.y = section2Y + 10;
 
             hudDiceMetaLabel.x = hudPanelX + HUD_W - 16;
             hudDiceMetaLabel.y = section2Y + 34;
@@ -4351,10 +5083,15 @@ export const GameScene = memo(function GameScene({
             hudTimeLabel.y = statCardY + 26;
 
             hudEffectsLabel.x = headerX + 12;
-            hudEffectsLabel.y = effectsY + 8;
+            hudEffectsLabel.y = effectsY + HUD_EFFECTS_PAD_Y;
+            hudEffectsLabel.visible = !hudCompact;
+            hudProbabilityLabel.visible = !hudCompact;
+            hudAntiPerkProbabilityLabel.visible = !hudCompact;
 
             hudProbabilityLabel.x = headerX + 12;
-            hudProbabilityLabel.y = probY + 9;
+            hudProbabilityLabel.y = probY + HUD_PROB_LABEL_1_Y;
+            hudAntiPerkProbabilityLabel.x = headerX + 12;
+            hudAntiPerkProbabilityLabel.y = probY + HUD_PROB_LABEL_2_Y;
 
             // Update HUD text
             setTextIfChanged(
@@ -4362,7 +5099,7 @@ export const GameScene = memo(function GameScene({
               `${i18n._({ id: "hud.turn", message: "TURN" })} ${s.turn.toString().padStart(2, "0")}`
             );
             const phaseLabelMap: Record<AnimPhase["kind"], string> = {
-              idle: i18n._({ id: "hud.phase.idle", message: "STANDBY" }),
+              idle: i18n._({ id: "hud.phase.yourTurn", message: "YOUR TURN" }),
               rollingDice: i18n._({ id: "hud.phase.rolling", message: "ROLLING" }),
               diceResultReveal: i18n._({ id: "hud.phase.result", message: "RESULT" }),
               movingToken: i18n._({ id: "hud.phase.travel", message: "TRAVEL" }),
@@ -4378,9 +5115,7 @@ export const GameScene = memo(function GameScene({
             const currentField = board[currentPos];
             setTextIfChanged(
               hudFieldLabel,
-              currentField
-                ? `${i18n._({ id: "hud.field", message: "FIELD" })} ${currentPos}: ${currentField.name}`
-                : ""
+              currentField ? formatHudFieldLine(currentPos, currentField.name) : ""
             );
             const boardProgressPct = getBoardProgressRatio(s, currentPos) * 100;
             setTextIfChanged(
@@ -4388,6 +5123,8 @@ export const GameScene = memo(function GameScene({
               `${i18n._({ id: "hud.boardProgress", message: "BOARD PROGRESS" })} ${boardProgressPct.toFixed(0)}%`
             );
             setTextIfChanged(hudDiceLabel, s.lastRoll ? `${s.lastRoll}` : "");
+            hudLastRollCaption.visible = Boolean(s.lastRoll);
+            hudLastRollCaption.x = hudDiceLabel.x - hudDiceLabel.width - 8;
             setTextIfChanged(hudDiceMetaLabel, formatHudDiceMeta(currentPlayer));
             setTextIfChanged(
               hudScoreLabel,
@@ -4411,7 +5148,11 @@ export const GameScene = memo(function GameScene({
             setTextIfChanged(hudEffectsLabel, formatHudActiveEffects(currentPlayer));
             setTextIfChanged(
               hudProbabilityLabel,
-              `${i18n._({ id: "hud.intermediary", message: "INTERMEDIARY" })} ${(s.intermediaryProbability * 100).toFixed(0)}%\n${i18n._({ id: "hud.antiPerk", message: "ANTI-PERK" })} ${(s.antiPerkProbability * 100).toFixed(0)}%`
+              `${i18n._({ id: "hud.intermediary", message: "INTERMEDIARY" })} ${(s.intermediaryProbability * 100).toFixed(0)}%`
+            );
+            setTextIfChanged(
+              hudAntiPerkProbabilityLabel,
+              `${i18n._({ id: "hud.antiPerk", message: "ANTI-PERK" })} ${(s.antiPerkProbability * 100).toFixed(0)}%`
             );
             const topLog = s.log[0] ?? "";
             if (topLog !== lastTopLog) {
@@ -4452,32 +5193,55 @@ export const GameScene = memo(function GameScene({
             const hasRound = !!s.activeRound;
             const canStartQueuedRound =
               phase.kind === "idle" && !!s.queuedRound && !s.pendingPerkSelection && !s.activeRound;
-            const controllerPrimaryTarget =
-              showOptionsMenuRef.current ||
-              showDevPerkMenuModalRef.current ||
-              s.pendingPathChoice ||
-              s.pendingPerkSelection
-                ? null
+
+            const canFinishRound = hasRound && phase.kind === "idle";
+            const dockButtons: DockButtonId[] = [];
+            if (canRoll) dockButtons.push("roll");
+            if (canStartQueuedRound) dockButtons.push("start");
+            if (canFinishRound) dockButtons.push("finish");
+            layoutBottomDock(dockButtons);
+
+            // The A / Space hint goes only on the action they actually trigger: the focused
+            // dock action when Roll Dice and Play are both offered (Roll Dice by default).
+            const primaryHintTarget: DockButtonId | null =
+              canRoll && canStartQueuedRound && dockFocusRef.current === "start"
+                ? "start"
                 : canRoll
                   ? "roll"
                   : canStartQueuedRound
                     ? "start"
-                    : hasRound && phase.kind === "idle"
+                    : canFinishRound
                       ? "finish"
                       : null;
-
-            const primaryActionSuffix = shouldShowControllerPromptsRef.current ? " (A)" : "";
+            // Hints and the focus ring only while the dock owns Space / A (not while a DOM
+            // control such as Options has keyboard focus).
+            const dockOwnsInput = isBoardOwningKeyboard(containerRef.current);
+            const primaryHint = !dockOwnsInput
+              ? ""
+              : shouldShowControllerPromptsRef.current
+                ? " (A)"
+                : " (SPACE)";
+            // The other dock action shows how to switch to it (controller: in the legend).
+            const switchHint =
+              dockOwnsInput &&
+              canRoll &&
+              canStartQueuedRound &&
+              !shouldShowControllerPromptsRef.current
+                ? " (Q/E)"
+                : "";
+            const hintFor = (id: DockButtonId) =>
+              primaryHintTarget === id ? primaryHint : id !== "finish" ? switchHint : "";
             setTextIfChanged(
               rollBtnLabel,
-              `${i18n._({ id: "game.btn.rollDice.short", message: "ROLL DICE" })}${shouldShowControllerPromptsRef.current ? " (A)" : " (SPACE)"}`
+              `${i18n._({ id: "game.btn.rollDice.short", message: "ROLL DICE" })}${hintFor("roll")}`
             );
             setTextIfChanged(
               finishLabel,
-              `${i18n._({ id: "game.btn.finishRound", message: "FINISH ROUND" })}${primaryActionSuffix}`
+              `${i18n._({ id: "game.btn.finishRound", message: "FINISH ROUND" })}${hintFor("finish")}`
             );
             setTextIfChanged(
               startRoundLabel,
-              `${s.queuedRound?.skippable ? i18n._({ id: "game.btn.play", message: "PLAY" }) : i18n._({ id: "game.btn.startVideo", message: "START VIDEO" })}${primaryActionSuffix}`
+              `${s.queuedRound?.skippable ? i18n._({ id: "game.btn.play", message: "PLAY" }) : i18n._({ id: "game.btn.startVideo", message: "START VIDEO" })}${hintFor("start")}`
             );
 
             if (previousCanRoll !== canRoll) {
@@ -4485,8 +5249,14 @@ export const GameScene = memo(function GameScene({
               rollBtn.visible = canRoll;
               rollBtnLabel.visible = canRoll;
             }
+            // With two dock actions, a white ring marks the one A / Space will trigger.
+            const showDockFocusRing = canRoll && canStartQueuedRound && dockOwnsInput;
             if (canRoll) {
-              drawRollBtn(false, controllerPrimaryTarget === "roll");
+              drawRollBtn(
+                rollPressed,
+                rollHovered,
+                showDockFocusRing && primaryHintTarget === "roll"
+              );
             }
             if (previousCanStartQueuedRound !== canStartQueuedRound) {
               previousCanStartQueuedRound = canStartQueuedRound;
@@ -4494,27 +5264,35 @@ export const GameScene = memo(function GameScene({
               startRoundLabel.visible = canStartQueuedRound;
             }
             if (canStartQueuedRound) {
-              drawStartRoundBtn(controllerPrimaryTarget === "start");
+              drawStartRoundBtn(startHovered, showDockFocusRing && primaryHintTarget === "start");
             }
-            const canFinishRound = hasRound && phase.kind === "idle";
             if (previousCanFinishRound !== canFinishRound) {
               previousCanFinishRound = canFinishRound;
               finishBtn.visible = canFinishRound;
               finishLabel.visible = canFinishRound;
             }
             if (canFinishRound) {
-              drawFinishBtn(controllerPrimaryTarget === "finish");
+              drawFinishBtn(finishHovered);
             }
 
             // ── Dice overlay ─────────────────────────────────────────────────────
-            diceG.clear();
-            bigDiceText.visible = false;
-            autoRollLabel.visible = false;
+            diceFx.clear();
+            // Visibility is assigned once per frame with its final value: toggling it off and
+            // on again in the same frame makes Pixi rebuild the whole stage's render batches.
+            bigDiceText.visible = phase.kind === "rollingDice" || phase.kind === "diceResultReveal";
 
             if (phase.kind === "rollingDice") {
               const pct = phase.elapsed / DICE_ROLL_DURATION;
-              drawDiceOverlay(diceG, W / 2, H / 2, phase.displayValue, pct, W, H, uiPalette);
-              bigDiceText.visible = true;
+              drawDiceOverlay(
+                diceFx.begin(),
+                W / 2,
+                H / 2,
+                phase.displayValue,
+                pct,
+                W,
+                H,
+                uiPalette
+              );
               setTextIfChanged(bigDiceText, `${phase.displayValue}`);
               // Harmonic shake looks energetic without noisy jitter.
               const shake = 7 * Math.pow(1 - Math.min(1, pct), 1.7);
@@ -4526,8 +5304,16 @@ export const GameScene = memo(function GameScene({
             }
             if (phase.kind === "diceResultReveal") {
               const pct = Math.min(1, phase.elapsed / DICE_RESULT_REVEAL_DURATION);
-              drawDiceResultOverlay(diceG, W / 2, H / 2, phase.value, pct, W, H, uiPalette);
-              bigDiceText.visible = true;
+              drawDiceResultOverlay(
+                diceFx.begin(),
+                W / 2,
+                H / 2,
+                phase.value,
+                pct,
+                W,
+                H,
+                uiPalette
+              );
               setTextIfChanged(bigDiceText, `${phase.value}`);
               bigDiceText.x = W / 2;
               bigDiceText.y = H / 2;
@@ -4537,59 +5323,97 @@ export const GameScene = memo(function GameScene({
             }
 
             const autoRollRemaining = nextAutoRollInSecRef.current;
-            if (typeof autoRollRemaining === "number" && Number.isFinite(autoRollRemaining)) {
-              const pauseSecTotal = resolveEffectiveRestPauseSec(s);
-              if (!Number.isFinite(pauseSecTotal)) {
-                rafId = requestAnimationFrame(renderFrame);
-                return;
-              }
+            const autoRollPauseSec =
+              typeof autoRollRemaining === "number" && Number.isFinite(autoRollRemaining)
+                ? resolveEffectiveRestPauseSec(s)
+                : Number.NaN;
+            let showAutoRollPill = false;
+            let showRollAutoBar = false;
+            if (
+              typeof autoRollRemaining === "number" &&
+              Number.isFinite(autoRollRemaining) &&
+              Number.isFinite(autoRollPauseSec)
+            ) {
               const timeNorm = Math.max(
                 0,
-                Math.min(1, autoRollRemaining / Math.max(0.1, pauseSecTotal))
+                Math.min(1, autoRollRemaining / Math.max(0.1, autoRollPauseSec))
               );
               const pulse = 0.6 + 0.4 * Math.sin(t * 5);
-              const panelW = 280;
+              if (autoRollHidden && rollBtn.visible) {
+                // No room for the pill: draw the countdown as a thin bar on top of the Roll Dice
+                // fill (above the button, below its label).
+                showRollAutoBar = true;
+                const barFillW = Math.round((rollBtnW - 16) * timeNorm * 4) / 4;
+                rollAutoBarGate.run(`${rollBtnX},${rollBtnY},${barFillW}`, () => {
+                  const bar = rollAutoBar.begin();
+                  bar.clear();
+                  bar.roundRect(rollBtnX + 8, rollBtnY + rollBtnH - 7, rollBtnW - 16, 3, 1.5);
+                  bar.fill({ color: 0x000000, alpha: 0.35 });
+                  bar.roundRect(rollBtnX + 8, rollBtnY + rollBtnH - 7, barFillW, 3, 1.5);
+                  bar.fill({ color: rollTextColor, alpha: 0.85 });
+                });
+              }
+              const panelW = autoRollPanelW;
               const panelH = autoRollPanelH;
-              const panelX = W / 2 - panelW / 2;
+              const panelX = autoRollPanelX;
               const panelY = autoRollPanelY;
 
-              diceG.roundRect(panelX, panelY, panelW, panelH, 12);
-              diceG.fill({ color: uiPalette.panelBg, alpha: 0.88 });
-              diceG.stroke({
-                color: uiPalette.panelBorder,
-                alpha: 0.55 + pulse * 0.22,
-                width: 1.3,
-              });
+              if (!autoRollHidden) {
+                showAutoRollPill = true;
+                const barX = panelX + 12;
+                const barY = panelY + panelH / 2 + 6;
+                const barW = panelW - 24;
+                const barH = 5;
+                autoRollPanelGate.run(`${panelX},${panelY},${panelW},${panelH}`, () => {
+                  autoRollPanelG.clear();
+                  autoRollPanelG.roundRect(panelX, panelY, panelW, panelH, 12);
+                  autoRollPanelG.fill({ color: uiPalette.panelBg, alpha: 0.88 });
+                  // The pulsing outline is its own shape (faded below); it lies on the panel
+                  // edge, outside the bar track, so the stacking order is unchanged.
+                  autoRollOutlineG.clear();
+                  autoRollOutlineG.roundRect(panelX, panelY, panelW, panelH, 12);
+                  autoRollOutlineG.stroke({ color: uiPalette.secondary, alpha: 1, width: 1.3 });
+                  autoRollPanelG.roundRect(barX, barY, barW, barH, 2.5);
+                  autoRollPanelG.fill({
+                    color: blendColor(uiPalette.panelBg, 0x000000, 0.22),
+                    alpha: 0.95,
+                  });
+                  autoRollBarFillGate.invalidate();
+                });
+                autoRollOutlineG.alpha = 0.4 + pulse * 0.25;
+                const barFillW = Math.round(barW * timeNorm * 4) / 4;
+                autoRollBarFillGate.run(`${barFillW}`, () => {
+                  autoRollBarFillG.clear();
+                  autoRollBarFillG.roundRect(barX, barY, barFillW, barH, 2.5);
+                  autoRollBarFillG.fill({ color: uiPalette.secondary, alpha: 0.9 });
+                });
 
-              const barX = panelX + 12;
-              const barY = panelY + 32;
-              const barW = panelW - 24;
-              const barH = 8;
-              diceG.roundRect(barX, barY, barW, barH, 4);
-              diceG.fill({ color: blendColor(uiPalette.panelBg, 0x000000, 0.22), alpha: 0.95 });
-              diceG.roundRect(barX, barY, barW * timeNorm, barH, 4);
-              diceG.fill({ color: uiPalette.secondary, alpha: 0.9 });
-              diceG.roundRect(barX, barY, Math.max(0, barW * timeNorm * 0.4), barH, 4);
-              diceG.fill({ color: uiPalette.text, alpha: 0.28 });
-
-              autoRollLabel.visible = true;
-              autoRollLabel.x = W / 2;
-              autoRollLabel.y = panelY + 16;
-              setTextIfChanged(
-                autoRollLabel,
-                `${i18n._({ id: "hud.autoRoll", message: "NEXT AUTO ROLL IN" })} ${autoRollRemaining.toFixed(1)}s`
-              );
+                autoRollLabel.x = panelX + panelW / 2;
+                autoRollLabel.y = panelY + panelH / 2 - 6;
+                setTextIfChanged(
+                  autoRollLabel,
+                  `${i18n._({ id: "hud.autoRoll", message: "NEXT AUTO ROLL IN" })} ${autoRollRemaining.toFixed(1)}s`
+                );
+                // Shrink long translations so the label stays inside the pill.
+                const maxLabelW = panelW - 20;
+                const naturalLabelW = autoRollLabel.width / (autoRollLabel.scale.x || 1);
+                autoRollLabel.scale.set(naturalLabelW > maxLabelW ? maxLabelW / naturalLabelW : 1);
+              }
+            }
+            autoRollPillContainer.visible = showAutoRollPill;
+            autoRollLabel.visible = showAutoRollPill;
+            if (!showRollAutoBar) {
+              rollAutoBar.clear();
+              rollAutoBarGate.invalidate();
             }
 
-            antiPerkAlertG.clear();
-            antiPerkAlertLabel.visible = false;
+            antiPerkAlert.clear();
             const alertElapsed = t - antiPerkAlertStart;
             const alertDuration = 3.3;
-            if (
-              alertElapsed >= 0 &&
-              alertElapsed <= alertDuration &&
-              antiPerkAlertText.length > 0
-            ) {
+            const showAntiPerkAlert =
+              alertElapsed >= 0 && alertElapsed <= alertDuration && antiPerkAlertText.length > 0;
+            antiPerkAlertLabel.visible = showAntiPerkAlert;
+            if (showAntiPerkAlert) {
               const progress = alertElapsed / alertDuration;
               const fadeIn = Math.min(1, progress / 0.12);
               const fadeOut = Math.min(1, (1 - progress) / 0.2);
@@ -4603,11 +5427,15 @@ export const GameScene = memo(function GameScene({
               const shake = (1 - progress) * 2.8 * Math.sin(t * 45);
 
               antiPerkAlertLabel.scale.set(1);
-              antiPerkAlertLabel.style.wordWrapWidth = panelW - panelPaddingX * 2;
+              // Setting a style property re-renders the text texture: only when it changes.
+              if (antiPerkAlertLabel.style.wordWrapWidth !== panelW - panelPaddingX * 2) {
+                antiPerkAlertLabel.style.wordWrapWidth = panelW - panelPaddingX * 2;
+              }
               setTextIfChanged(antiPerkAlertLabel, antiPerkAlertText);
               const labelBounds = antiPerkAlertLabel.getLocalBounds();
               const panelH = Math.max(54, Math.ceil(labelBounds.height + panelPaddingY * 2));
 
+              const antiPerkAlertG = antiPerkAlert.begin();
               antiPerkAlertG.roundRect(
                 panelX - 6 + shake,
                 panelY - 6,
@@ -4624,19 +5452,18 @@ export const GameScene = memo(function GameScene({
                 width: 2.3,
               });
 
-              antiPerkAlertLabel.visible = true;
               antiPerkAlertLabel.alpha = alpha;
               antiPerkAlertLabel.x = W / 2 + shake;
               antiPerkAlertLabel.y = panelY + panelH / 2;
               antiPerkAlertLabel.scale.set(1 + (1 - progress) * 0.05 + pulse * 0.02);
             }
 
-            rewardFxG.clear();
-            rewardTitleLabel.visible = false;
-            rewardMoneyLabel.visible = false;
-            rewardScoreLabel.visible = false;
-            rewardTotalMoneyLabel.visible = false;
-            rewardTotalScoreLabel.visible = false;
+            rewardFx.clear();
+            rewardTitleLabel.visible = showRoundReward;
+            rewardMoneyLabel.visible = showRoundReward;
+            rewardScoreLabel.visible = showRoundReward;
+            rewardTotalMoneyLabel.visible = showRoundReward;
+            rewardTotalScoreLabel.visible = showRoundReward;
             if (showRoundReward) {
               const rewardProgress = clampNum(roundRewardElapsed / ROUND_REWARD_FX_DURATION, 0, 1);
               const rewardFadeIn = clampNum(rewardProgress / 0.16, 0, 1);
@@ -4660,10 +5487,9 @@ export const GameScene = memo(function GameScene({
                 }
               }
 
-              drawRoundRewardOverlay(rewardFxG, W, H, roundRewardElapsed);
+              drawRoundRewardOverlay(rewardFx.begin(), W, H, roundRewardElapsed);
               rewardFxG.alpha = rewardAlpha;
 
-              rewardTitleLabel.visible = true;
               setTextIfChanged(
                 rewardTitleLabel,
                 i18n._({ id: "game.reward.title", message: "ROUND COMPLETE" })
@@ -4673,14 +5499,12 @@ export const GameScene = memo(function GameScene({
               rewardTitleLabel.y = H * 0.29 - rise * 0.6;
               rewardTitleLabel.scale.set(0.9 + pop * 0.12 + pulse * 0.03);
 
-              rewardMoneyLabel.visible = true;
               setTextIfChanged(rewardMoneyLabel, `+$${roundRewardMoney}`);
               rewardMoneyLabel.alpha = rewardAlpha;
               rewardMoneyLabel.x = W / 2;
               rewardMoneyLabel.y = H * 0.4 - rise;
               rewardMoneyLabel.scale.set(0.92 + pop * 0.2 + pulse * 0.05);
 
-              rewardScoreLabel.visible = true;
               setTextIfChanged(
                 rewardScoreLabel,
                 `+${roundRewardScore} ${i18n._({ id: "game.reward.score", message: "SCORE" })}`
@@ -4690,7 +5514,6 @@ export const GameScene = memo(function GameScene({
               rewardScoreLabel.y = H * 0.49 - rise * 0.8;
               rewardScoreLabel.scale.set(0.92 + pop * 0.16 + pulse * 0.03);
 
-              rewardTotalMoneyLabel.visible = true;
               setTextIfChanged(
                 rewardTotalMoneyLabel,
                 `${i18n._({ id: "game.reward.newMoneyTotal", message: "NEW MONEY TOTAL" })}: $${countingMoney}`
@@ -4700,7 +5523,6 @@ export const GameScene = memo(function GameScene({
               rewardTotalMoneyLabel.y = H * 0.58 - rise * 0.5;
               rewardTotalMoneyLabel.scale.set(0.94 + pop * 0.08);
 
-              rewardTotalScoreLabel.visible = true;
               setTextIfChanged(
                 rewardTotalScoreLabel,
                 `${i18n._({ id: "game.reward.newScoreTotal", message: "NEW SCORE TOTAL" })}: ${countingScore}`
@@ -4766,59 +5588,66 @@ export const GameScene = memo(function GameScene({
               card.cursor = canAfford ? "pointer" : "not-allowed";
               card.eventMode = canAfford ? "static" : "none";
 
-              cardG.clear();
-              cardG.roundRect(0, 0, PERK_CARD_W, PERK_CARD_H, 14);
-              cardG.fill({ color: 0x0d0d2e, alpha: 0.97 });
-              cardG.stroke({ color: rarityMeta.pixi.stroke, alpha: 0.86, width: 2 });
-
-              if (isControllerSelected) {
-                cardG.roundRect(-8, -8, PERK_CARD_W + 16, PERK_CARD_H + 16, 20);
-                cardG.stroke({ color: 0xe5f9ff, alpha: 0.95, width: 3.2 });
-              }
-
-              // Subtle glow
-              cardG.roundRect(-4, -4, PERK_CARD_W + 8, PERK_CARD_H + 8, 18);
-              cardG.fill({ color: rarityMeta.pixi.glow, alpha: 0.2 });
-
-              const nameT = perkNameTs[pi];
-              const descT = perkDescTs[pi];
-              const effectT = perkEffectTs[pi];
-              const rarityT = perkRarityBadgeTs[pi];
-              if (!nameT || !descT || !effectT || !rarityT) continue;
-
-              nameT.text = `${getPerkIconGlyph(perk.iconKey)} ${getPerkDisplayName(perk.id)}`;
-              nameT.style.fill = rarityMeta.pixi.nameText;
-
-              descT.y = nameT.y + nameT.height + 8;
-
-              effectT.text = `⚡ ${describePerkEffects(perk)}`;
-              effectT.y = PERK_CARD_H - 48;
-              effectT.style.fill = rarityMeta.pixi.effectText;
-
               const directLabel =
                 applyPerkDirectlyRef.current && perk.kind === "perk"
                   ? i18n._({ id: "game.perk.directApply", message: "Direct apply" })
                   : applyPerkDirectlyRef.current && perk.kind === "antiPerk"
                     ? i18n._({ id: "game.perk.selfApply", message: "Self-apply" })
                     : i18n._({ id: "game.perk.storedInInventory", message: "Stored in inventory" });
-              const costText = `💰 $${perk.cost}${canAfford ? "" : ` (${i18n._({ id: "game.perk.tooExpensive", message: "too expensive" })})`} • ${directLabel}`;
-              descT.text = `${getPerkDescription(perk.id)}\n${costText}`;
-              descT.style.fill = canAfford ? 0xddddee : 0xffb6b6;
+              const nameT = perkNameTs[pi];
+              const descT = perkDescTs[pi];
+              const effectT = perkEffectTs[pi];
+              const rarityT = perkRarityBadgeTs[pi];
+              const cardGate = perkCardGates[pi];
+              if (!nameT || !descT || !effectT || !rarityT || !cardGate) continue;
+              // The card face (shapes and texts) is rebuilt only when its content changes;
+              // setting texts or text styles every frame re-renders their textures.
+              cardGate.run(
+                `${perk.id}|${perk.cost}|${canAfford}|${isControllerSelected}|${directLabel}`,
+                () => {
+                  cardG.clear();
+                  cardG.roundRect(0, 0, PERK_CARD_W, PERK_CARD_H, 14);
+                  cardG.fill({ color: 0x0d0d2e, alpha: 0.97 });
+                  cardG.stroke({ color: rarityMeta.pixi.stroke, alpha: 0.86, width: 2 });
 
-              rarityT.text = getRarityLabel(rarity);
-              rarityT.style.fill = rarityMeta.pixi.badgeText;
-              const badgePaddingX = 8;
-              const badgePaddingY = 4;
-              const badgeWidth = rarityT.width + badgePaddingX * 2;
-              const badgeHeight = rarityT.height + badgePaddingY * 2;
-              const badgeX = PERK_CARD_W - badgeWidth - 12;
-              const badgeY = 12;
-              cardG.roundRect(badgeX, badgeY, badgeWidth, badgeHeight, 7);
-              cardG.fill({ color: rarityMeta.pixi.badgeFill, alpha: 0.9 });
-              cardG.roundRect(badgeX, badgeY, badgeWidth, badgeHeight, 7);
-              cardG.stroke({ color: rarityMeta.pixi.badgeStroke, alpha: 0.8, width: 1.2 });
-              rarityT.x = badgeX + badgeWidth / 2;
-              rarityT.y = badgeY + badgeHeight / 2;
+                  if (isControllerSelected) {
+                    cardG.roundRect(-8, -8, PERK_CARD_W + 16, PERK_CARD_H + 16, 20);
+                    cardG.stroke({ color: 0xe5f9ff, alpha: 0.95, width: 3.2 });
+                  }
+
+                  // Subtle glow
+                  cardG.roundRect(-4, -4, PERK_CARD_W + 8, PERK_CARD_H + 8, 18);
+                  cardG.fill({ color: rarityMeta.pixi.glow, alpha: 0.2 });
+
+                  nameT.text = `${getPerkIconGlyph(perk.iconKey)} ${getPerkDisplayName(perk.id)}`;
+                  nameT.style.fill = rarityMeta.pixi.nameText;
+
+                  descT.y = nameT.y + nameT.height + 8;
+
+                  effectT.text = `⚡ ${describePerkEffects(perk)}`;
+                  effectT.y = PERK_CARD_H - 48;
+                  effectT.style.fill = rarityMeta.pixi.effectText;
+
+                  const costText = `💰 $${perk.cost}${canAfford ? "" : ` (${i18n._({ id: "game.perk.tooExpensive", message: "too expensive" })})`} • ${directLabel}`;
+                  descT.text = `${getPerkDescription(perk.id)}\n${costText}`;
+                  descT.style.fill = canAfford ? 0xddddee : 0xffb6b6;
+
+                  rarityT.text = getRarityLabel(rarity);
+                  rarityT.style.fill = rarityMeta.pixi.badgeText;
+                  const badgePaddingX = 8;
+                  const badgePaddingY = 4;
+                  const badgeWidth = rarityT.width + badgePaddingX * 2;
+                  const badgeHeight = rarityT.height + badgePaddingY * 2;
+                  const badgeX = PERK_CARD_W - badgeWidth - 12;
+                  const badgeY = 12;
+                  cardG.roundRect(badgeX, badgeY, badgeWidth, badgeHeight, 7);
+                  cardG.fill({ color: rarityMeta.pixi.badgeFill, alpha: 0.9 });
+                  cardG.roundRect(badgeX, badgeY, badgeWidth, badgeHeight, 7);
+                  cardG.stroke({ color: rarityMeta.pixi.badgeStroke, alpha: 0.8, width: 1.2 });
+                  rarityT.x = badgeX + badgeWidth / 2;
+                  rarityT.y = badgeY + badgeHeight / 2;
+                }
+              );
             }
 
             const skipBtnW = Math.min(PERK_SKIP_BTN_W, Math.max(220, W - PERK_VIEWPORT_SIDE_PAD));
@@ -4826,15 +5655,27 @@ export const GameScene = memo(function GameScene({
             const skipBtnX = W / 2 - skipBtnW / 2;
             const skipBtnY = perkY + PERK_CARD_H * perkCardScale + 26;
             const skipSelected = controllerPerkSelectionIndexRef.current >= numPerks;
-            skipPerkBtn.clear();
-            skipPerkBtn.roundRect(skipBtnX, skipBtnY, skipBtnW, skipBtnH, 12);
-            skipPerkBtn.fill({ color: skipSelected ? 0x4a153f : 0x2a0d28, alpha: 0.96 });
-            skipPerkBtn.stroke({
-              color: skipSelected ? 0xffd8ef : 0xff8fd0,
-              alpha: 0.92,
-              width: skipSelected ? 2.8 : 1.8,
-            });
-            skipPerkBtn.hitArea = new Rectangle(skipBtnX, skipBtnY, skipBtnW, skipBtnH);
+            if (showPerks) {
+              skipPerkBtnGate.run(`${skipBtnX},${skipBtnY},${skipBtnW},${skipSelected}`, () => {
+                skipPerkBtn.clear();
+                skipPerkBtn.roundRect(skipBtnX, skipBtnY, skipBtnW, skipBtnH, 12);
+                skipPerkBtn.fill({ color: skipSelected ? 0x4a153f : 0x2a0d28, alpha: 0.96 });
+                skipPerkBtn.stroke({
+                  color: skipSelected ? 0xffd8ef : 0xff8fd0,
+                  alpha: 0.92,
+                  width: skipSelected ? 2.8 : 1.8,
+                });
+              });
+              if (!skipPerkBtn.hitArea) {
+                skipPerkBtn.hitArea = new Rectangle(skipBtnX, skipBtnY, skipBtnW, skipBtnH);
+              } else {
+                const hit = skipPerkBtn.hitArea as Rectangle;
+                hit.x = skipBtnX;
+                hit.y = skipBtnY;
+                hit.width = skipBtnW;
+                hit.height = skipBtnH;
+              }
+            }
             skipPerkBtn.visible = showPerks;
 
             skipPerkLabel.x = W / 2;
@@ -4842,26 +5683,29 @@ export const GameScene = memo(function GameScene({
             skipPerkLabel.visible = showPerks;
 
             // Dim background when perk modal is open
+            hudLayer.setDim(showPerks, W, H);
             if (showPerks) {
-              hudG.clear();
-              hudG.rect(0, 0, W, H);
-              hudG.fill({ color: 0x000000, alpha: 0.45 });
-              drawHUD(hudG, s, W, uiPalette, roundRewardPulse); // redraw HUD on top of dim
+              if (hudLayer.needsPanelRedraw(hudValues, W, hudCompact, roundRewardPulse)) {
+                hudLayer.redrawPanel(hudValues, W, uiPalette, roundRewardPulse, hudCompact);
+              }
               lastHudRedrawAt = t;
             } else {
               skipPerkBtn.hitArea = null;
               skipPerkBtn.visible = false;
               skipPerkLabel.visible = false;
-              if (didRoundRewardVisibilityChange && !shouldRedrawHud) {
-                hudG.clear();
-                drawHUD(hudG, s, W, uiPalette, roundRewardPulse);
+              if (
+                didRoundRewardVisibilityChange &&
+                !shouldRedrawHud &&
+                hudLayer.needsPanelRedraw(hudValues, W, hudCompact, roundRewardPulse)
+              ) {
+                hudLayer.redrawPanel(hudValues, W, uiPalette, roundRewardPulse, hudCompact);
                 lastHudRedrawAt = t;
               }
             }
 
+            app.render();
             if (!hasReportedReady) {
               hasReportedReady = true;
-              app.render();
               onReadyRef.current?.();
             }
 
@@ -4875,19 +5719,15 @@ export const GameScene = memo(function GameScene({
           if (document.hidden) {
             if (rafId !== 0) cancelAnimationFrame(rafId);
             rafId = 0;
-            app.ticker.stop();
             return;
           }
-          app.ticker.start();
           lastFrameTs = performance.now();
           if (rafId === 0) rafId = requestAnimationFrame(renderFrame);
         };
         document.addEventListener("visibilitychange", handleVisibilityChange);
         removeVisibilityListener = () =>
           document.removeEventListener("visibilitychange", handleVisibilityChange);
-        if (document.hidden) {
-          app.ticker.stop();
-        } else {
+        if (!document.hidden) {
           rafId = requestAnimationFrame((ts) => {
             if (disposed) return;
             lastFrameTs = ts;
@@ -4925,7 +5765,7 @@ export const GameScene = memo(function GameScene({
         null)
       : null;
 
-  const idleBoardSequence =
+  const idleBoardSequence: "no-rest" | null =
     !state.activeRound &&
     !state.queuedRound &&
     state.sessionPhase === "normal" &&
@@ -4936,6 +5776,9 @@ export const GameScene = memo(function GameScene({
         ? "no-rest"
         : null
       : null;
+  useEffect(() => {
+    deviceSequenceActiveRef.current = Boolean(boardAntiPerkSequence || idleBoardSequence);
+  }, [boardAntiPerkSequence, idleBoardSequence]);
   const isRoundCountdown = animPhase.kind === "roundCountdown";
   const boardOpacity = roundPreviewState.loading
     ? 0.24
@@ -4964,7 +5807,13 @@ export const GameScene = memo(function GameScene({
       />
       <div
         ref={containerRef}
+        // Focusable only programmatically: holds focus while a dock action is selected.
+        tabIndex={-1}
+        // The board owns keyboard C (report finish); ControllerProvider must not also map
+        // it to gamepad Y (which toggles TheHandy here). The physical Y button is unchanged.
+        data-controller-keyboard-c="native"
         style={{
+          outline: "none",
           width: "100vw",
           height: "100vh",
           overflow: "hidden",
@@ -4978,11 +5827,11 @@ export const GameScene = memo(function GameScene({
         }}
       />
       {animPhase.kind === "roundCountdown" && (
-        <RoundStartTransition
+        <LiveRoundStartTransition
+          getAnimPhase={getAnimPhase}
+          subscribeAnimPhase={subscribeAnimPhase}
           queuedRound={state.queuedRound}
           player={currentPlayer}
-          remaining={animPhase.remaining}
-          duration={animPhase.duration}
           roadPalette={
             state.queuedRound?.roundTransitionPalette ?? state.config.mapStyle?.roadPalette
           }
@@ -5001,9 +5850,9 @@ export const GameScene = memo(function GameScene({
           allowPausingDuringFinalCumRound: state.config.allowPausingDuringFinalCumRound,
           installedRounds: overlayInstalledRounds,
           onFinishRound: handleCompleteRound,
-          onRequestCum: requestCumConfirmation,
+          onRequestCum: openBoardFinishConfirmation,
           cumRequestSignal,
-          showCumRoundOutcomeMenuOnCumRequest: isLastCumRoundActive,
+          showCumRoundOutcomeMenuOnCumRequest: overlayCumOutcome,
           onOpenOptions: () => setShowOptionsMenu(true),
           onOptionsActionsChange: handleRoundOverlayOptionsActionsChange,
           onDifficultyControlChange: setRoundOverlayDifficultyControl,
@@ -5041,6 +5890,10 @@ export const GameScene = memo(function GameScene({
             },
           },
         })}
+        shortcutsSuspended={topGameDialog !== null}
+        deferManualLossAnnotation
+        manualLossSignal={manualLossSignal}
+        resumeAfterReportSignal={resumeAfterReportSignal}
       />
       {handyNotification && (
         <div className="pointer-events-none fixed left-1/2 top-6 z-[142] -translate-x-1/2">
@@ -5056,6 +5909,7 @@ export const GameScene = memo(function GameScene({
         state.sessionPhase !== "completed" &&
         !state.pendingPerkSelection && (
           <InventoryDockButton
+            ref={setLeftControlsElement}
             count={currentPlayerInventory.length}
             isOpen={showPerkInventoryMenu}
             onClick={() => setShowPerkInventoryMenu(true)}
@@ -5066,7 +5920,10 @@ export const GameScene = memo(function GameScene({
         !isRoundCountdown &&
         state.sessionPhase !== "completed" &&
         !state.pendingPerkSelection && (
-          <div className="pointer-events-none fixed bottom-4 right-4 z-[96] flex gap-2">
+          <div
+            ref={setRightControlsElement}
+            className="pointer-events-none fixed bottom-4 right-4 z-[96] flex gap-2"
+          >
             {handyConnected && (
               <button
                 type="button"
@@ -5082,11 +5939,13 @@ export const GameScene = memo(function GameScene({
             )}
             <button
               type="button"
-              className="pointer-events-auto flex h-12 items-center rounded-lg border border-rose-300/55 bg-rose-950/88 px-4 text-sm font-semibold text-rose-100 backdrop-blur transition-colors hover:bg-rose-900"
+              className="pointer-events-auto flex h-12 items-center rounded-lg border border-rose-400/60 bg-zinc-950/80 px-4 text-sm font-semibold text-rose-200 backdrop-blur transition-colors hover:border-rose-300/80 hover:bg-rose-500/15"
               onClick={() => requestCumConfirmation()}
               data-controller-focus-id="game-cum-open"
+              title={sfwMode ? t`Report finish (C)` : t`Cum (C)`}
             >
-              {abbreviateNsfwText(t`Cum (C)`, sfwMode)}
+              {/* Safe Mode would abbreviate "Cum (C)" to an unreadable "C (C)"; use a neutral SFW label. */}
+              {sfwMode ? t`Report finish (C)` : t`Cum (C)`}
             </button>
             <button
               type="button"
@@ -5307,59 +6166,149 @@ export const GameScene = memo(function GameScene({
         </div>
       )}
       {showNonCumOutcomeMenu && (
-        <div className="pointer-events-none fixed inset-0 z-[200] flex items-center justify-center bg-black/80 px-4">
-          <div className="pointer-events-auto w-full max-w-xl rounded-2xl border border-rose-300/45 bg-[linear-gradient(145deg,rgba(38,6,6,0.96),rgba(36,8,8,0.96))] p-6 text-zinc-100 shadow-[0_0_55px_rgba(248,56,56,0.25)] backdrop-blur-xl">
+        <div className="pointer-events-auto fixed inset-0 z-[200] flex items-center justify-center bg-black/80 px-4">
+          <div
+            ref={nonCumOutcomeDialogRef}
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="non-cum-outcome-title"
+            aria-describedby="non-cum-outcome-description"
+            className="pointer-events-auto w-full max-w-xl rounded-2xl border border-rose-300/45 bg-[linear-gradient(145deg,rgba(38,6,6,0.96),rgba(36,8,8,0.96))] p-6 text-zinc-100 shadow-[0_0_55px_rgba(248,56,56,0.25)] backdrop-blur-xl"
+          >
             <p className="font-[family-name:var(--font-jetbrains-mono)] text-[11px] uppercase tracking-[0.28em] text-rose-200/85">
               {t`Self-Reported Finish`}
             </p>
-            <h3 className="mt-2 text-2xl font-black tracking-tight text-transparent bg-clip-text bg-gradient-to-r from-rose-100 via-red-100 to-orange-100">
-              {abbreviateNsfwText(t`Did you cum?`, sfwMode)}
+            <h3
+              id="non-cum-outcome-title"
+              className="mt-2 text-2xl font-black tracking-tight text-transparent bg-clip-text bg-gradient-to-r from-rose-100 via-red-100 to-orange-100"
+            >
+              {sfwMode ? t`Report finish?` : t`Did you cum?`}
             </h3>
-            <p className="mt-2 text-sm text-zinc-200/90">
-              {abbreviateNsfwText(
-                t`Confirm your orgasm. Because this is not a cum round, this will immediately end the round and the entire game as a loss.`,
-                sfwMode
-              )}
+            <p id="non-cum-outcome-description" className="mt-2 text-sm text-zinc-200/90">
+              {sfwMode
+                ? t`This round does not allow finishing. Reporting a finish now immediately ends the round and the entire game as a loss.`
+                : t`Confirm your orgasm. Because this is not a cum round, this will immediately end the round and the entire game as a loss.`}
             </p>
-            <div className="mt-5 grid gap-2">
+            <div className="mt-5 flex flex-wrap justify-end gap-2">
+              <button
+                ref={nonCumOutcomeCancelRef}
+                type="button"
+                className="rounded-lg border border-zinc-300/35 bg-zinc-500/10 px-4 py-2.5 text-sm font-semibold text-zinc-100 hover:bg-zinc-500/20"
+                onClick={cancelBoardFinishConfirmation}
+                data-controller-focus-id="non-cum-outcome-close"
+                data-controller-initial="true"
+                data-controller-back="true"
+              >
+                {t`Cancel`}
+              </button>
               <button
                 type="button"
-                className="rounded-lg border border-rose-300/60 bg-rose-500/20 px-4 py-3 text-left text-sm font-semibold text-rose-100 hover:bg-rose-500/35 flex items-center justify-between"
+                className="rounded-lg border border-rose-300/60 bg-rose-500/25 px-4 py-2.5 text-sm font-semibold text-rose-100 hover:bg-rose-500/40"
                 onClick={() => {
                   setShowNonCumOutcomeMenu(false);
                   handleSelfReportedCum();
                 }}
                 data-controller-focus-id="non-cum-outcome-came"
-                data-controller-initial="true"
               >
-                <span>{abbreviateNsfwText(t`Confirm you came`, sfwMode)}</span>
-                <span className="opacity-60 text-xs">{t`Press C`}</span>
-              </button>
-            </div>
-            <div className="mt-4 flex flex-wrap justify-end gap-2">
-              <button
-                type="button"
-                className="rounded-lg border border-zinc-300/35 bg-zinc-500/10 px-4 py-2.5 text-sm font-semibold text-zinc-100 hover:bg-zinc-500/20"
-                onClick={() => {
-                  setShowNonCumOutcomeMenu(false);
-                  handleCompleteRoundRef.current();
-                }}
-                data-controller-focus-id="non-cum-outcome-close"
-              >
-                {t`Proceed`}
+                {t`End run as a loss`}
               </button>
             </div>
           </div>
         </div>
       )}
       {showOptionsMenu && (
-        <div className="pointer-events-none fixed inset-0 z-[141] flex items-center justify-center bg-black/60 px-4">
-          <div className="pointer-events-auto max-h-[calc(100vh-2rem)] w-full max-w-sm overflow-y-auto rounded-2xl border border-indigo-300/45 bg-zinc-950/95 p-5 shadow-2xl">
-            <h2 className="text-lg font-bold text-indigo-100">{t`Options`}</h2>
-            <p className="mt-2 text-sm text-zinc-200">{t`The game keeps running in the background.`}</p>
+        <div className="pointer-events-auto fixed inset-0 z-[141] flex items-center justify-center bg-black/60 px-4">
+          <div
+            ref={optionsDialogRef}
+            role="dialog"
+            aria-modal="true"
+            aria-label={t`Options`}
+            className="pointer-events-auto max-h-[calc(100vh-2rem)] w-full max-w-sm overflow-y-auto rounded-2xl border border-indigo-300/45 bg-zinc-950/95 p-5 shadow-2xl"
+          >
+            <div
+              inert={confirmingGiveUp}
+              aria-hidden={confirmingGiveUp || undefined}
+              className={`flex items-start justify-between gap-3 transition-opacity ${confirmingGiveUp ? "opacity-40" : ""}`}
+            >
+              <div>
+                <h2 className="text-lg font-bold text-indigo-100">{t`Options`}</h2>
+                <p className="mt-1 text-sm text-zinc-300">
+                  {typeof nextAutoRollInSec === "number" && Number.isFinite(nextAutoRollInSec)
+                    ? t`Auto-roll keeps running.`
+                    : t`The game keeps running in the background.`}
+                </p>
+              </div>
+              <button
+                type="button"
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-zinc-600 bg-zinc-900 text-lg leading-none text-zinc-300 hover:border-zinc-400 hover:text-white"
+                onClick={() => setShowOptionsMenu(false)}
+                aria-label={t`Close options (Esc)`}
+                title={t`Close options (Esc)`}
+                data-controller-focus-id="game-options-close"
+                data-controller-back="true"
+              >
+                ×
+              </button>
+            </div>
+
+            <div
+              inert={confirmingGiveUp}
+              aria-hidden={confirmingGiveUp || undefined}
+              className={`mt-4 space-y-2 transition-opacity ${confirmingGiveUp ? "opacity-40" : ""}`}
+            >
+              <button
+                type="button"
+                className="w-full rounded-lg border border-cyan-400/60 bg-cyan-500/15 px-3 py-2 text-sm font-semibold text-cyan-100 hover:bg-cyan-500/25"
+                onClick={() => {
+                  setShowOptionsMenu(false);
+                  setShowPerkInventoryMenu(true);
+                }}
+                data-controller-focus-id="game-options-inventory"
+                data-controller-initial="true"
+              >
+                {t`Perk Inventory`}
+              </button>
+              {[...roundOverlayOptionsActions, ...optionsActions].map((action) => (
+                <button
+                  key={action.id}
+                  type="button"
+                  disabled={action.disabled}
+                  className={`w-full rounded-lg border px-3 py-2 text-sm font-semibold disabled:opacity-60 ${
+                    action.tone === "danger"
+                      ? "border-rose-400/70 bg-rose-500/20 text-rose-100 hover:bg-rose-500/35"
+                      : "border-amber-400/60 bg-amber-500/15 text-amber-100 hover:bg-amber-500/25"
+                  }`}
+                  onClick={() => {
+                    setShowOptionsMenu(false);
+                    action.onClick();
+                  }}
+                  data-controller-focus-id={`game-options-${action.id}`}
+                >
+                  {action.label}
+                </button>
+              ))}
+              {endlessMode && (
+                <button
+                  type="button"
+                  className="w-full rounded-lg border border-emerald-400/70 bg-emerald-500/20 px-3 py-2 text-sm font-semibold text-emerald-100 hover:bg-emerald-500/35"
+                  onClick={() => {
+                    setShowOptionsMenu(false);
+                    const ended = endEndlessRun(state);
+                    onStateChangeRef.current?.(ended);
+                  }}
+                  data-controller-focus-id="game-options-end-endless"
+                >
+                  <Trans>Finish Run</Trans>
+                </button>
+              )}
+            </div>
 
             {/* ── Map Zoom ─────────────────────────────────────────── */}
-            <div className="mt-4 rounded-xl border border-indigo-400/30 bg-indigo-950/40 px-4 py-3">
+            <div
+              inert={confirmingGiveUp}
+              aria-hidden={confirmingGiveUp || undefined}
+              className={`mt-4 rounded-xl border border-indigo-400/30 bg-indigo-950/40 px-4 py-3 transition-opacity ${confirmingGiveUp ? "opacity-40" : ""}`}
+            >
               <p className="mb-2 text-xs font-semibold uppercase tracking-widest text-indigo-300">
                 {t`Map Zoom`}
               </p>
@@ -5432,7 +6381,11 @@ export const GameScene = memo(function GameScene({
             </div>
 
             {roundOverlayDifficultyControl && (
-              <div className="mt-3 rounded-xl border border-violet-400/30 bg-violet-950/35 px-4 py-3">
+              <div
+                inert={confirmingGiveUp}
+                aria-hidden={confirmingGiveUp || undefined}
+                className={`mt-3 rounded-xl border border-violet-400/30 bg-violet-950/35 px-4 py-3 transition-opacity ${confirmingGiveUp ? "opacity-40" : ""}`}
+              >
                 <div className="flex items-start justify-between gap-3">
                   <div>
                     <p className="text-xs font-semibold uppercase tracking-widest text-violet-300">
@@ -5476,32 +6429,74 @@ export const GameScene = memo(function GameScene({
               </div>
             )}
 
-            <div className="mt-3 space-y-2">
-              <button
-                type="button"
-                className="w-full rounded-lg border border-zinc-500 bg-zinc-900 px-3 py-2 text-sm text-zinc-100 hover:border-zinc-300"
-                onClick={() => setShowOptionsMenu(false)}
-                data-controller-focus-id="game-options-proceed"
-                data-controller-initial="true"
-                data-controller-back="true"
-              >
-                {t`Proceed`}
-              </button>
-              <button
-                type="button"
-                className="w-full rounded-lg border border-cyan-400/60 bg-cyan-500/15 px-3 py-2 text-sm font-semibold text-cyan-100 hover:bg-cyan-500/25"
-                onClick={() => {
-                  setShowOptionsMenu(false);
-                  setShowPerkInventoryMenu(true);
-                }}
-                data-controller-focus-id="game-options-inventory"
-              >
-                {t`Perk Inventory`}
-              </button>
-              {canShowDevPerkMenu && currentPlayer && (
+            <div className="mt-4 space-y-2">
+              {confirmingGiveUp ? (
+                <div
+                  ref={giveUpConfirmRef}
+                  className="rounded-lg border border-rose-400/70 bg-rose-950/40 p-3"
+                  role="alertdialog"
+                  aria-labelledby="game-options-give-up-title"
+                  aria-describedby="game-options-give-up-description"
+                >
+                  <p
+                    id="game-options-give-up-title"
+                    className="text-sm font-semibold text-rose-100"
+                  >
+                    {t`Abandon this run?`}
+                  </p>
+                  <p
+                    id="game-options-give-up-description"
+                    className="mt-1 text-xs text-rose-200/80"
+                  >
+                    {hasRunSave
+                      ? t`You can resume from your last save.`
+                      : t`This run has no save — progress will be lost.`}
+                  </p>
+                  <div className="mt-3 grid grid-cols-2 gap-2">
+                    <button
+                      ref={giveUpCancelButtonRef}
+                      type="button"
+                      className="rounded-lg border border-zinc-500 bg-zinc-900 px-3 py-2 text-sm text-zinc-100 hover:border-zinc-300"
+                      onClick={() => setConfirmingGiveUp(false)}
+                      data-controller-focus-id="game-options-give-up-cancel"
+                    >
+                      {t`Cancel`}
+                    </button>
+                    <button
+                      type="button"
+                      className="rounded-lg border border-rose-400/70 bg-rose-500/30 px-3 py-2 text-sm font-semibold text-rose-50 hover:bg-rose-500/45"
+                      onClick={() => {
+                        setShowOptionsMenu(false);
+                        onGiveUp();
+                      }}
+                      data-controller-focus-id="game-options-give-up-confirm"
+                    >
+                      {t`Yes, give up`}
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <button
+                  ref={giveUpButtonRef}
+                  type="button"
+                  className="w-full rounded-lg border border-rose-400/70 bg-rose-500/20 px-3 py-2 text-sm font-semibold text-rose-100 hover:bg-rose-500/35"
+                  onClick={() => {
+                    if (confirmGiveUp) {
+                      setConfirmingGiveUp(true);
+                      return;
+                    }
+                    setShowOptionsMenu(false);
+                    onGiveUp();
+                  }}
+                  data-controller-focus-id="game-options-give-up"
+                >
+                  {giveUpLabel ?? t`Give Up`}
+                </button>
+              )}
+              {canShowDevPerkMenu && currentPlayer && !confirmingGiveUp && (
                 <button
                   type="button"
-                  className="w-full rounded-lg border border-cyan-400/60 bg-cyan-500/15 px-3 py-2 text-sm font-semibold text-cyan-100 hover:bg-cyan-500/25"
+                  className="w-full rounded-lg border border-dashed border-zinc-600 bg-transparent px-3 py-1.5 text-xs font-medium uppercase tracking-wider text-zinc-400 hover:border-zinc-400 hover:text-zinc-200"
                   onClick={() => {
                     setShowOptionsMenu(false);
                     setShowDevPerkMenuModal(true);
@@ -5511,50 +6506,6 @@ export const GameScene = memo(function GameScene({
                   {t`Dev Perks`}
                 </button>
               )}
-              {[...roundOverlayOptionsActions, ...optionsActions].map((action) => (
-                <button
-                  key={action.id}
-                  type="button"
-                  disabled={action.disabled}
-                  className={`w-full rounded-lg border px-3 py-2 text-sm font-semibold disabled:opacity-60 ${
-                    action.tone === "danger"
-                      ? "border-rose-400/70 bg-rose-500/20 text-rose-100 hover:bg-rose-500/35"
-                      : "border-amber-400/60 bg-amber-500/15 text-amber-100 hover:bg-amber-500/25"
-                  }`}
-                  onClick={() => {
-                    setShowOptionsMenu(false);
-                    action.onClick();
-                  }}
-                  data-controller-focus-id={`game-options-${action.id}`}
-                >
-                  {action.label}
-                </button>
-              ))}
-              {endlessMode && (
-                <button
-                  type="button"
-                  className="w-full rounded-lg border border-emerald-400/70 bg-emerald-500/20 px-3 py-2 text-sm font-semibold text-emerald-100 hover:bg-emerald-500/35"
-                  onClick={() => {
-                    setShowOptionsMenu(false);
-                    const ended = endEndlessRun(state);
-                    onStateChangeRef.current?.(ended);
-                  }}
-                  data-controller-focus-id="game-options-end-endless"
-                >
-                  <Trans>Finish Run</Trans>
-                </button>
-              )}
-              <button
-                type="button"
-                className="w-full rounded-lg border border-rose-400/70 bg-rose-500/20 px-3 py-2 text-sm font-semibold text-rose-100 hover:bg-rose-500/35"
-                onClick={() => {
-                  setShowOptionsMenu(false);
-                  onGiveUp();
-                }}
-                data-controller-focus-id="game-options-give-up"
-              >
-                {giveUpLabel ?? t`Give Up`}
-              </button>
             </div>
           </div>
         </div>
@@ -5661,12 +6612,30 @@ export const GameScene = memo(function GameScene({
               ...(shouldShowControllerPrompts && controllerPrimaryHint
                 ? [{ label: controllerPrimaryHint, action: "PRIMARY" as const }]
                 : []),
+              ...(shouldShowControllerPrompts && bothDockActionsAvailable && controllerPrimaryHint
+                ? [{ label: t`Switch action`, action: "LB" as const }]
+                : []),
+              // A side control (e.g. Options) owns A: name it, and offer the way back.
+              ...(shouldShowControllerPrompts && !inputOwner.board && inputOwner.label
+                ? [{ label: inputOwner.label, action: "PRIMARY" as const }]
+                : []),
+              ...(shouldShowControllerPrompts && !inputOwner.board && boardInputVisible
+                ? [{ label: t`Return to board`, action: "LB" as const }]
+                : []),
               { label: t`Inventory`, action: "ACTION_X" as const },
               ...(handyConnected ? [{ label: t`Toggle Handy`, action: "ACTION_Y" as const }] : []),
               { label: t`Options`, action: "START" as const },
             ]}
           />
         )}
+      {!shouldShowControllerPrompts && !inputOwner.board && boardInputVisible && (
+        <div
+          className="pointer-events-none fixed bottom-1 left-1/2 z-[96] -translate-x-1/2 rounded-full border border-zinc-700/70 bg-zinc-950/85 px-2.5 py-0.5 text-[11px] text-zinc-300"
+          data-controller-skip="true"
+        >
+          {t`Q/E: back to board`}
+        </div>
+      )}
       {state.pendingPerkSelection && (
         <ControllerHints
           contextId="perk-selection"

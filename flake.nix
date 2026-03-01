@@ -38,6 +38,7 @@
           libGL
           libdrm
           mesa
+          libva
           wayland
           libx11
           libxcomposite
@@ -73,6 +74,22 @@
 
           # Point Electron (and vite-plugin-electron) at the NixOS-patched binary
           export ELECTRON_OVERRIDE_DIST_PATH="${electron}/libexec/electron"
+
+          # GPU drivers for Electron. The host's /run/opengl-driver Mesa can be built
+          # against a newer glibc than this flake's Electron; Chromium then fails to load
+          # it ("MESA-LOADER: failed to open dri ... GLIBC_x not found") and silently falls
+          # back to software rendering (SwiftShader), which makes the whole app slow.
+          # Use the Mesa and libva from the same nixpkgs as Electron instead.
+          # Skipped when the NVIDIA proprietary driver is loaded: its EGL/GBM libraries
+          # come from the host and must stay discoverable.
+          if [ ! -e /proc/driver/nvidia/version ] && [ -z "''${FLAND_KEEP_HOST_GL:-}" ]; then
+            export GBM_BACKENDS_PATH="${mesa}/lib/gbm"
+            export LIBGL_DRIVERS_PATH="${mesa}/lib/dri"
+            export __EGL_VENDOR_LIBRARY_FILENAMES="${mesa}/share/glvnd/egl_vendor.d/50_mesa.json"
+            # Mesa ships the AMD VA-API driver; Intel's (iHD / i965) are separate packages.
+            export LIBVA_DRIVERS_PATH="${mesa}/lib/dri${lib.optionalString stdenv.hostPlatform.isx86_64 ":${intel-media-driver}/lib/dri:${intel-vaapi-driver}/lib/dri"}"
+            export LD_LIBRARY_PATH="${lib.makeLibraryPath [ libva ]}''${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+          fi
 
           # Wayland / Ozone
           export NIXOS_OZONE_WL=1

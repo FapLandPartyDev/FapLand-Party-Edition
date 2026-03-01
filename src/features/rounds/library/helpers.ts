@@ -2,6 +2,7 @@ import type { InstalledRoundMediaResources } from "@/services/db";
 import type { InstalledRoundCardAssets } from "@/services/db";
 import type { RoundEditDraft, RoundLibraryEntry, HeroEditDraft } from "./types";
 import { ROUND_DATE_FORMATTER } from "./constants";
+import { abbreviateNsfwText } from "@/utils/sfwText";
 
 export function isJsdomRuntime(): boolean {
   return typeof window !== "undefined" && /jsdom/i.test(window.navigator.userAgent);
@@ -14,10 +15,7 @@ export function reloadUiAfterHeroGroupConversion(): void {
 }
 
 export function getResourceFunscriptState(
-  resource:
-    | { funscriptUri?: string | null; hasFunscript?: boolean }
-    | undefined
-    | null
+  resource: { funscriptUri?: string | null; hasFunscript?: boolean } | undefined | null
 ): { hasFunscript: boolean; funscriptUri: string | null } {
   if (!resource) return { hasFunscript: false, funscriptUri: null };
   const funscriptUri =
@@ -199,10 +197,7 @@ export function formatWindow(
   return `${startLabel}-${formatMediaTimestamp(endTime)}`;
 }
 
-export function formatEta(
-  ms: number | null | undefined,
-  t: Translator
-): string {
+export function formatEta(ms: number | null | undefined, t: Translator): string {
   if (ms === null || ms === undefined) return "";
   const totalSeconds = Math.round(ms / 1000);
   if (totalSeconds <= 0) return "";
@@ -226,11 +221,46 @@ export function getRoundInstallSourceLabel(
   return labels.local;
 }
 
-export function getRoundDisplayType(
-  type: string | null | undefined,
-  normalLabel: string
-): string {
+export function getRoundDisplayType(type: string | null | undefined, normalLabel: string): string {
   return typeof type === "string" && type.trim().length > 0 ? type : normalLabel;
+}
+
+/**
+ * Display label for a round type badge. Safe Mode would abbreviate the "Cum"
+ * type to a cryptic "C"; show a neutral "Finale" there instead.
+ */
+export function formatRoundTypeLabel(
+  type: string | null | undefined,
+  sfwMode: boolean,
+  labels: { normal: string; finale: string }
+): string {
+  const resolved = getRoundDisplayType(type, labels.normal);
+  if (sfwMode && resolved.trim().toLowerCase() === "cum") return labels.finale;
+  return abbreviateNsfwText(resolved, sfwMode);
+}
+
+const TRAILING_ROUND_LABEL =
+  /^(.*?\S)(\s*(?:[-–—:|]\s*)?(?:round|rd\.?|r|part|pt\.?|#)\s*\d+[a-z]?)$/i;
+const TRAILING_NUMBER = /^(.*?\S)(\s+\d+)$/;
+
+/**
+ * Splits a round title into a head that may be truncated and a short tail that
+ * identifies the round ("… - round 7", "… 12"), so sibling cards with long,
+ * shared prefixes stay distinguishable when the title is clamped.
+ */
+export function splitRoundTitle(name: string): { head: string; tail: string } {
+  const trimmed = name.trim();
+  const match = TRAILING_ROUND_LABEL.exec(trimmed) ?? TRAILING_NUMBER.exec(trimmed);
+  if (!match || match[1].length === 0) return { head: trimmed, tail: "" };
+  return { head: match[1], tail: match[2] };
+}
+
+/** Short label for a split-off title tail: " - round 7" → "Round 7", " 4" → "#4". */
+export function formatRoundTitleLabel(tail: string): string {
+  const cleaned = tail.replace(/^[\s\-–—:|]+/, "").trim();
+  if (cleaned.length === 0) return "";
+  if (/^\d+[a-z]?$/i.test(cleaned)) return `#${cleaned}`;
+  return cleaned.charAt(0).toUpperCase() + cleaned.slice(1);
 }
 
 export function summarizeHeroGroupPreviewState(

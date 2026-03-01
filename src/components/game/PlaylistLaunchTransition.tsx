@@ -32,8 +32,9 @@ export function PlaylistLaunchTransition({
         accentLabel={t`Playlist locked`}
         metadata={[
           `${boardModeLabel} ${t`board`}`,
-          `${Math.max(0, roundCount)} ${t`rounds`}`,
-          estimatedDurationLabel,
+          `${Math.max(0, roundCount)} ${t`round tiles`}`,
+          // Skip the estimate chip when no duration is known (matches the setup screen).
+          ...(estimatedDurationLabel ? [estimatedDurationLabel] : []),
         ]}
         progress={progress}
         roadPalette={roadPalette}

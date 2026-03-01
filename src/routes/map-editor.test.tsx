@@ -285,7 +285,7 @@ function getCanvasNodePositions() {
 }
 
 async function enterEditor() {
-  fireEvent.click(await screen.findByRole("button", { name: "Open" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Edit map" }));
   await screen.findByPlaceholderText("Search tiles");
 }
 

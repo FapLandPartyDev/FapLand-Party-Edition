@@ -51,7 +51,10 @@ export function GlobalFpsCounter() {
   }
 
   return (
-    <div className="pointer-events-none fixed right-3 top-3 z-[170] rounded-lg border border-emerald-300/20 bg-black/55 px-2 py-1 font-[family-name:var(--font-jetbrains-mono)] text-[11px] font-semibold tracking-[0.18em] text-emerald-200 shadow-[0_0_20px_rgba(16,185,129,0.14)] backdrop-blur-sm">
+    <div
+      aria-hidden="true"
+      className="pointer-events-none fixed left-1/2 top-1 z-[170] -translate-x-1/2 select-none rounded-md bg-black/35 px-1.5 py-0.5 font-[family-name:var(--font-jetbrains-mono)] text-[10px] font-medium tracking-[0.12em] text-emerald-200/60"
+    >
       FPS {fps ?? "--"}
     </div>
   );

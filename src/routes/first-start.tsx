@@ -1,6 +1,6 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { AnimatedBackground } from "../components/AnimatedBackground";
 import { CompatibleDevices } from "../components/CompatibleDevices";
 import { BACKGROUND_VIDEO_ENABLED_KEY } from "../constants/backgroundSettings";
@@ -100,8 +100,10 @@ function getSteps(): StepDefinition[] {
       interactive: "language",
     },
     {
+      // The Content step carries the round import controls (formerly a separate Rounds step).
       id: "heroes",
       icon: "📦",
+      interactive: "round-packs",
     },
     {
       id: "music",
@@ -112,11 +114,6 @@ function getSteps(): StepDefinition[] {
       id: "moaning",
       icon: "🔊",
       interactive: "moaning",
-    },
-    {
-      id: "round-packs",
-      icon: "💿",
-      interactive: "round-packs",
     },
     {
       id: "eroscripts",
@@ -160,8 +157,6 @@ function getStepShortLabel(id: string): string {
       return i18n._({ id: "first-start.step.music.shortLabel", message: "Music" });
     case "moaning":
       return i18n._({ id: "first-start.step.moaning.shortLabel", message: "Moaning" });
-    case "round-packs":
-      return i18n._({ id: "first-start.step.round-packs.shortLabel", message: "Rounds" });
     case "eroscripts":
       return i18n._({ id: "first-start.step.eroscripts.shortLabel", message: "EroScripts" });
     case "maps":
@@ -198,7 +193,6 @@ function getStepEyebrow(id: string): string {
       });
     case "music":
     case "moaning":
-    case "round-packs":
     case "storage":
     case "eroscripts":
       return i18n._({
@@ -210,14 +204,18 @@ function getStepEyebrow(id: string): string {
   }
 }
 
-function getStepTitle(id: string): string {
+function getStepTitle(id: string, safeMode = false): string {
   switch (id) {
     case "welcome":
-      return i18n._({
-        id: "first-start.step.welcome.title",
-        message: "What Fap Land Party Edition is and how the two play modes work",
-      });
+      // Step 1 now leads with language/theme, so the title reflects that; the intro cards follow.
+      return i18n._({ id: "first-start.step.welcome.title.personalize", message: "Make it yours" });
     case "heroes":
+      if (safeMode) {
+        return i18n._({
+          id: "first-start.step.heroes.title.safe",
+          message: "How to add heroes and round content",
+        });
+      }
       return i18n._({
         id: "first-start.step.heroes.title",
         message: "How to add fap or cock heroes and round content",
@@ -229,13 +227,8 @@ function getStepTitle(id: string): string {
       });
     case "moaning":
       return i18n._({
-        id: "first-start.step.moaning.title",
-        message: "Set up gameplay moaning so moaning perks actually have content",
-      });
-    case "round-packs":
-      return i18n._({
-        id: "first-start.step.round-packs.title",
-        message: "Install some round packs now",
+        id: "first-start.step.moaning.title.optional",
+        message: "Moaning sounds (optional)",
       });
     case "eroscripts":
       return i18n._({
@@ -259,8 +252,9 @@ function getStepTitle(id: string): string {
       });
     case "handy":
       return i18n._({
-        id: "first-start.step.handy.title",
-        message: "Connecting a haptics device",
+        // New ids: the catalog entries for the old ids still hold outdated Handy-only text.
+        id: "first-start.step.handy.title.device-neutral",
+        message: "Connect a haptics device (optional)",
       });
     case "booru":
       return i18n._({
@@ -276,9 +270,9 @@ function getStepDescription(id: string): string {
   switch (id) {
     case "welcome":
       return i18n._({
-        id: "first-start.step.welcome.description",
+        id: "first-start.step.welcome.description.personalize",
         message:
-          "Fap Land Party Edition is a board-game style app. You move across a map, trigger rounds, and try to finish with a strong score and a good run.",
+          "Pick your language and theme. Fap Land Party Edition is a board-game style app: move across a map, play rounds, and chase a high score.",
       });
     case "heroes":
       return i18n._({
@@ -297,12 +291,6 @@ function getStepDescription(id: string): string {
         id: "first-start.step.moaning.description",
         message:
           "Gameplay moaning is optional, but some perks and anti-perks use it. If you want those effects to do something, add a few moaning files now.",
-      });
-    case "round-packs":
-      return i18n._({
-        id: "first-start.step.round-packs.description",
-        message:
-          "Round packs are the gameplay library. This is the content the board pulls from when a round starts.",
       });
     case "eroscripts":
       return i18n._({
@@ -330,9 +318,9 @@ function getStepDescription(id: string): string {
       });
     case "handy":
       return i18n._({
-        id: "first-start.step.handy.description",
+        id: "first-start.step.handy.description.device-neutral",
         message:
-          "Connect a haptics device for synchronized motion support. TheHandy, Intiface, and TCode are available. This is optional but enhances the experience.",
+          "Sync a device to the beat: TheHandy, Intiface (Buttplug-compatible devices), or TCode devices such as those driven by MultiFunPlayer.",
       });
     case "booru":
       return i18n._({
@@ -360,9 +348,33 @@ function getLocaleCardDescription(locale: string): string {
   }
 }
 
-function getStepDetails(id: string): string[] {
+function getStepDetails(id: string, safeMode = false): string[] {
   switch (id) {
     case "welcome":
+      if (safeMode) {
+        // Neutral copy for Safe Mode; multiplayer is blocked there, so do not advertise it.
+        return [
+          i18n._({
+            id: "first-start.step.welcome.detail.1.safe",
+            message:
+              "Rounds are rhythm videos: you follow the beat while a beat bar shows the timing. A connected device can follow along automatically.",
+          }),
+          i18n._({
+            id: "first-start.step.welcome.detail.2",
+            message:
+              "Singleplayer is the solo mode. You build or choose a playlist, play alone, and try to survive the board, clear rounds, and push your personal highscore as far as you can.",
+          }),
+          i18n._({
+            id: "first-start.step.welcome.detail.3.safe",
+            message: "Multiplayer is unavailable while Safe Mode is on.",
+          }),
+          i18n._({
+            id: "first-start.step.welcome.detail.4",
+            message:
+              "Both modes use rounds as the core content. The board decides what happens next, and your choices change how risky or rewarding the run becomes.",
+          }),
+        ];
+      }
       return [
         i18n._({
           id: "first-start.step.welcome.detail.1",
@@ -388,29 +400,9 @@ function getStepDetails(id: string): string[] {
     case "heroes":
       return [
         i18n._({
-          id: "first-start.step.heroes.detail.1",
+          id: "first-start.step.heroes.detail.short",
           message:
-            "You can import a single `.hero` or `.round` file. That is the direct way to add one hero or one round pack at a time.",
-        }),
-        i18n._({
-          id: "first-start.step.heroes.detail.2",
-          message:
-            "You can also add a whole folder as a source. Fap Land Party Edition scans that folder right away, imports what it understands, and checks it again on later app starts.",
-        }),
-        i18n._({
-          id: "first-start.step.heroes.detail.3",
-          message:
-            "Imported content shows up in Installed Rounds. From there you can review what was added, edit metadata, and use the rounds in playlists and maps.",
-        }),
-        i18n._({
-          id: "first-start.step.heroes.detail.4",
-          message:
-            "Making your own packs is also pretty easy. You can use the Round Converter to turn source material into playable rounds, then organize them with the Playlist Workshop or Map Editor.",
-        }),
-        i18n._({
-          id: "first-start.step.heroes.detail.5",
-          message:
-            "Exporting your own work is meant to be simple too. Once your rounds or playlists are ready, the app gives you direct export paths so sharing packs is not a complicated process.",
+            "Imported content shows up in Installed Rounds. You can also make your own rounds later with the Round Converter.",
         }),
       ];
     case "music":
@@ -433,37 +425,9 @@ function getStepDetails(id: string): string[] {
     case "moaning":
       return [
         i18n._({
-          id: "first-start.step.moaning.detail.1",
-          message:
-            "The moaning library is separate from menu music. It is used by gameplay events that trigger one-shot or looping moaning audio.",
-        }),
-        i18n._({
-          id: "first-start.step.moaning.detail.2",
-          message:
-            "You can add local audio files from your computer or download supported URLs through yt-dlp.",
-        }),
-        i18n._({
           id: "first-start.step.moaning.detail.3",
           message:
             "If you skip this, moaning-related gameplay effects stay unavailable until you add files later in Settings.",
-        }),
-      ];
-    case "round-packs":
-      return [
-        i18n._({
-          id: "first-start.step.round-packs.detail.1",
-          message:
-            "Adding a folder is best when you already keep your packs together in one place. The app scans the folder and imports supported content.",
-        }),
-        i18n._({
-          id: "first-start.step.round-packs.detail.2",
-          message:
-            "Importing a single file is better when someone sent you one `.hero` or `.round` file and you just want that item.",
-        }),
-        i18n._({
-          id: "first-start.step.round-packs.detail.3",
-          message:
-            "You can install content now, or skip this and manage it later from Installed Rounds or Settings.",
         }),
       ];
     case "eroscripts":
@@ -506,37 +470,14 @@ function getStepDetails(id: string): string[] {
           message:
             "If you want to build your own pack, the usual flow is simple: create rounds in the Round Converter, place them into a linear or graph board, then export the finished result.",
         }),
-        i18n._({
-          id: "first-start.step.maps.detail.5",
-          message:
-            "That means you do not need a hard workflow to start making content. The converter, the editors, and the export tools are built so custom pack creation stays approachable.",
-        }),
       ];
     case "storage":
       return [
+        // The storage panel already explains each location, so only the "change later" note stays.
         i18n._({
-          id: "first-start.step.storage.detail.1",
-          message: "Music cache stores downloaded menu music and YouTube imports.",
-        }),
-        i18n._({
-          id: "first-start.step.storage.detail.2",
+          id: "first-start.step.storage.detail.later",
           message:
-            "Website video cache stores downloaded website videos and related playback files.",
-        }),
-        i18n._({
-          id: "first-start.step.storage.detail.3",
-          message:
-            ".fpack extraction location stores extracted pack contents in a persistent folder so those rounds stay playable later.",
-        }),
-        i18n._({
-          id: "first-start.step.storage.detail.4",
-          message:
-            "EroScripts extraction location stores videos and funscripts extracted from .fpack files for the EroScripts service.",
-        }),
-        i18n._({
-          id: "first-start.step.storage.detail.5",
-          message:
-            "You can skip this and change any of these later in Settings under Data & Storage.",
+            "You can keep the defaults and change any of these later in Settings under Data & Storage.",
         }),
       ];
     case "phash":
@@ -559,14 +500,8 @@ function getStepDetails(id: string): string[] {
     case "handy":
       return [
         i18n._({
-          id: "first-start.step.handy.detail.1",
-          message:
-            "You can connect a Handy device using its connection key, or use Intiface to connect any Buttplug-compatible linear/position or vibration device.",
-        }),
-        i18n._({
-          id: "first-start.step.handy.detail.2",
-          message:
-            "If you do not own a compatible device, skip this step. You can still use the app and play the game without hardware.",
+          id: "first-start.step.handy.detail.no-device",
+          message: "No device? Skip this step. The game plays fine without hardware.",
         }),
         i18n._({
           id: "first-start.step.handy.detail.3",
@@ -575,11 +510,6 @@ function getStepDetails(id: string): string[] {
       ];
     case "booru":
       return [
-        i18n._({
-          id: "first-start.step.booru.detail.1",
-          message:
-            "This prompt tells the app what kind of media it should look for during loading and intermediary moments.",
-        }),
         i18n._({
           id: "first-start.step.booru.detail.2",
           message:
@@ -620,6 +550,9 @@ function FirstStartPage() {
     previewTrack: previewMoaningTrack,
     stopPreview: stopMoaningPreview,
   } = useGameplayMoaning();
+  // The moaning context does not expose playback state, so track whether this page started a
+  // preview; "Stop Preview" is only enabled while one is (or may be) playing.
+  const [isMoaningPreviewActive, setIsMoaningPreviewActive] = useState(false);
   const {
     connectionKey,
     connected: handyConnected,
@@ -645,7 +578,22 @@ function FirstStartPage() {
     refreshTCodeSerialPorts,
   } = useHandy();
   const [stepIndex, setStepIndex] = useState(0);
+  // Only steps the user actually continued past count as complete; jumping around via the
+  // sidebar must not tick off steps that were never visited.
+  const [completedStepIds, setCompletedStepIds] = useState<ReadonlySet<string>>(() => new Set());
   const [isBusy, setIsBusy] = useState(false);
+  const [installedRoundCount, setInstalledRoundCount] = useState<number | null>(null);
+  const refreshInstalledRoundCount = useCallback(() => {
+    void db.round
+      .countInstalled()
+      .then((count) => setInstalledRoundCount(count))
+      .catch((error) => {
+        console.error("Failed to count installed rounds", error);
+      });
+  }, []);
+  useEffect(() => {
+    refreshInstalledRoundCount();
+  }, [refreshInstalledRoundCount]);
   const [musicMessage, setMusicMessage] = useState<string | null>(null);
   const [showUrlInput, setShowUrlInput] = useState(false);
   const [urlInput, setUrlInput] = useState("");
@@ -730,15 +678,21 @@ function FirstStartPage() {
     tcodePrecision,
   ]);
   const currentStep = STEPS[stepIndex] ?? STEPS[0]!;
-  const displayStepTitle = abbreviateNsfwText(getStepTitle(currentStep.id), sfwMode);
+  const displayStepTitle = abbreviateNsfwText(getStepTitle(currentStep.id, sfwMode), sfwMode);
   const displayStepDescription = abbreviateNsfwText(getStepDescription(currentStep.id), sfwMode);
-  const displayStepDetails = getStepDetails(currentStep.id).map((detail) =>
+  const displayStepDetails = getStepDetails(currentStep.id, sfwMode).map((detail) =>
     abbreviateNsfwText(detail, sfwMode)
   );
   const musicMessageWasAdded = musicMessage?.startsWith(t`Added`) ?? false;
   const moaningMessageWasAdded = moaningMessage?.startsWith(t`Added`) ?? false;
   const roundMessageWasImported = roundMessage?.startsWith(t`Imported`) ?? false;
   const isLastStep = stepIndex >= STEPS.length - 1;
+  const isContentStep = currentStep.id === "heroes";
+  // Until playable rounds exist, importing is the main action on the Content step and leaving is
+  // secondary ("Finish without content"); afterwards "Finish setup" becomes the primary action.
+  const hasPlayableContent = (installedRoundCount ?? 0) > 0;
+  const finishIsPrimary = isContentStep && hasPlayableContent;
+  const finishDisabled = isSkipping || isBusy;
   const isContinueDisabled =
     isBusy ||
     (currentStep.id === "booru" && isLoadingPrompt) ||
@@ -746,7 +700,15 @@ function FirstStartPage() {
       (isLoadingBackgroundPhashScanningEnabled || isLoadingPhashPerformanceSettings)) ||
     (currentStep.id === "storage" && isLoadingStorageSettings) ||
     (currentStep.id === "eroscripts" && isEroScriptsAuthLoading);
-  const progressPercent = ((stepIndex + 1) / STEPS.length) * 100;
+  // Show the bilingual hint only when the UI is not already in English, so English users do not
+  // see "Language / Language".
+  const translatedLanguageLabel = t`Language`;
+  const languageHeading =
+    translatedLanguageLabel === "Language"
+      ? translatedLanguageLabel
+      : `${translatedLanguageLabel} / Language`;
+  const stepCount = STEPS.length;
+  const stepNumber = stepIndex + 1;
 
   useEffect(() => {
     let cancelled = false;
@@ -971,6 +933,7 @@ function FirstStartPage() {
       return;
     }
 
+    setCompletedStepIds((previous) => new Set(previous).add(currentStep.id));
     setStepIndex((current) => Math.min(STEPS.length - 1, current + 1));
   };
 
@@ -1103,6 +1066,7 @@ function FirstStartPage() {
       );
     } finally {
       setIsBusy(false);
+      refreshInstalledRoundCount();
     }
   };
 
@@ -1138,6 +1102,7 @@ function FirstStartPage() {
       );
     } finally {
       setIsBusy(false);
+      refreshInstalledRoundCount();
     }
   };
 
@@ -1447,14 +1412,15 @@ function FirstStartPage() {
 
             <button
               type="button"
-              disabled={isSkipping}
+              disabled={isSkipping || isBusy}
+              title={isBusy ? t`Wait for the current import to finish` : undefined}
               onMouseEnter={playHoverSound}
               onClick={() => {
                 playSelectSound();
                 void skip();
               }}
               className={`group relative flex items-center gap-2 self-start rounded-xl border px-4 py-2.5 text-sm font-semibold transition-all animate-entrance ${
-                isSkipping
+                isSkipping || isBusy
                   ? "cursor-not-allowed border-zinc-600/50 bg-zinc-800/50 text-zinc-500"
                   : "border-zinc-500/40 bg-zinc-900/60 text-zinc-300 hover:border-violet-400/50 hover:bg-zinc-800/80 hover:text-violet-100"
               }`}
@@ -1479,46 +1445,6 @@ function FirstStartPage() {
             </button>
           </header>
 
-          {/* ── Progress Dots ── */}
-          <div className="mt-4 animate-entrance" style={{ animationDelay: "0.5s" }}>
-            <div className="flex items-center gap-1">
-              <span className="mr-2 font-[family-name:var(--font-jetbrains-mono)] text-[10px] uppercase tracking-[0.2em] text-zinc-500">
-                {stepIndex + 1}/{STEPS.length}
-              </span>
-              {STEPS.map((step, idx) => {
-                const dotClass =
-                  idx < stepIndex
-                    ? "fs-progress-dot fs-progress-dot--complete"
-                    : idx === stepIndex
-                      ? "fs-progress-dot fs-progress-dot--active"
-                      : "fs-progress-dot fs-progress-dot--pending";
-                return (
-                  <div key={step.id} className="flex flex-1 items-center gap-1">
-                    <button
-                      type="button"
-                      aria-label={getStepShortLabel(step.id)}
-                      onClick={() => {
-                        playSelectSound();
-                        setStepIndex(idx);
-                      }}
-                      className={dotClass}
-                    />
-                    {idx < STEPS.length - 1 && (
-                      <div
-                        className={`fs-progress-line ${
-                          idx < stepIndex ? "fs-progress-line--filled" : "fs-progress-line--empty"
-                        }`}
-                      />
-                    )}
-                  </div>
-                );
-              })}
-              <span className="ml-2 font-[family-name:var(--font-jetbrains-mono)] text-[10px] uppercase tracking-[0.2em] text-violet-400/80">
-                {Math.round(progressPercent)}%
-              </span>
-            </div>
-          </div>
-
           {/* ── Main Content ── */}
           <div className="mt-4 grid min-h-0 flex-1 gap-4 lg:grid-cols-[200px_minmax(0,1fr)] xl:grid-cols-[220px_minmax(0,1fr)]">
             {/* ── Step Navigation ── */}
@@ -1537,7 +1463,7 @@ function FirstStartPage() {
                 <div className="space-y-0.5">
                   {STEPS.map((step, index) => {
                     const active = index === stepIndex;
-                    const complete = index < stepIndex;
+                    const complete = !active && completedStepIds.has(step.id);
                     return (
                       <button
                         key={step.id}
@@ -1607,8 +1533,16 @@ function FirstStartPage() {
                 {/* Eyebrow */}
                 <div className="flex items-center gap-2">
                   <span className="text-lg">{currentStep.icon}</span>
-                  <p className="font-[family-name:var(--font-jetbrains-mono)] text-[10px] uppercase tracking-[0.25em] text-cyan-300/70">
+                  <p className="font-[family-name:var(--font-jetbrains-mono)] text-[10px] uppercase tracking-[0.12em] text-cyan-300/70">
                     {getStepEyebrow(currentStep.id)}
+                  </p>
+                  <p
+                    className="ml-auto font-[family-name:var(--font-jetbrains-mono)] text-[11px] tracking-[0.04em] text-zinc-500"
+                    data-testid="first-start-step-counter"
+                  >
+                    <Trans>
+                      Step {stepNumber} of {stepCount}
+                    </Trans>
                   </p>
                 </div>
 
@@ -1627,32 +1561,18 @@ function FirstStartPage() {
                   ref={contentScrollRef}
                   className="mt-4 min-h-0 flex-1 space-y-2.5 overflow-y-auto pr-1"
                 >
-                  {displayStepDetails.map((detail, idx) => (
-                    <div
-                      key={`${currentStep.id}-${idx}`}
-                      className="fs-detail-card flex items-start gap-3 rounded-xl border border-zinc-800/60 bg-zinc-900/40 px-3.5 py-3 text-sm leading-relaxed text-zinc-400 animate-entrance"
-                      style={{ animationDelay: `${0.1 + idx * 0.05}s` }}
-                    >
-                      <span
-                        className="fs-detail-number"
-                        style={{ animationDelay: `${0.15 + idx * 0.06}s` }}
-                      >
-                        {idx + 1}
-                      </span>
-                      <span>{detail}</span>
-                    </div>
-                  ))}
-
+                  {/* On the welcome step the language/theme choice comes first so it is fully
+                      visible without scrolling; the explanatory cards follow below. */}
                   {currentStep.interactive === "language" && (
                     <div
-                      className="fs-interactive-panel mt-3 space-y-4 rounded-2xl border border-emerald-400/30 bg-gradient-to-br from-emerald-500/10 via-teal-500/5 to-cyan-500/10 p-4 animate-entrance"
-                      style={{ animationDelay: "0.3s" }}
+                      className="fs-interactive-panel space-y-4 rounded-2xl border border-emerald-400/30 bg-gradient-to-br from-emerald-500/10 via-teal-500/5 to-cyan-500/10 p-4 animate-entrance"
+                      style={{ animationDelay: "0.1s" }}
                     >
                       <div>
                         <div className="mb-2 flex items-center gap-2">
                           <span className="text-emerald-300">🌐</span>
                           <p className="text-sm font-semibold text-emerald-100">
-                            <Trans>Language</Trans> / Language
+                            {languageHeading}
                           </p>
                         </div>
                         <p className="text-sm text-zinc-400">
@@ -1744,6 +1664,127 @@ function FirstStartPage() {
                       </div>
                     </div>
                   )}
+
+                  {/* Round import controls (Content step) — shown above the explanation */}
+                  {currentStep.interactive === "round-packs" && (
+                    <div
+                      className="fs-interactive-panel rounded-2xl border border-cyan-400/30 bg-gradient-to-br from-cyan-500/10 via-blue-500/5 to-indigo-500/10 p-4 animate-entrance"
+                      style={{ animationDelay: "0.1s" }}
+                    >
+                      <div className="flex items-center gap-2 mb-2">
+                        <span className="text-cyan-400">💿</span>
+                        <p className="text-sm font-semibold text-cyan-200">
+                          <Trans>Import Content</Trans>
+                        </p>
+                      </div>
+                      <p className="text-sm text-zinc-400">
+                        <Trans>
+                          Add Folder if your packs live in one place (it is scanned now and on later
+                          starts). Import File adds a single .hero or .round file.
+                        </Trans>
+                      </p>
+                      <div className="mt-3 flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onMouseEnter={playHoverSound}
+                          onClick={() => {
+                            playSelectSound();
+                            void addRoundFolder();
+                          }}
+                          className={`flex items-center gap-2 rounded-xl border px-4 py-2.5 text-sm font-semibold transition-all ${
+                            isBusy
+                              ? "cursor-not-allowed border-zinc-600/50 bg-zinc-800/50 text-zinc-500"
+                              : hasPlayableContent
+                                ? "border-violet-400/50 bg-violet-500/20 text-violet-100 hover:border-violet-300/70 hover:bg-violet-500/30 hover:shadow-[0_0_20px_rgba(139,92,246,0.3)]"
+                                : "fs-continue-btn border-[var(--main-menu-primary-border-active)] text-white hover:shadow-[0_0_25px_var(--main-menu-primary-glow-soft)]"
+                          }`}
+                          style={
+                            isBusy || hasPlayableContent
+                              ? undefined
+                              : { backgroundImage: "var(--main-menu-primary-gradient)" }
+                          }
+                        >
+                          {isBusy ? (
+                            <>
+                              <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-violet-400/30 border-t-violet-300" />
+                              <span>
+                                <Trans>Working...</Trans>
+                              </span>
+                            </>
+                          ) : (
+                            <>
+                              <span>📁</span>
+                              <span>
+                                <Trans>Add Folder</Trans>
+                              </span>
+                            </>
+                          )}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onMouseEnter={playHoverSound}
+                          onClick={() => {
+                            playSelectSound();
+                            void importHeroOrRound();
+                          }}
+                          className={`flex items-center gap-2 rounded-xl border px-4 py-2.5 text-sm font-semibold transition-all ${
+                            isBusy
+                              ? "cursor-not-allowed border-zinc-600/50 bg-zinc-800/50 text-zinc-500"
+                              : "border-cyan-400/50 bg-cyan-500/20 text-cyan-100 hover:border-cyan-300/70 hover:bg-cyan-500/30 hover:shadow-[0_0_20px_rgba(34,211,238,0.3)]"
+                          }`}
+                        >
+                          {isBusy ? (
+                            <>
+                              <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-cyan-400/30 border-t-cyan-300" />
+                              <span>
+                                <Trans>Working...</Trans>
+                              </span>
+                            </>
+                          ) : (
+                            <>
+                              <span>📄</span>
+                              <span>
+                                <Trans>Import File</Trans>
+                              </span>
+                            </>
+                          )}
+                        </button>
+                      </div>
+                      {roundMessage && (
+                        <div
+                          className={`mt-3 flex items-start gap-2 rounded-xl border px-3 py-2.5 text-sm ${
+                            roundMessageWasImported
+                              ? "border-emerald-400/30 bg-emerald-500/10 text-emerald-200"
+                              : "border-cyan-400/30 bg-cyan-500/10 text-cyan-200"
+                          }`}
+                        >
+                          <span>{roundMessageWasImported ? "✓" : "ℹ"}</span>
+                          <span>{roundMessage}</span>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {displayStepDetails.map((detail, idx) => (
+                    <div
+                      key={`${currentStep.id}-${idx}`}
+                      className="fs-detail-card flex items-start gap-3 rounded-xl border border-zinc-800/60 bg-zinc-900/40 px-3.5 py-3 text-sm leading-relaxed text-zinc-400 animate-entrance"
+                      style={{ animationDelay: `${0.1 + idx * 0.05}s` }}
+                    >
+                      {/* A single note isn't a list — only number when there are several. */}
+                      {displayStepDetails.length > 1 && (
+                        <span
+                          className="fs-detail-number"
+                          style={{ animationDelay: `${0.15 + idx * 0.06}s` }}
+                        >
+                          {idx + 1}
+                        </span>
+                      )}
+                      <span>{detail}</span>
+                    </div>
+                  ))}
 
                   {/* Music Section */}
                   {currentStep.interactive === "music" && (
@@ -1960,39 +2001,47 @@ function FirstStartPage() {
                             </>
                           )}
                         </button>
-                        <button
-                          type="button"
-                          disabled={isBusy || moaningQueue.length === 0}
-                          onMouseEnter={playHoverSound}
-                          onClick={() => {
-                            playSelectSound();
-                            void previewMoaningTrack(moaningQueue[0]!.id);
-                          }}
-                          className={`flex items-center gap-2 rounded-xl border px-4 py-2.5 text-sm font-semibold transition-all ${
-                            isBusy || moaningQueue.length === 0
-                              ? "cursor-not-allowed border-zinc-600/50 bg-zinc-800/50 text-zinc-500"
-                              : "border-cyan-400/50 bg-cyan-500/20 text-cyan-100 hover:border-cyan-300/70 hover:bg-cyan-500/30"
-                          }`}
-                        >
-                          <span>▶</span>
-                          <span>
-                            <Trans>Preview First File</Trans>
-                          </span>
-                        </button>
-                        <button
-                          type="button"
-                          onMouseEnter={playHoverSound}
-                          onClick={() => {
-                            playSelectSound();
-                            stopMoaningPreview();
-                          }}
-                          className="flex items-center gap-2 rounded-xl border border-zinc-500/50 bg-zinc-800/60 px-4 py-2.5 text-sm font-semibold text-zinc-200 transition-all hover:border-zinc-300/60 hover:bg-zinc-700/70"
-                        >
-                          <span>⏹</span>
-                          <span>
-                            <Trans>Stop Preview</Trans>
-                          </span>
-                        </button>
+                        {/* Preview controls only appear once there is something to preview. */}
+                        {moaningQueue.length > 0 && !isMoaningPreviewActive && (
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onMouseEnter={playHoverSound}
+                            onClick={() => {
+                              playSelectSound();
+                              void previewMoaningTrack(moaningQueue[0]!.id).then(() => {
+                                if (!sfwMode) setIsMoaningPreviewActive(true);
+                              });
+                            }}
+                            className={`flex items-center gap-2 rounded-xl border px-4 py-2.5 text-sm font-semibold transition-all ${
+                              isBusy
+                                ? "cursor-not-allowed border-zinc-600/50 bg-zinc-800/50 text-zinc-500"
+                                : "border-cyan-400/50 bg-cyan-500/20 text-cyan-100 hover:border-cyan-300/70 hover:bg-cyan-500/30"
+                            }`}
+                          >
+                            <span>▶</span>
+                            <span>
+                              <Trans>Preview First File</Trans>
+                            </span>
+                          </button>
+                        )}
+                        {isMoaningPreviewActive && (
+                          <button
+                            type="button"
+                            onMouseEnter={playHoverSound}
+                            onClick={() => {
+                              playSelectSound();
+                              stopMoaningPreview();
+                              setIsMoaningPreviewActive(false);
+                            }}
+                            className="flex items-center gap-2 rounded-xl border border-zinc-500/50 bg-zinc-800/60 px-4 py-2.5 text-sm font-semibold text-zinc-200 transition-all hover:border-zinc-300/60 hover:bg-zinc-700/70"
+                          >
+                            <span>⏹</span>
+                            <span>
+                              <Trans>Stop Preview</Trans>
+                            </span>
+                          </button>
+                        )}
                         <button
                           type="button"
                           disabled={isBusy}
@@ -2110,98 +2159,6 @@ function FirstStartPage() {
                         >
                           <span>{moaningMessageWasAdded ? "✓" : "ℹ"}</span>
                           <span>{moaningMessage}</span>
-                        </div>
-                      )}
-                    </div>
-                  )}
-
-                  {/* Round Packs Section */}
-                  {currentStep.interactive === "round-packs" && (
-                    <div
-                      className="fs-interactive-panel mt-3 rounded-2xl border border-cyan-400/30 bg-gradient-to-br from-cyan-500/10 via-blue-500/5 to-indigo-500/10 p-4 animate-entrance"
-                      style={{ animationDelay: "0.3s" }}
-                    >
-                      <div className="flex items-center gap-2 mb-2">
-                        <span className="text-cyan-400">💿</span>
-                        <p className="text-sm font-semibold text-cyan-200">
-                          <Trans>Import Content</Trans>
-                        </p>
-                      </div>
-                      <p className="text-sm text-zinc-400">
-                        <Trans>Add a content folder or import a single hero/round file.</Trans>
-                      </p>
-                      <div className="mt-3 flex flex-wrap gap-2">
-                        <button
-                          type="button"
-                          disabled={isBusy}
-                          onMouseEnter={playHoverSound}
-                          onClick={() => {
-                            playSelectSound();
-                            void addRoundFolder();
-                          }}
-                          className={`flex items-center gap-2 rounded-xl border px-4 py-2.5 text-sm font-semibold transition-all ${
-                            isBusy
-                              ? "cursor-not-allowed border-zinc-600/50 bg-zinc-800/50 text-zinc-500"
-                              : "border-violet-400/50 bg-violet-500/20 text-violet-100 hover:border-violet-300/70 hover:bg-violet-500/30 hover:shadow-[0_0_20px_rgba(139,92,246,0.3)]"
-                          }`}
-                        >
-                          {isBusy ? (
-                            <>
-                              <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-violet-400/30 border-t-violet-300" />
-                              <span>
-                                <Trans>Working...</Trans>
-                              </span>
-                            </>
-                          ) : (
-                            <>
-                              <span>📁</span>
-                              <span>
-                                <Trans>Add Folder</Trans>
-                              </span>
-                            </>
-                          )}
-                        </button>
-                        <button
-                          type="button"
-                          disabled={isBusy}
-                          onMouseEnter={playHoverSound}
-                          onClick={() => {
-                            playSelectSound();
-                            void importHeroOrRound();
-                          }}
-                          className={`flex items-center gap-2 rounded-xl border px-4 py-2.5 text-sm font-semibold transition-all ${
-                            isBusy
-                              ? "cursor-not-allowed border-zinc-600/50 bg-zinc-800/50 text-zinc-500"
-                              : "border-cyan-400/50 bg-cyan-500/20 text-cyan-100 hover:border-cyan-300/70 hover:bg-cyan-500/30 hover:shadow-[0_0_20px_rgba(34,211,238,0.3)]"
-                          }`}
-                        >
-                          {isBusy ? (
-                            <>
-                              <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-cyan-400/30 border-t-cyan-300" />
-                              <span>
-                                <Trans>Working...</Trans>
-                              </span>
-                            </>
-                          ) : (
-                            <>
-                              <span>📄</span>
-                              <span>
-                                <Trans>Import File</Trans>
-                              </span>
-                            </>
-                          )}
-                        </button>
-                      </div>
-                      {roundMessage && (
-                        <div
-                          className={`mt-3 flex items-start gap-2 rounded-xl border px-3 py-2.5 text-sm ${
-                            roundMessageWasImported
-                              ? "border-emerald-400/30 bg-emerald-500/10 text-emerald-200"
-                              : "border-cyan-400/30 bg-cyan-500/10 text-cyan-200"
-                          }`}
-                        >
-                          <span>{roundMessageWasImported ? "✓" : "ℹ"}</span>
-                          <span>{roundMessage}</span>
                         </div>
                       )}
                     </div>
@@ -3018,25 +2975,43 @@ function FirstStartPage() {
                 </button>
 
                 <div className="flex flex-wrap gap-2 sm:justify-end">
-                  <button
-                    type="button"
-                    disabled={isSkipping}
-                    onMouseEnter={playHoverSound}
-                    onClick={() => {
-                      playSelectSound();
-                      void skip();
-                    }}
-                    className={`flex items-center gap-2 rounded-xl border px-4 py-2.5 text-sm font-semibold transition-all ${
-                      isSkipping
-                        ? "cursor-not-allowed border-zinc-600/50 bg-zinc-800/50 text-zinc-500"
-                        : "border-zinc-600/40 bg-zinc-900/60 text-zinc-400 hover:border-zinc-500/60 hover:bg-zinc-800/80 hover:text-zinc-200"
-                    }`}
-                  >
-                    <span>⏭</span>
-                    <span>
-                      <Trans>Skip All</Trans>
-                    </span>
-                  </button>
+                  {isContentStep && (
+                    // Once content is imported the player can go straight to playing; everything
+                    // after this step is optional.
+                    // Disabled while an import runs so results are not missed.
+                    <button
+                      type="button"
+                      disabled={finishDisabled}
+                      title={isBusy ? t`Wait for the current import to finish` : undefined}
+                      onMouseEnter={playHoverSound}
+                      onClick={() => {
+                        playSelectSound();
+                        void skip();
+                      }}
+                      className={`flex items-center gap-2 rounded-xl border px-5 py-2.5 text-sm font-semibold transition-all ${
+                        finishIsPrimary ? "order-last" : ""
+                      } ${
+                        finishDisabled
+                          ? "cursor-not-allowed border-zinc-700/50 bg-zinc-800/50 text-zinc-500"
+                          : finishIsPrimary
+                            ? "fs-continue-btn border-[var(--main-menu-primary-border-active)] text-white hover:shadow-[0_0_25px_var(--main-menu-primary-glow-soft)]"
+                            : "border-zinc-500/50 bg-zinc-900/60 text-zinc-200 hover:border-zinc-300/60 hover:bg-zinc-800/80 hover:text-white"
+                      }`}
+                      style={
+                        finishDisabled || !finishIsPrimary
+                          ? undefined
+                          : { backgroundImage: "var(--main-menu-primary-gradient)" }
+                      }
+                    >
+                      {isSkipping ? (
+                        <Trans>Finishing...</Trans>
+                      ) : hasPlayableContent ? (
+                        <Trans>Finish setup</Trans>
+                      ) : (
+                        <Trans>Finish without content</Trans>
+                      )}
+                    </button>
+                  )}
                   <button
                     type="button"
                     disabled={isContinueDisabled}
@@ -3045,11 +3020,18 @@ function FirstStartPage() {
                       playSelectSound();
                       void goNext();
                     }}
-                    className={`fs-continue-btn group relative flex items-center gap-2 overflow-hidden rounded-xl border px-5 py-2.5 text-sm font-semibold transition-all ${
+                    className={`group relative flex items-center gap-2 overflow-hidden rounded-xl border px-5 py-2.5 text-sm font-semibold transition-all ${
                       isContinueDisabled
                         ? "cursor-not-allowed border-zinc-700/50 bg-zinc-800/50 text-zinc-500"
-                        : "border-violet-400/50 bg-gradient-to-r from-violet-600/80 via-purple-600/80 to-indigo-600/80 text-white hover:border-violet-300/70 hover:shadow-[0_0_25px_rgba(139,92,246,0.4)]"
+                        : isContentStep
+                          ? "border-zinc-500/50 bg-zinc-900/60 text-zinc-200 hover:border-zinc-300/60 hover:bg-zinc-800/80 hover:text-white"
+                          : "fs-continue-btn border-[var(--main-menu-primary-border-active)] text-white hover:shadow-[0_0_25px_var(--main-menu-primary-glow-soft)]"
                     }`}
+                    style={
+                      isContinueDisabled || isContentStep
+                        ? undefined
+                        : { backgroundImage: "var(--main-menu-primary-gradient)" }
+                    }
                   >
                     <span className="absolute inset-0 bg-gradient-to-r from-violet-500/0 via-white/10 to-violet-500/0 translate-x-[-100%] group-hover:translate-x-[100%] transition-transform duration-700" />
                     <span>
@@ -3059,6 +3041,8 @@ function FirstStartPage() {
                         ) : (
                           <Trans>Start Playing</Trans>
                         )
+                      ) : isContentStep ? (
+                        <Trans>Continue to optional setup</Trans>
                       ) : (
                         <Trans>Continue</Trans>
                       )}

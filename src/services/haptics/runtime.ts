@@ -136,6 +136,41 @@ async function runGroup<T>(
   });
 }
 
+/**
+ * Group sync: resolves with the first child that actually sent. Otherwise waits for every
+ * child to settle: rejects (with all errors) when every child failed, and resolves null when
+ * none sent but not all failed (cancelled as stale).
+ */
+async function runGroupFirstSent<T>(
+  tasks: Array<Promise<T | null>>,
+  emptyMessage = "No connected haptics devices."
+): Promise<T | null> {
+  if (tasks.length === 0) throw new Error(emptyMessage);
+  return new Promise<T | null>((resolve, reject) => {
+    const failures: FanOutResult[] = [];
+    let failed = 0;
+    let settled = 0;
+    const settle = () => {
+      if (++settled < tasks.length) return;
+      if (failed === tasks.length) reject(new Error(settledErrors(failures).join("; ")));
+      else resolve(null);
+    };
+    tasks.forEach((task, index) => {
+      task.then(
+        (value) => {
+          if (value !== null) resolve(value);
+          settle();
+        },
+        (reason: unknown) => {
+          failures[index] = { status: "rejected", reason };
+          failed += 1;
+          settle();
+        }
+      );
+    });
+  });
+}
+
 /** A device still answering an earlier call skips this one while another device takes it. */
 function callIdleDevices<T>(
   entries: Array<{ target: HapticsDeviceTarget; session: AnyHapticsSession }>,
@@ -182,6 +217,17 @@ export async function preloadHapticsScript(
   );
 }
 
+/**
+ * Sync options plus an optional cancellation check. `isCurrent` is re-run after script
+ * preparation and again right before the command is dispatched (inside the device queue);
+ * when it returns false the sync is dropped, so a command started before a Stop can never
+ * reach the device after it.
+ */
+export type HapticsSyncRequestOptions = HapticsSyncOptions & { isCurrent?: () => boolean };
+
+/** "cancelled": the request went stale before dispatch and nothing reached the device. */
+export type HapticsSyncResult = "sent" | "cancelled";
+
 export async function sendHapticsSync(
   config: HapticsTargetConfig,
   session: AnyHapticsSession,
@@ -189,13 +235,15 @@ export async function sendHapticsSync(
   playbackRate: number,
   sourceId: string,
   actions: FunscriptAction[],
-  options?: HapticsSyncOptions
-): Promise<void> {
+  options?: HapticsSyncRequestOptions
+): Promise<HapticsSyncResult> {
+  if (options?.isCurrent && !options.isCurrent()) return "cancelled";
   if (config.provider === "group" && session.provider === "group") {
-    // The first device to succeed drives the overlay.
-    const synced = await runGroup(
+    // The first device that actually sent drives the overlay. All failed → error;
+    // nothing sent otherwise → "cancelled".
+    const synced = await runGroupFirstSent(
       callIdleDevices(groupEntries(config, session), async ({ target, session: child }) => {
-        await sendHapticsSync(
+        const result = await sendHapticsSync(
           target.config,
           child,
           Math.max(0, timeMs + target.offsetMs),
@@ -206,12 +254,14 @@ export async function sendHapticsSync(
             ? options
             : { ...options, scriptOffsetMs: options.scriptOffsetMs + target.offsetMs }
         );
+        if (result === "cancelled") return null;
         const trajectory = syncedHapticsTrajectories.get(child);
-        return trajectory && { ...trajectory, deviceOffsetMs: target.offsetMs };
+        return { trajectory: trajectory && { ...trajectory, deviceOffsetMs: target.offsetMs } };
       })
     );
-    if (synced) syncedHapticsTrajectories.set(session, synced);
-    return;
+    if (!synced) return "cancelled";
+    if (synced.trajectory) syncedHapticsTrajectories.set(session, synced.trajectory);
+    return "sent";
   }
   if (config.provider === "group" || session.provider === "group") {
     throw new Error("Haptics group configuration does not match its session.");
@@ -219,20 +269,24 @@ export async function sendHapticsSync(
   assertMatchingProvider(config, session);
   const adapter = getAdapter(session.provider);
   const enhanced = await getEnhancedTrajectory(config, actions, playbackRate);
+  // Script preparation can take a while: drop the sync if it went stale meanwhile.
+  if (options?.isCurrent && !options.isCurrent()) return "cancelled";
   const preparedSourceId = enhancedSourceId(sourceId, actions, enhanced);
-  if (options === undefined) {
-    await adapter.sendSync(config, session, timeMs, playbackRate, preparedSourceId, enhanced);
-  } else {
-    await adapter.sendSync(
-      config,
-      session,
-      timeMs,
-      playbackRate,
-      preparedSourceId,
-      enhanced,
-      options
-    );
-  }
+  // Adapters that check `isCurrent` at their real dispatch point (TheHandy, inside its
+  // device queue) report "cancelled" when they dropped the request; others resolve void.
+  const dispatchOutcome: unknown =
+    options === undefined
+      ? await adapter.sendSync(config, session, timeMs, playbackRate, preparedSourceId, enhanced)
+      : await adapter.sendSync(
+          config,
+          session,
+          timeMs,
+          playbackRate,
+          preparedSourceId,
+          enhanced,
+          options
+        );
+  if (dispatchOutcome === "cancelled") return "cancelled";
 
   const processed =
     session.provider === "thehandy" || session.provider === "intiface"
@@ -251,6 +305,7 @@ export async function sendHapticsSync(
       deviceOffsetMs: 0,
     });
   }
+  return "sent";
 }
 
 export async function pauseHapticsPlayback(

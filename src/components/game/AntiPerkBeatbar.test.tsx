@@ -1,6 +1,7 @@
+import React from "react";
 import { act, cleanup, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { LiveAntiPerkBeatbar } from "./AntiPerkBeatbar";
+import { AntiPerkBeatbar, LiveAntiPerkBeatbar } from "./AntiPerkBeatbar";
 
 describe("LiveAntiPerkBeatbar", () => {
   let callbacks: Map<number, FrameRequestCallback>;
@@ -68,5 +69,87 @@ describe("LiveAntiPerkBeatbar", () => {
       />
     );
     expect(callbacks.size).toBe(0);
+  });
+  it("writes per-frame motion to the DOM without re-rendering while the visible notes stay the same", () => {
+    let renders = 0;
+    const beats = [{ at: 1_000, lowPos: 10, fromPos: 90, strength: 1 }];
+    const actions = [
+      { at: 0, pos: 90 },
+      { at: 1_000, pos: 10 },
+    ];
+    const { Profiler } = React;
+    const view = render(
+      <Profiler id="beatbar" onRender={() => (renders += 1)}>
+        <LiveAntiPerkBeatbar
+          actions={actions}
+          beatbarBeats={beats}
+          startedAtMs={0}
+          durationMs={5_000}
+          showBeatbar
+          showBall
+          style="milker"
+        />
+      </Profiler>
+    );
+    const runFrame = (nowMs: number) => {
+      const [id, callback] = [...callbacks.entries()][0]!;
+      callbacks.delete(id);
+      vi.mocked(performance.now).mockReturnValue(nowMs);
+      act(() => callback(nowMs));
+    };
+
+    runFrame(16);
+    const rendersAfterFirstFrame = renders;
+    const note = view.getByTestId("anti-perk-beat-note");
+    const ball = view.getByTestId("anti-perk-position-ball");
+    const noteTranslate = note.style.translate;
+    const ballTransform = ball.style.transform;
+    const noteGlowMax = (note.children[1] as HTMLElement).style.opacity;
+
+    runFrame(400);
+    runFrame(800);
+
+    expect(renders).toBe(rendersAfterFirstFrame);
+    expect(note.style.translate).not.toBe(noteTranslate);
+    expect(ball.style.transform).not.toBe(ballTransform);
+    expect((note.children[1] as HTMLElement).style.opacity).not.toBe(noteGlowMax);
+    expect(note.style.boxShadow).toBe("");
+  });
+
+  it("renders the same frame as the static beatbar", () => {
+    const beats = [
+      { at: 300, lowPos: 10, fromPos: 80, strength: 1 },
+      { at: 900, lowPos: 12, fromPos: 90, strength: 1 },
+    ];
+    const actions = [
+      { at: 0, pos: 80 },
+      { at: 300, pos: 10 },
+      { at: 900, pos: 12 },
+    ];
+    vi.mocked(performance.now).mockReturnValue(250);
+    const live = render(
+      <LiveAntiPerkBeatbar
+        actions={actions}
+        beatbarBeats={beats}
+        startedAtMs={0}
+        durationMs={2_000}
+        showBeatbar
+        showBall
+        style="jackhammer"
+      />
+    );
+    const liveHtml = live.container.innerHTML;
+    live.unmount();
+    const fixed = render(
+      <AntiPerkBeatbar
+        actions={actions}
+        beatbarBeats={beats}
+        elapsedMs={250}
+        showBeatbar
+        showBall
+        style="jackhammer"
+      />
+    );
+    expect(fixed.container.innerHTML).toBe(liveHtml);
   });
 });

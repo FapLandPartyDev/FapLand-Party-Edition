@@ -1,6 +1,6 @@
 import { createFileRoute, useNavigate, useRouter } from "@tanstack/react-router";
 import { Trans, useLingui } from "@lingui/react/macro";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import * as z from "zod";
 import { AnimatedBackground } from "../components/AnimatedBackground";
 import { MenuButton } from "../components/MenuButton";
@@ -45,6 +45,11 @@ const withActivePlaylist = (
   return [activePlaylist, ...playlistsToShow];
 };
 
+// Mirrors the playlist workshop, which hides the auto-created endless playlist; marking it here
+// explains why this list has one more entry than the workshop.
+const isBuiltInPlaylist = (playlist: StoredPlaylist): boolean =>
+  playlist.config.boardConfig.mode === "endless" && playlist.name === "Endless Run";
+
 const estimatePlaylistDurationSec = (
   config: PlaylistConfig,
   installedRounds: InstalledRoundCatalogEntry[]
@@ -84,6 +89,21 @@ const estimatePlaylistDurationSec = (
     return total + getRoundDurationSec(round);
   }, 0);
 };
+
+// Matches the Tailwind lg breakpoint. Without matchMedia (tests, SSR) assume the desktop layout.
+const DESKTOP_LAYOUT_QUERY = "(min-width: 1024px)";
+const subscribeToDesktopLayout = (onChange: () => void) => {
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") return () => {};
+  const query = window.matchMedia(DESKTOP_LAYOUT_QUERY);
+  query.addEventListener("change", onChange);
+  return () => query.removeEventListener("change", onChange);
+};
+const getIsDesktopLayout = () =>
+  typeof window === "undefined" ||
+  typeof window.matchMedia !== "function" ||
+  window.matchMedia(DESKTOP_LAYOUT_QUERY).matches;
+const useIsDesktopLayout = () =>
+  useSyncExternalStore(subscribeToDesktopLayout, getIsDesktopLayout, () => true);
 
 const SinglePlayerSetupSearchSchema = z.object({
   notice: z.string().optional(),
@@ -136,13 +156,13 @@ function SinglePlayerSetupPage() {
     progressionProfile,
     ignoreLevelRequirements: initialIgnoreLevelRequirements,
   } = Route.useLoaderData() as {
-      availablePlaylists: StoredPlaylist[];
-      activePlaylist: StoredPlaylist | null;
-      installedRounds: InstalledRoundCatalogEntry[];
-      savedRuns: Awaited<ReturnType<typeof db.singlePlayerSaves.list>>;
-      progressionProfile: Awaited<ReturnType<typeof progression.getProfile>>;
-      ignoreLevelRequirements: boolean;
-    };
+    availablePlaylists: StoredPlaylist[];
+    activePlaylist: StoredPlaylist | null;
+    installedRounds: InstalledRoundCatalogEntry[];
+    savedRuns: Awaited<ReturnType<typeof db.singlePlayerSaves.list>>;
+    progressionProfile: Awaited<ReturnType<typeof progression.getProfile>>;
+    ignoreLevelRequirements: boolean;
+  };
   const [selectedPlaylistId, setSelectedPlaylistId] = useState(
     activePlaylist?.id ?? availablePlaylists[0]?.id ?? null
   );
@@ -223,10 +243,14 @@ function SinglePlayerSetupPage() {
       selectedPlaylist ? estimatePlaylistDurationSec(selectedPlaylist.config, installedRounds) : 0,
     [installedRounds, selectedPlaylist]
   );
+  // 0 means no round durations could be resolved (e.g. rounds not installed yet), which is
+  // "unknown", not a zero-length run.
   const selectedPlaylistDurationLabel =
-    selectedPlaylistDurationSec != null
-      ? formatDurationLabel(selectedPlaylistDurationSec)
-      : "Endless";
+    selectedPlaylistDurationSec == null
+      ? t`Endless`
+      : selectedPlaylistDurationSec > 0
+        ? formatDurationLabel(selectedPlaylistDurationSec)
+        : "";
   const selectedPlaylistIsEndless = selectedPlaylist?.config.boardConfig.mode === "endless";
   const selectedPlaylistCacheSummary = selectedPlaylist
     ? (playlistCacheSummaryById.get(selectedPlaylist.id) ?? {
@@ -413,6 +437,8 @@ function SinglePlayerSetupPage() {
     }
   };
 
+  const isDesktopLayout = useIsDesktopLayout();
+
   useControllerSurface({
     id: "single-player-setup-route",
     scopeRef,
@@ -425,6 +451,75 @@ function SinglePlayerSetupPage() {
       return true;
     },
   });
+
+  // Launch controls are rendered once: inside the details pane on desktop (lg+), or in the
+  // sticky bottom footer on narrower windows so they are always reachable.
+  const launchActionsProps: Omit<LaunchActionsProps, "variant"> = {
+    primaryLabel:
+      selectedPlaylistLevelLocked && !ignoreLevelRequirements
+        ? t`Level ${selectedRequiredLevel} Required`
+        : selectedPlaylistCacheSummary.hasPending && !playlistCacheOngoingRestrictionDisabled
+          ? t`Caching Ongoing`
+          : selectedPlaylistCacheSummary.hasPending && playlistCacheOngoingRestrictionDisabled
+            ? hasResumeRun
+              ? pendingAction === "start"
+                ? t`Resuming...`
+                : t`Resume With Web Fallback`
+              : pendingAction === "start"
+                ? t`Starting...`
+                : t`Start With Web Fallback`
+            : hasResumeRun
+              ? pendingAction === "start"
+                ? t`Resuming...`
+                : t`Resume run`
+              : pendingAction === "start"
+                ? t`Starting...`
+                : t`Start run`,
+    primarySubLabel:
+      selectedPlaylistLevelLocked && !ignoreLevelRequirements
+        ? t`Your current level is ${currentProgressionLevel}`
+        : levelRequirementBypassed
+          ? t`Experimental bypass active · no XP will be awarded`
+          : selectedPlaylistCacheSummary.hasPending && !playlistCacheOngoingRestrictionDisabled
+            ? t`Wait until the required web rounds finish caching`
+            : selectedPlaylistCacheSummary.hasPending && playlistCacheOngoingRestrictionDisabled
+              ? t`Some rounds may not play; uncached rounds use the web version`
+              : selectedSavedRun
+                ? `${getSaveModeEmoji(selectedSavedRun.saveMode)} ${t`Continue your saved run`}`.trim()
+                : undefined,
+    primaryBadge: selectedPlaylistLevelLocked
+      ? levelRequirementBypassed
+        ? t`No XP`
+        : t`Locked`
+      : selectedPlaylistCacheSummary.hasPending
+        ? playlistCacheOngoingRestrictionDisabled
+          ? t`Warning`
+          : t`Blocked`
+        : undefined,
+    primaryTone:
+      selectedPlaylistLevelLocked || selectedPlaylistCacheSummary.hasPending
+        ? "warning"
+        : "default",
+    canStart: canStartSelectedPlaylist,
+    hasResumeRun,
+    startNewLabel: pendingAction === "start" ? t`Starting...` : t`Start new run`,
+    startNewSubLabel: t`Replaces the saved run`,
+    showEdit: !selectedPlaylistIsEndless,
+    editLabel: pendingAction === "workshop" ? t`Opening editor...` : t`Edit playlist`,
+    editDisabled: pendingAction === "workshop",
+    onPrimary: () => {
+      playSelectSound();
+      void (hasResumeRun ? handleResume() : handleStart());
+    },
+    onStartNew: () => {
+      playSelectSound();
+      setFreshStartConfirmOpen(true);
+    },
+    onEdit: () => {
+      playSelectSound();
+      void handleOpenWorkshop();
+    },
+  };
 
   if (!selectedPlaylist || !boardSummary) {
     return (
@@ -516,7 +611,7 @@ function SinglePlayerSetupPage() {
       />
 
       <div
-        className={`relative z-10 flex h-screen flex-col overflow-hidden lg:flex-row ${
+        className={`relative z-10 flex h-screen flex-col overflow-y-auto lg:flex-row lg:overflow-hidden ${
           isLaunchAnimating ? "pointer-events-none" : ""
         }`}
         style={{
@@ -529,20 +624,34 @@ function SinglePlayerSetupPage() {
       >
         <aside className="animate-entrance flex shrink-0 flex-col border-b border-purple-400/20 bg-zinc-950/70 backdrop-blur-xl lg:w-[24rem] lg:border-b-0 lg:border-r">
           <div className="border-b border-purple-400/15 px-4 py-4 sm:px-6 lg:px-5 lg:py-5">
+            {!isDesktopLayout && (
+              <button
+                type="button"
+                onMouseEnter={playHoverSound}
+                onClick={() => {
+                  playSelectSound();
+                  goBack();
+                }}
+                data-controller-focus-id="single-back-compact"
+                data-controller-back="true"
+                className="mb-3 inline-flex items-center gap-1.5 rounded-lg border border-zinc-600/60 px-3 py-1.5 text-xs font-semibold text-zinc-300 transition-colors hover:border-zinc-400 hover:text-white"
+              >
+                <span aria-hidden="true">←</span>
+                <Trans>Back</Trans>
+              </button>
+            )}
             <p className="font-[family-name:var(--font-jetbrains-mono)] text-[0.65rem] uppercase tracking-[0.42em] text-purple-200/75">
               <Trans>Single Player</Trans>
             </p>
             <h1 className="mt-2 text-2xl font-black tracking-tight text-transparent bg-clip-text bg-gradient-to-r from-violet-200 via-purple-100 to-indigo-200 drop-shadow-[0_0_20px_rgba(139,92,246,0.4)]">
-              <Trans>Pick And Start</Trans>
+              <Trans>Pick and start</Trans>
             </h1>
             <p className="mt-2 text-sm text-zinc-400">
-              <Trans>
-                Choose a playlist on the left, review any cache warnings, then start your run.
-              </Trans>
+              <Trans>Choose a playlist to play.</Trans>
             </p>
           </div>
 
-          <div className="min-h-0 flex-1 overflow-y-auto px-3 py-3 lg:px-3 lg:py-4">
+          <div className="px-3 py-3 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:px-3 lg:py-4">
             <div className="mb-3 flex items-center justify-between px-2">
               <h2 className="font-[family-name:var(--font-jetbrains-mono)] text-[0.65rem] uppercase tracking-[0.28em] text-violet-300/80">
                 <Trans>Playlists</Trans>
@@ -582,12 +691,22 @@ function SinglePlayerSetupPage() {
                     data-controller-initial={
                       playlist.id === selectedPlaylist.id ? "true" : undefined
                     }
-                    className={`settings-sidebar-item min-w-0 text-left ${isSelected ? "is-active" : ""}`}
+                    className={`settings-sidebar-item is-vertical-list min-w-0 text-left ${isSelected ? "is-active" : ""}`}
                   >
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center justify-between gap-3">
-                        <span className="truncate text-sm font-semibold text-zinc-100">
-                          {playlist.name}
+                        <span className="flex min-w-0 items-center gap-2">
+                          <span className="truncate text-sm font-semibold text-zinc-100">
+                            {playlist.name}
+                          </span>
+                          {isBuiltInPlaylist(playlist) && (
+                            <span
+                              className="shrink-0 rounded-full border border-zinc-600/70 px-1.5 py-px text-[9px] font-medium uppercase tracking-[0.08em] text-zinc-400"
+                              title={t`Built-in playlist. It is not listed in the Playlist Workshop.`}
+                            >
+                              <Trans>Built-in</Trans>
+                            </span>
+                          )}
                         </span>
                         <div className="flex shrink-0 items-center gap-2">
                           {savedRun && (
@@ -615,16 +734,21 @@ function SinglePlayerSetupPage() {
                           </span>
                         </div>
                       </div>
-                      <div className="mt-1 flex flex-wrap gap-1.5 text-[10px] font-[family-name:var(--font-jetbrains-mono)] uppercase tracking-[0.14em] text-zinc-400">
+                      <div className="mt-1 flex flex-wrap gap-1.5 text-[10px] font-[family-name:var(--font-jetbrains-mono)] uppercase tracking-[0.08em] text-zinc-400">
                         <span>
-                          <Trans>{summary.roundNodeCount} rounds</Trans>
+                          <Trans>{summary.roundNodeCount} round tiles</Trans>
                         </span>
-                        <span>•</span>
-                        <span>
-                          {estimatedDurationSec != null
-                            ? formatDurationLabel(estimatedDurationSec)
-                            : "Endless"}
-                        </span>
+                        {/* Durations that cannot be resolved are omitted rather than shown as 0:00. */}
+                        {(estimatedDurationSec == null || estimatedDurationSec > 0) && (
+                          <>
+                            <span>•</span>
+                            <span>
+                              {estimatedDurationSec == null
+                                ? t`Endless`
+                                : formatDurationLabel(estimatedDurationSec)}
+                            </span>
+                          </>
+                        )}
                         {isCachePending && (
                           <>
                             <span>•</span>
@@ -652,53 +776,64 @@ function SinglePlayerSetupPage() {
             </div>
           </div>
 
-          <div className="border-t border-purple-400/15 px-4 py-4 sm:px-6 lg:px-4 lg:py-4">
-            <MenuButton
-              label={t`← Back`}
-              subLabel={t`Return to main menu`}
-              onHover={playHoverSound}
-              onClick={() => {
-                playSelectSound();
-                goBack();
-              }}
-              controllerBack
-            />
-          </div>
+          {isDesktopLayout && (
+            <div className="border-t border-purple-400/15 px-4 py-4 sm:px-6 lg:px-4 lg:py-4">
+              <MenuButton
+                label={t`← Back`}
+                subLabel={t`Return to main menu`}
+                onHover={playHoverSound}
+                onClick={() => {
+                  playSelectSound();
+                  goBack();
+                }}
+                controllerBack
+              />
+            </div>
+          )}
         </aside>
 
-        <div className="flex-1 overflow-y-auto px-4 py-5 sm:px-6 lg:px-8 lg:py-7">
-          <main className="mx-auto flex w-full max-w-5xl flex-col gap-5">
+        {/* Below lg the stacked layout is one page scroll (sidebar list, then this pane).
+            At lg: launch actions are never inside a scroller; only the playlist details scroll
+            (capped at 40vh), and the map preview takes the remaining height. In a
+            very short window the column itself scrolls rather than clipping. */}
+        <div className="flex shrink-0 flex-col px-4 py-5 sm:px-6 lg:min-h-0 lg:flex-1 lg:shrink lg:overflow-y-auto lg:px-8 lg:py-7">
+          <main className="mx-auto flex min-h-0 w-full max-w-6xl flex-1 flex-col gap-5">
             <section
-              className="animate-entrance rounded-3xl border border-purple-400/30 bg-zinc-950/60 p-5 backdrop-blur-xl shadow-[0_0_40px_rgba(139,92,246,0.18)]"
+              className="animate-entrance shrink-0 rounded-3xl border border-purple-400/30 bg-zinc-950/60 p-5 backdrop-blur-xl shadow-[0_0_40px_rgba(139,92,246,0.18)] sm:p-6"
               style={{ animationDelay: "0.08s" }}
             >
-              <div className="flex flex-col gap-5 xl:flex-row xl:items-start xl:justify-between">
-                <div className="max-w-2xl">
-                  <p className="font-[family-name:var(--font-jetbrains-mono)] text-[0.65rem] uppercase tracking-[0.38em] text-emerald-200/85">
-                    <Trans>Ready To Play</Trans>
-                  </p>
-                  <h2 className="mt-2 text-3xl font-black tracking-tight text-transparent bg-clip-text bg-gradient-to-r from-violet-100 via-white to-emerald-100 sm:text-4xl">
+              <div className="flex flex-col gap-5 xl:flex-row xl:items-center xl:justify-between">
+                {/* Only the details scroll when tall; the launch actions beside/below never do. */}
+                <div className="min-w-0 max-w-2xl lg:max-h-[40vh] lg:overflow-y-auto">
+                  <h2 className="text-3xl font-black tracking-tight text-transparent bg-clip-text bg-gradient-to-r from-violet-100 via-white to-emerald-100 sm:text-4xl">
                     {selectedPlaylist.name}
                   </h2>
-                  <p className="mt-2 text-sm text-zinc-300/85">
-                    {selectedPlaylist.description ?? t`No description`}
-                  </p>
-                  <div className="mt-4 flex flex-wrap gap-2 text-[11px] font-[family-name:var(--font-jetbrains-mono)] uppercase tracking-[0.16em] text-zinc-300">
+                  {selectedPlaylist.description && (
+                    <PlaylistDescription
+                      key={selectedPlaylist.id}
+                      text={selectedPlaylist.description}
+                    />
+                  )}
+                  <div className="mt-4 flex flex-wrap gap-2 text-[11px] font-[family-name:var(--font-jetbrains-mono)] uppercase tracking-[0.08em] text-zinc-300">
                     <span className="rounded-full border border-violet-400/30 bg-violet-500/10 px-3 py-1.5">
                       <Trans>{boardSummary.modeLabel} board</Trans>
                     </span>
-                    <span className="rounded-full border border-zinc-700/70 bg-black/30 px-3 py-1.5">
-                      <Trans>{Math.max(0, boardSummary.roundNodeCount)} rounds</Trans>
+                    <span
+                      className="rounded-full border border-zinc-700/70 bg-black/30 px-3 py-1.5"
+                      title={t`Board tiles that play a round`}
+                    >
+                      <Trans>{Math.max(0, boardSummary.roundNodeCount)} round tiles</Trans>
                     </span>
                     <span className="rounded-full border border-zinc-700/70 bg-black/30 px-3 py-1.5">
                       <Trans>{boardSummary.safePointCount} safe points</Trans>
                     </span>
-                    <span className="rounded-full border border-zinc-700/70 bg-black/30 px-3 py-1.5">
-                      {selectedPlaylistDurationLabel} <Trans>estimated</Trans>
-                    </span>
-                    <span className="rounded-full border border-zinc-700/70 bg-black/30 px-3 py-1.5">
-                      v{selectedPlaylist.config.playlistVersion}
-                    </span>
+                    {(selectedPlaylistDurationSec === null || selectedPlaylistDurationSec > 0) && (
+                      <span className="rounded-full border border-zinc-700/70 bg-black/30 px-3 py-1.5">
+                        {selectedPlaylistDurationSec === null
+                          ? t`Endless`
+                          : t`~${selectedPlaylistDurationLabel} estimated`}
+                      </span>
+                    )}
                     {selectedRequiredLevel > 1 && (
                       <span
                         className={`rounded-full border px-3 py-1.5 ${
@@ -707,19 +842,12 @@ function SinglePlayerSetupPage() {
                             : "border-violet-300/45 bg-violet-500/12 text-violet-100"
                         }`}
                       >
-                        Level {selectedRequiredLevel}
+                        <Trans>Level {selectedRequiredLevel}</Trans>
                       </span>
                     )}
                     {selectedPlaylistCacheSummary.hasPending && (
                       <span className="rounded-full border border-amber-300/45 bg-amber-500/12 px-3 py-1.5 text-amber-100">
                         <Trans>Caching ongoing</Trans>
-                      </span>
-                    )}
-                    {selectedSavedRun && (
-                      <span className="rounded-full border border-cyan-300/45 bg-cyan-500/12 px-3 py-1.5 text-cyan-100">
-                        <Trans>
-                          {getSaveModeEmoji(selectedSavedRun.saveMode)} Resume available
-                        </Trans>
                       </span>
                     )}
                   </div>
@@ -756,213 +884,75 @@ function SinglePlayerSetupPage() {
                       )}
                     </p>
                   )}
-                  {selectedSavedRun && (
-                    <p className="mt-3 text-sm text-cyan-100/85">
-                      <Trans>
-                        {getSaveModeEmoji(selectedSavedRun.saveMode)} A saved run is available for
-                        this playlist. Resume continues the existing run. Starting fresh overwrites
-                        that save.
-                      </Trans>
-                    </p>
-                  )}
-                  {notice && (
+                  {/* Below lg the notice is shown in the sticky launch footer instead. */}
+                  {notice && isDesktopLayout && (
                     <p className="mt-3 text-sm text-rose-200" role="alert">
                       {notice}
                     </p>
                   )}
                 </div>
 
-                <div className="w-full max-w-xl xl:min-w-[24rem]">
-                  <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-1">
-                    <div className="single-player-start-cta rounded-2xl border border-emerald-300/25 bg-emerald-500/8 p-2">
-                      <div className="mb-2 flex items-center justify-between gap-3 px-2">
-                        <span className="font-[family-name:var(--font-jetbrains-mono)] text-[10px] uppercase tracking-[0.24em] text-emerald-200/85">
-                          <Trans>Primary Action</Trans>
-                        </span>
-                        <span className="rounded-full border border-emerald-300/35 bg-emerald-400/15 px-2 py-1 text-[9px] font-[family-name:var(--font-jetbrains-mono)] uppercase tracking-[0.18em] text-emerald-100">
-                          {hasResumeRun ? t`Resume Here` : t`Start Here`}
-                        </span>
-                      </div>
-                      <MenuButton
-                        label={
-                          selectedPlaylistLevelLocked && !ignoreLevelRequirements
-                            ? t`Level ${selectedRequiredLevel} Required`
-                            : selectedPlaylistCacheSummary.hasPending &&
-                          !playlistCacheOngoingRestrictionDisabled
-                            ? t`Caching Ongoing`
-                            : selectedPlaylistCacheSummary.hasPending &&
-                                playlistCacheOngoingRestrictionDisabled
-                              ? hasResumeRun
-                                ? pendingAction === "start"
-                                  ? t`Resuming...`
-                                  : t`Resume With Web Fallback`
-                                : pendingAction === "start"
-                                  ? t`Starting...`
-                                  : t`Start With Web Fallback`
-                              : hasResumeRun
-                                ? pendingAction === "start"
-                                  ? t`Resuming...`
-                                  : t`Resume Run`
-                                : pendingAction === "start"
-                                  ? t`Starting...`
-                                  : t`Start Selected Playlist`
-                        }
-                        subLabel={
-                          selectedPlaylistLevelLocked && !ignoreLevelRequirements
-                            ? t`Your current level is ${currentProgressionLevel}`
-                            : levelRequirementBypassed
-                              ? t`Experimental bypass active · no XP will be awarded`
-                              : selectedPlaylistCacheSummary.hasPending &&
-                          !playlistCacheOngoingRestrictionDisabled
-                            ? t`Wait until the required web rounds finish caching`
-                            : selectedPlaylistCacheSummary.hasPending &&
-                                playlistCacheOngoingRestrictionDisabled
-                              ? t`Some rounds may not play; uncached rounds use the web version`
-                              : hasResumeRun
-                                ? t`Continue the saved run for this playlist`
-                                : t`Fastest path into a round`
-                        }
-                        badge={
-                          selectedPlaylistLevelLocked
-                            ? levelRequirementBypassed
-                              ? t`No XP`
-                              : t`Locked`
-                            : selectedPlaylistCacheSummary.hasPending
-                            ? playlistCacheOngoingRestrictionDisabled
-                              ? t`Warning`
-                              : t`Blocked`
-                            : undefined
-                        }
-                        statusTone={
-                          selectedPlaylistLevelLocked || selectedPlaylistCacheSummary.hasPending
-                            ? "warning"
-                            : "default"
-                        }
-                        primary
-                        disabled={!canStartSelectedPlaylist}
-                        onHover={playHoverSound}
-                        onClick={() => {
-                          playSelectSound();
-                          void (hasResumeRun ? handleResume() : handleStart());
-                        }}
-                        controllerFocusId={hasResumeRun ? "single-resume" : "single-start"}
-                      />
-                    </div>
-                    {hasResumeRun && (
-                      <MenuButton
-                        label={
-                          pendingAction === "start" ? t`Starting...` : t`Start Selected Playlist`
-                        }
-                        subLabel={t`Begin a fresh run and replace the saved one`}
-                        disabled={!canStartSelectedPlaylist}
-                        onHover={playHoverSound}
-                        onClick={() => {
-                          playSelectSound();
-                          setFreshStartConfirmOpen(true);
-                        }}
-                        controllerFocusId="single-start"
-                      />
-                    )}
-                    {!selectedPlaylistIsEndless && (
-                      <MenuButton
-                        label={
-                          pendingAction === "workshop"
-                            ? t`Opening Workshop...`
-                            : t`Open Playlist Workshop`
-                        }
-                        subLabel={t`Edit this playlist before playing`}
-                        onHover={playHoverSound}
-                        onClick={() => {
-                          playSelectSound();
-                          void handleOpenWorkshop();
-                        }}
-                        controllerFocusId="single-workshop"
-                      />
-                    )}
+                {isDesktopLayout && (
+                  <div className="flex w-full shrink-0 flex-col gap-2 xl:w-[24rem]">
+                    <LaunchActions variant="pane" {...launchActionsProps} />
                   </div>
-                </div>
+                )}
               </div>
             </section>
 
-            <section className="grid gap-5 xl:grid-cols-[minmax(0,1.2fr)_minmax(18rem,0.8fr)]">
-              <div
-                className="animate-entrance rounded-3xl border border-purple-400/25 bg-zinc-950/55 p-4 backdrop-blur-xl"
-                style={{ animationDelay: "0.14s" }}
-              >
-                <div className="mb-3 flex items-center justify-between">
-                  <div>
-                    <p className="font-[family-name:var(--font-jetbrains-mono)] text-[10px] uppercase tracking-[0.26em] text-zinc-400">
-                      <Trans>Map Preview</Trans>
-                    </p>
-                    <p className="mt-1 text-sm text-zinc-400">
-                      <Trans>Verify the board and start.</Trans>
-                    </p>
-                  </div>
-                </div>
-                <div className="playlist-preview-frame rounded-2xl border border-violet-300/20 bg-black/35 p-3">
-                  <PlaylistMapPreview
-                    config={selectedPlaylist.config}
-                    className="h-[210px] w-full sm:h-[240px]"
-                  />
-                </div>
-              </div>
-
-              <div
-                className="animate-entrance rounded-3xl border border-purple-400/25 bg-zinc-950/55 p-5 backdrop-blur-xl"
-                style={{ animationDelay: "0.18s" }}
-              >
-                <p className="font-[family-name:var(--font-jetbrains-mono)] text-[10px] uppercase tracking-[0.26em] text-zinc-400">
-                  <Trans>Run Summary</Trans>
-                </p>
-                <div className="mt-4 grid grid-cols-2 gap-3">
-                  <div className="rounded-2xl border border-zinc-700/60 bg-black/30 p-3">
-                    <p className="text-[10px] uppercase tracking-[0.16em] text-zinc-500">
-                      <Trans>Nodes</Trans>
-                    </p>
-                    <p className="mt-1 text-2xl font-black text-violet-100">
-                      {boardSummary.nodeCount}
-                    </p>
-                  </div>
-                  <div className="rounded-2xl border border-zinc-700/60 bg-black/30 p-3">
-                    <p className="text-[10px] uppercase tracking-[0.16em] text-zinc-500">
-                      <Trans>Edges</Trans>
-                    </p>
-                    <p className="mt-1 text-2xl font-black text-violet-100">
-                      {boardSummary.edgeCount}
-                    </p>
-                  </div>
-                  <div className="rounded-2xl border border-zinc-700/60 bg-black/30 p-3">
-                    <p className="text-[10px] uppercase tracking-[0.16em] text-zinc-500">
-                      <Trans>Rounds</Trans>
-                    </p>
-                    <p className="mt-1 text-2xl font-black text-violet-100">
-                      {Math.max(0, boardSummary.roundNodeCount)}
-                    </p>
-                  </div>
-                  <div className="rounded-2xl border border-zinc-700/60 bg-black/30 p-3">
-                    <p className="text-[10px] uppercase tracking-[0.16em] text-zinc-500">
-                      <Trans>Safe Points</Trans>
-                    </p>
-                    <p className="mt-1 text-2xl font-black text-violet-100">
-                      {boardSummary.safePointCount}
-                    </p>
-                  </div>
-                </div>
-                <div className="mt-4 rounded-2xl border border-emerald-400/25 bg-emerald-500/10 p-4">
-                  <p className="font-[family-name:var(--font-jetbrains-mono)] text-[10px] uppercase tracking-[0.2em] text-emerald-200/80">
-                    <Trans>Quick Start</Trans>
-                  </p>
-                  <p className="mt-2 text-sm text-emerald-50">
-                    <Trans>
-                      Start uses the selected playlist immediately and drops you straight into the
-                      run.
-                    </Trans>
-                  </p>
-                </div>
-              </div>
+            {/* Single frame: the preview draws its own border, so no extra card/frame around it. */}
+            <section
+              className="animate-entrance relative flex min-h-[16rem] flex-1 flex-col lg:min-h-[12rem]"
+              style={{ animationDelay: "0.14s" }}
+              aria-label={t`Map preview`}
+            >
+              <PlaylistMapPreview
+                config={selectedPlaylist.config}
+                className="min-h-0 w-full flex-1"
+                fill
+              />
             </section>
           </main>
         </div>
+
+        {/* Narrow windows: launch controls live in a footer that sticks to the bottom of the
+            single page scroller. Being in normal flow, it never covers the list or preview. */}
+        {!isDesktopLayout && (
+          <div
+            className="sticky bottom-0 z-20 mt-auto shrink-0 border-t border-purple-400/25 bg-zinc-950/90 px-4 py-2.5 sm:px-6"
+            data-testid="single-launch-footer"
+          >
+            {notice && (
+              <div
+                className="mx-auto mb-2 flex max-w-5xl items-center gap-2 rounded-lg border border-rose-400/40 bg-rose-500/12 px-3 py-1.5 text-xs text-rose-100"
+                role="alert"
+              >
+                <span className="min-w-0 flex-1">{notice}</span>
+                <button
+                  type="button"
+                  onClick={() => setNotice(null)}
+                  aria-label={t`Dismiss`}
+                  data-controller-focus-id="single-footer-dismiss-notice"
+                  className="shrink-0 rounded px-1.5 text-rose-200 transition-colors hover:bg-rose-500/20 hover:text-white"
+                >
+                  ✕
+                </button>
+              </div>
+            )}
+            {/* One compact row; below sm the actions may wrap onto a second row. */}
+            <div className="mx-auto flex max-w-5xl flex-wrap items-center gap-x-3 gap-y-2 sm:flex-nowrap">
+              <p
+                className="min-w-0 flex-1 truncate text-sm font-semibold text-zinc-100"
+                title={selectedPlaylist.name}
+              >
+                {selectedPlaylist.name}
+              </p>
+              <div className="flex shrink-0 items-center gap-2">
+                <LaunchActions variant="footer" {...launchActionsProps} />
+              </div>
+            </div>
+          </div>
+        )}
       </div>
       <ConfirmDialog
         isOpen={freshStartConfirmOpen}
@@ -979,5 +969,158 @@ function SinglePlayerSetupPage() {
         }}
       />
     </div>
+  );
+}
+
+/** Long descriptions are clamped to three lines with a toggle so they never crowd the actions. */
+function PlaylistDescription({ text }: { text: string }) {
+  const { t } = useLingui();
+  const [expanded, setExpanded] = useState(false);
+  const isLong = text.length > 180 || text.split("\n").length > 3;
+
+  return (
+    <div className="mt-2">
+      <p
+        className={`whitespace-pre-line text-sm text-zinc-300/85 ${expanded ? "" : "line-clamp-3"}`}
+      >
+        {text}
+      </p>
+      {isLong && (
+        <button
+          type="button"
+          onClick={() => setExpanded((value) => !value)}
+          aria-expanded={expanded}
+          className="mt-1 text-xs font-semibold text-zinc-400 underline-offset-4 hover:text-zinc-100 hover:underline"
+          data-controller-focus-id="single-description-toggle"
+        >
+          {expanded ? t`Show less` : t`More`}
+        </button>
+      )}
+    </div>
+  );
+}
+
+type LaunchActionsProps = {
+  variant: "pane" | "footer";
+  primaryLabel: string;
+  primarySubLabel: string | undefined;
+  primaryBadge: string | undefined;
+  primaryTone: "default" | "warning";
+  canStart: boolean;
+  hasResumeRun: boolean;
+  startNewLabel: string;
+  startNewSubLabel: string;
+  showEdit: boolean;
+  editLabel: string;
+  editDisabled: boolean;
+  onPrimary: () => void;
+  onStartNew: () => void;
+  onEdit: () => void;
+};
+
+/** Start/Resume, Start new run and Edit playlist; compact sizing in the narrow-window footer. */
+function LaunchActions({
+  variant,
+  primaryLabel,
+  primarySubLabel,
+  primaryBadge,
+  primaryTone,
+  canStart,
+  hasResumeRun,
+  startNewLabel,
+  startNewSubLabel,
+  showEdit,
+  editLabel,
+  editDisabled,
+  onPrimary,
+  onStartNew,
+  onEdit,
+}: LaunchActionsProps) {
+  const footer = variant === "footer";
+  const idPrefix = footer ? "single-footer-" : "single-";
+  if (footer) {
+    // Compact single row: no sublabels; their text moves to tooltips / accessible descriptions.
+    return (
+      <>
+        {hasResumeRun && (
+          <button
+            type="button"
+            onMouseEnter={playHoverSound}
+            onClick={onStartNew}
+            disabled={!canStart}
+            title={startNewSubLabel}
+            data-controller-focus-id={`${idPrefix}start`}
+            className="whitespace-nowrap rounded-lg border border-zinc-500/50 px-3 py-1.5 text-xs font-semibold text-zinc-200 transition-colors hover:border-zinc-300/70 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-300/60 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {startNewLabel}
+          </button>
+        )}
+        {showEdit && (
+          <button
+            type="button"
+            onMouseEnter={playHoverSound}
+            onClick={onEdit}
+            disabled={editDisabled}
+            data-controller-focus-id={`${idPrefix}workshop`}
+            className="flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-zinc-500/50 px-3 py-1.5 text-xs font-semibold text-zinc-200 transition-colors hover:border-zinc-300/70 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-300/60 disabled:cursor-wait disabled:opacity-60"
+          >
+            <span aria-hidden="true">✎</span>
+            {editLabel}
+          </button>
+        )}
+        <span className="block min-w-[10rem]" title={primarySubLabel}>
+          <MenuButton
+            label={primaryLabel}
+            badge={primaryBadge}
+            statusTone={primaryTone}
+            primary
+            size="compact"
+            disabled={!canStart}
+            onHover={playHoverSound}
+            onClick={onPrimary}
+            controllerFocusId={`${idPrefix}${hasResumeRun ? "resume" : "start"}`}
+          />
+        </span>
+      </>
+    );
+  }
+  return (
+    <>
+      <MenuButton
+        label={primaryLabel}
+        subLabel={primarySubLabel}
+        badge={primaryBadge}
+        statusTone={primaryTone}
+        primary
+        disabled={!canStart}
+        onHover={playHoverSound}
+        onClick={onPrimary}
+        controllerFocusId={`${idPrefix}${hasResumeRun ? "resume" : "start"}`}
+      />
+      {hasResumeRun && (
+        <MenuButton
+          size="compact"
+          label={startNewLabel}
+          subLabel={startNewSubLabel}
+          disabled={!canStart}
+          onHover={playHoverSound}
+          onClick={onStartNew}
+          controllerFocusId={`${idPrefix}start`}
+        />
+      )}
+      {showEdit && (
+        <button
+          type="button"
+          onMouseEnter={playHoverSound}
+          onClick={onEdit}
+          disabled={editDisabled}
+          data-controller-focus-id={`${idPrefix}workshop`}
+          className="flex items-center justify-center gap-2 rounded-lg border border-zinc-500/50 bg-transparent px-4 py-2 text-sm font-semibold text-zinc-200 transition-colors hover:border-violet-300/70 hover:bg-violet-500/10 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-300/60 disabled:cursor-wait disabled:opacity-60"
+        >
+          <span aria-hidden="true">✎</span>
+          {editLabel}
+        </button>
+      )}
+    </>
   );
 }

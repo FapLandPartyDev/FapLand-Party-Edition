@@ -7,6 +7,7 @@ import { openGlobalMusicOverlay } from "./globalMusicOverlayControls";
 import { playHoverSound, playSelectSound } from "../utils/audio";
 import { useCommandPaletteGuard } from "../contexts/CommandPaletteGuardContext";
 import { useHandy } from "../contexts/HandyContext";
+import { useSfwMode } from "../hooks/useSfwMode";
 import { i18n } from "../i18n";
 
 let _setOpenFromOutside: ((open: boolean) => void) | null = null;
@@ -23,6 +24,8 @@ type CommandItem = {
   to?: string;
   action?: () => void | string | Promise<void | string>;
   keywords?: string[];
+  /** When set, the command is shown but cannot run; the reason replaces the description. */
+  disabledReason?: string;
 };
 
 function buildNavigationCommands(): CommandItem[] {
@@ -170,7 +173,7 @@ function buildNavigationCommands(): CommandItem[] {
       }),
       description: i18n._({
         id: "command-palette.settings-security.description",
-        message: "SFW mode, safe domains",
+        message: "Safe Mode, safe domains",
       }),
       category: i18n._({ id: "command-palette.category.settings", message: "Settings" }),
       to: "/settings?section=security-privacy",
@@ -234,10 +237,12 @@ export function CommandPalette() {
   const [toast, setToast] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
   const navigate = useNavigate();
   const guard = useCommandPaletteGuard();
   const { manuallyStopped, toggleManualStop } = useHandy();
+  const sfwModeEnabled = useSfwMode();
 
   const closePalette = useCallback(() => {
     setOpen(false);
@@ -273,7 +278,13 @@ export function CommandPalette() {
 
   const commands = useMemo<CommandItem[]>(
     () => [
-      ...buildNavigationCommands(),
+      // Multiplayer routes redirect home in Safe Mode, so show the entry as unavailable (with the
+      // same reason as the main menu) instead of letting it silently bounce.
+      ...buildNavigationCommands().map((command) =>
+        command.id === "multiplayer" && sfwModeEnabled
+          ? { ...command, disabledReason: t`Unavailable in Safe Mode` }
+          : command
+      ),
       {
         id: "rounds-install-web",
         label: i18n._({ id: "command-palette.rounds-install-web", message: "Install From Web" }),
@@ -344,7 +355,7 @@ export function CommandPalette() {
         keywords: ["handy", "thehandy", "device", "sync", "start", "stop", "resume"],
       },
     ],
-    [manuallyStopped, navigate, toggleManualStop]
+    [manuallyStopped, navigate, sfwModeEnabled, t, toggleManualStop]
   );
 
   const filtered = useMemo(() => {
@@ -380,6 +391,7 @@ export function CommandPalette() {
 
   const execute = useCallback(
     async (cmd: CommandItem) => {
+      if (cmd.disabledReason) return;
       playSelectSound();
       closePalette();
       if (cmd.to) {
@@ -412,9 +424,6 @@ export function CommandPalette() {
         event.preventDefault();
         const cmd = filtered[selectedIndex];
         if (cmd) execute(cmd);
-      } else if (event.key === "Escape") {
-        event.preventDefault();
-        closePalette();
       }
     },
     [closePalette, execute, filtered, selectedIndex]
@@ -422,7 +431,7 @@ export function CommandPalette() {
 
   useEffect(() => {
     const selected = listRef.current?.children[selectedIndex] as HTMLElement | undefined;
-    selected?.scrollIntoView({ block: "nearest" });
+    selected?.scrollIntoView?.({ block: "nearest" });
   }, [selectedIndex]);
 
   useEffect(() => {
@@ -430,6 +439,25 @@ export function CommandPalette() {
     const handle = window.setTimeout(() => setToast(null), 2400);
     return () => window.clearTimeout(handle);
   }, [toast]);
+
+  // Dialog-level keys: Escape closes from anywhere inside, Tab never leaves the dialog
+  // (focus is returned to the search input, which owns arrow/Enter handling).
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!open || !dialog) return;
+    const onDialogKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        closePalette();
+      } else if (event.key === "Tab") {
+        event.preventDefault();
+        inputRef.current?.focus();
+      }
+    };
+    dialog.addEventListener("keydown", onDialogKeyDown);
+    return () => dialog.removeEventListener("keydown", onDialogKeyDown);
+  }, [closePalette, open]);
 
   if (!open) {
     return toast ? <CommandPaletteToast message={toast} /> : null;
@@ -442,11 +470,15 @@ export function CommandPalette() {
         className="absolute inset-0 bg-black/60 backdrop-blur-sm"
         aria-label={t`Close command palette`}
         onClick={closePalette}
+        tabIndex={-1}
       />
+      {/* One keyboard model: focus stays in the search input, arrows move the active option
+          (aria-activedescendant), Tab is contained, and Escape closes from anywhere inside. */}
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby="command-palette-title"
+        ref={dialogRef}
         className="relative w-full max-w-lg animate-entrance overflow-hidden rounded-2xl border border-violet-300/30 bg-zinc-950/90 shadow-2xl backdrop-blur-xl"
       >
         <h2 id="command-palette-title" className="sr-only">
@@ -471,6 +503,9 @@ export function CommandPalette() {
             className="flex-1 bg-transparent text-sm text-zinc-100 outline-none placeholder:text-zinc-600"
             placeholder={t`Search pages, settings, actions...`}
             aria-label={t`Search commands`}
+            role="combobox"
+            aria-expanded={filtered.length > 0}
+            aria-autocomplete="list"
             aria-controls="command-palette-results"
             aria-activedescendant={
               filtered[selectedIndex] ? `command-option-${filtered[selectedIndex].id}` : undefined
@@ -498,35 +533,47 @@ export function CommandPalette() {
             </div>
           )}
           {filtered.map((cmd, index) => (
+            // Keyboard selection is handled by the search input via aria-activedescendant, so
+            // options are not tab stops and need no key handlers of their own.
+            // eslint-disable-next-line jsx-a11y/click-events-have-key-events
             <div
               id={`command-option-${cmd.id}`}
               key={cmd.id}
               role="option"
+              tabIndex={-1}
               aria-selected={index === selectedIndex}
-            >
-              <button
-                type="button"
-                className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-colors duration-100 ${
-                  index === selectedIndex
-                    ? "bg-violet-500/20 text-violet-100"
-                    : "text-zinc-400 hover:bg-white/5 hover:text-zinc-200"
-                }`}
-                onClick={() => execute(cmd)}
-                onMouseEnter={() => {
+              aria-disabled={cmd.disabledReason ? true : undefined}
+              title={cmd.disabledReason}
+              className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-colors duration-100 ${
+                cmd.disabledReason
+                  ? `cursor-not-allowed opacity-50 ${index === selectedIndex ? "bg-white/5 text-zinc-400" : "text-zinc-500"}`
+                  : index === selectedIndex
+                    ? "cursor-pointer bg-violet-500/20 text-violet-100"
+                    : "cursor-pointer text-zinc-400 hover:bg-white/5 hover:text-zinc-200"
+              }`}
+              // Keep focus in the search input when clicking an option.
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => void execute(cmd)}
+              onMouseEnter={() => {
+                if (selectedIndex !== index) {
                   setSelectedIndex(index);
                   playHoverSound();
-                }}
-              >
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-medium">{cmd.label}</p>
-                  {cmd.description && (
+                }
+              }}
+            >
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-medium">{cmd.label}</p>
+                {cmd.disabledReason ? (
+                  <p className="truncate text-xs text-amber-200/80">{cmd.disabledReason}</p>
+                ) : (
+                  cmd.description && (
                     <p className="truncate text-xs text-zinc-500">{cmd.description}</p>
-                  )}
-                </div>
-                <span className="shrink-0 rounded-md bg-violet-500/10 px-2 py-0.5 font-mono text-[10px] text-violet-400/70">
-                  {cmd.category}
-                </span>
-              </button>
+                  )
+                )}
+              </div>
+              <span className="shrink-0 rounded-md bg-violet-500/10 px-2 py-0.5 font-mono text-[10px] text-violet-400/70">
+                {cmd.category}
+              </span>
             </div>
           ))}
         </div>

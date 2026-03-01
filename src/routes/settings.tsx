@@ -1,6 +1,15 @@
 import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
 import type { I18n } from "@lingui/core";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  Fragment,
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { Trans, useLingui } from "@lingui/react/macro";
 import ReactMarkdown, { type Components } from "react-markdown";
 import changelogMarkdown from "../content/changelog.md?raw";
@@ -96,6 +105,7 @@ import {
   type AcquisitionSource,
 } from "../services/acquisition";
 import { useLocale } from "../i18n";
+import { useIsDesktopLayout } from "../hooks/useIsDesktopLayout";
 import { playHoverSound, playSelectSound } from "../utils/audio";
 import { abbreviateNsfwText } from "../utils/sfwText";
 import {
@@ -672,6 +682,48 @@ export function getVisibleShortcutGroups(
 
 type SettingsSectionId = (typeof SETTINGS_SECTION_IDS)[number];
 
+/**
+ * Controller overrides for a section tab: vertical sidebar on lg+ (up/down between tabs), a
+ * horizontal strip below lg (left/right between tabs, Down/Up left to spatial navigation).
+ */
+function getStripNavAttributes(
+  isDesktopLayout: boolean,
+  previousId: string | undefined,
+  nextId: string | undefined,
+  isFirst: boolean
+): Record<string, string | undefined> {
+  if (isDesktopLayout) {
+    return {
+      "data-controller-up": isFirst ? undefined : previousId,
+      "data-controller-down": nextId,
+    };
+  }
+  return { "data-controller-left": previousId, "data-controller-right": nextId };
+}
+
+type SettingsSidebarGroup = "primary" | "support" | "advanced";
+
+const SETTINGS_SIDEBAR_GROUP_ORDER: readonly SettingsSidebarGroup[] = [
+  "primary",
+  "support",
+  "advanced",
+];
+
+function getSettingsSidebarGroup(sectionId: SettingsSectionId): SettingsSidebarGroup {
+  switch (sectionId) {
+    case "advanced":
+    case "debug":
+    case "experimental":
+      return "advanced";
+    case "help":
+    case "changelog":
+    case "credits":
+      return "support";
+    default:
+      return "primary";
+  }
+}
+
 function normalizeSettingsSectionId(value: unknown): SettingsSectionId | undefined {
   if (typeof value !== "string") return undefined;
   return SETTINGS_SECTION_IDS.find((sectionId) => sectionId === value);
@@ -765,9 +817,27 @@ function toFolderImportMessage(
   return `Folder saved for startup rescans. Nothing importable was found right now. ${summary}`;
 }
 
+/**
+ * Deep-link targets for `/settings?focus=<id>`: selects the owning section, scrolls the card
+ * into view and briefly highlights it.
+ */
+const SETTINGS_FOCUS_TARGETS = {
+  "website-video-cache": { section: "app", elementId: "settings-website-video-cache" },
+} as const satisfies Record<string, { section: SettingsSectionId; elementId: string }>;
+
+type SettingsFocusTarget = keyof typeof SETTINGS_FOCUS_TARGETS;
+
+function normalizeSettingsFocusTarget(value: unknown): SettingsFocusTarget | undefined {
+  if (typeof value !== "string") return undefined;
+  return Object.prototype.hasOwnProperty.call(SETTINGS_FOCUS_TARGETS, value)
+    ? (value as SettingsFocusTarget)
+    : undefined;
+}
+
 export const Route = createFileRoute("/settings")({
   validateSearch: (search: Record<string, unknown>) => ({
     section: normalizeSettingsSectionId(search.section),
+    focus: normalizeSettingsFocusTarget(search.focus),
   }),
   component: SettingsPage,
 });
@@ -1410,9 +1480,10 @@ export function SettingsPage() {
           {
             id: "language",
             type: "select",
-            // KI: Keep the / Language at the end. This is for users to find the setting if they accidentally mistyped the language
-            label: t`Language` + " / Language",
-            description: t`Choose the language used for app labels, dialogs, and safe mode prompts. English stays the default unless the experimental system language option is enabled.`,
+            // KI: Keep the English "/ Language" suffix for non-English UIs so users can find the
+            // setting if they accidentally switched to a language they cannot read.
+            label: locale === "en" ? t`Language` : t`Language` + " / Language",
+            description: t`Language used across the app.`,
             value: locale,
             options: locales.map((entry) => ({ value: entry.code, label: entry.label })),
             onChange: async (next: string) => {
@@ -1611,7 +1682,7 @@ export function SettingsPage() {
       {
         id: "script-enhancement",
         icon: "🎛️",
-        title: t`Auto enhance script`,
+        title: t`Auto-Enhance Scripts`,
         description: t`Choose which playback patterns can run on scripts with enhancement enabled.`,
         settings: [
           {
@@ -1717,7 +1788,7 @@ export function SettingsPage() {
           {
             id: "sfw-mode-enabled",
             type: "toggle",
-            label: t`SFW Mode`,
+            label: t`Safe Mode`,
             description: t`Prevents all media from loading. Videos, images, previews, and booru media are replaced with a placeholder banner. Does not affect gameplay logic.`,
             value: sfwModeEnabled,
             onChange: async (next: boolean) => {
@@ -1733,7 +1804,7 @@ export function SettingsPage() {
             id: "startup-safe-mode-shortcut-enabled",
             type: "toggle",
             label: t`Safe Mode Startup Shortcut`,
-            description: t`When enabled, holding 'S' during the first 5 seconds of app startup will automatically enable SFW Mode. Useful for emergency situations.`,
+            description: t`When enabled, holding 'S' during the first 5 seconds of app startup will automatically enable Safe Mode. Useful for emergency situations.`,
             value: startupSafeModeShortcutEnabled,
             onChange: async (next: boolean) => {
               await trpc.store.set.mutate({
@@ -2003,8 +2074,8 @@ export function SettingsPage() {
       {
         id: "advanced",
         icon: "🔧",
-        title: t`Advanced`,
-        description: t`Technical preferences for power users.`,
+        title: t`External Tools`,
+        description: t`Choose which ffmpeg and yt-dlp binaries the app uses, and check their versions.`,
         settings: [
           {
             id: "videohash-ffmpeg-source",
@@ -2517,8 +2588,12 @@ export function SettingsPage() {
       refreshDebugInfo,
     ]
   );
+  const initialFocusTarget = normalizeSettingsFocusTarget(search.focus);
   const [activeSectionId, setActiveSectionId] = useState<SettingsSectionId>(
-    search.section ?? sections[0]?.id ?? "general"
+    search.section ??
+      (initialFocusTarget ? SETTINGS_FOCUS_TARGETS[initialFocusTarget].section : undefined) ??
+      sections[0]?.id ??
+      "general"
   );
 
   useEffect(() => {
@@ -2544,6 +2619,56 @@ export function SettingsPage() {
   }, [activeSectionId, refreshDebugInfo]);
 
   const activeSection = sections.find((section) => section.id === activeSectionId) ?? sections[0];
+
+  // Everyday sections first, then help/about, then power-user sections at the bottom.
+  const sidebarSections = useMemo(
+    () =>
+      SETTINGS_SIDEBAR_GROUP_ORDER.flatMap((group) =>
+        sections.filter((section) => getSettingsSidebarGroup(section.id) === group)
+      ),
+    [sections]
+  );
+
+  // Below lg the sections are a horizontal strip: D-pad left/right walks the tabs and Down
+  // falls through to the content instead of moving sideways.
+  const isDesktopLayout = useIsDesktopLayout();
+
+  const contentScrollRef = useRef<HTMLDivElement | null>(null);
+  useLayoutEffect(() => {
+    if (contentScrollRef.current) contentScrollRef.current.scrollTop = 0;
+  }, [activeSectionId]);
+
+  // Deep links: /settings?focus=<target> opens the owning section and reveals the card.
+  const focusTarget = normalizeSettingsFocusTarget(search.focus);
+  useEffect(() => {
+    if (!focusTarget) return;
+    // The owning section is selected by the initial activeSectionId state.
+    const target = SETTINGS_FOCUS_TARGETS[focusTarget];
+
+    let cancelled = false;
+    let attempts = 0;
+    let frame = 0;
+    let highlightTimer: number | null = null;
+    const reveal = () => {
+      if (cancelled) return;
+      const element = document.getElementById(target.elementId);
+      if (!element) {
+        if (attempts++ < 30) frame = window.requestAnimationFrame(reveal);
+        return;
+      }
+      element.scrollIntoView?.({ behavior: "smooth", block: "start" });
+      element.setAttribute("data-settings-highlight", "true");
+      highlightTimer = window.setTimeout(() => {
+        element.removeAttribute("data-settings-highlight");
+      }, 2400);
+    };
+    frame = window.requestAnimationFrame(reveal);
+    return () => {
+      cancelled = true;
+      window.cancelAnimationFrame(frame);
+      if (highlightTimer !== null) window.clearTimeout(highlightTimer);
+    };
+  }, [focusTarget]);
 
   const selectSection = useCallback(
     (sectionId: SettingsSectionId) => {
@@ -2925,45 +3050,91 @@ export function SettingsPage() {
 
       <div className="relative z-10 flex h-screen flex-col overflow-hidden lg:flex-row">
         {/* ── Sidebar (vertical on lg+, horizontal strip on small) ── */}
-        <nav className="app-theme-shell-border animate-entrance flex shrink-0 flex-row gap-1 overflow-x-auto border-b bg-zinc-950/70 px-3 py-2 backdrop-blur-xl lg:w-60 lg:flex-col lg:gap-0.5 lg:overflow-x-visible lg:overflow-y-auto lg:border-b-0 lg:border-r lg:px-3 lg:py-6">
-          {/* Title — only visible on lg+ */}
-          <div className="hidden lg:block lg:mb-5 lg:px-3">
-            <p className="app-theme-eyebrow font-[family-name:var(--font-jetbrains-mono)] text-[0.6rem] uppercase tracking-[0.45em]">
-              <Trans>System Config</Trans>
-            </p>
-            <h1 className="app-theme-heading mt-1.5 text-xl font-black tracking-tight">
-              <Trans>Settings</Trans>
-            </h1>
+        <nav className="app-theme-shell-border animate-entrance flex shrink-0 flex-row overflow-hidden border-b bg-zinc-950/70 backdrop-blur-xl lg:w-60 lg:flex-col lg:gap-0.5 lg:overflow-x-visible lg:overflow-y-auto lg:border-b-0 lg:border-r lg:px-3 lg:py-6">
+          {/* Compact Back below lg: fixed beside the tab scroller (not inside it), so controller
+              scrollIntoView can always show the focused tab. The wrapper carries lg:hidden because
+              .settings-sidebar-item sets display:flex on the button. */}
+          <div className="flex shrink-0 items-center self-stretch border-r border-zinc-700/60 px-3 py-2 lg:hidden">
+            <button
+              type="button"
+              data-controller-focus-id="settings-back-compact"
+              data-controller-back="true"
+              onMouseEnter={playHoverSound}
+              onFocus={playHoverSound}
+              onClick={() => {
+                playSelectSound();
+                navigate({ to: "/" });
+              }}
+              className="settings-sidebar-item whitespace-nowrap"
+            >
+              <span aria-hidden="true">←</span>
+              <span>
+                <Trans>Back</Trans>
+              </span>
+            </button>
           </div>
 
-          {sections.map((section, index) => {
-            const active = section.id === activeSectionId;
-            return (
-              <button
-                key={section.id}
-                type="button"
-                data-controller-focus-id={`settings-sidebar-${section.id}`}
-                data-controller-down={
-                  index < sections.length - 1
-                    ? `settings-sidebar-${sections[index + 1].id}`
-                    : undefined
-                }
-                data-controller-up={
-                  index > 0 ? `settings-sidebar-${sections[index - 1].id}` : undefined
-                }
-                onMouseEnter={playHoverSound}
-                onFocus={playHoverSound}
-                onClick={() => {
-                  playSelectSound();
-                  selectSection(section.id);
-                }}
-                className={`settings-sidebar-item whitespace-nowrap ${active ? "is-active" : ""}`}
-              >
-                <span className="settings-sidebar-icon">{section.icon}</span>
-                <span>{section.title}</span>
-              </button>
-            );
-          })}
+          {/* Section tabs: the only horizontally scrolling part below lg (right-edge fade hints at
+              more). On lg+ it is display:contents, so the sidebar layout is unchanged. */}
+          <div className="flex min-w-0 flex-1 flex-row items-center gap-1 overflow-x-auto py-2 pl-2 pr-8 [scroll-padding-inline:0.5rem_2.75rem] [scrollbar-width:thin] [scrollbar-color:rgba(161,161,170,0.35)_transparent] [mask-image:linear-gradient(to_right,black_calc(100%-2rem),transparent)] lg:contents">
+            {/* Title — only visible on lg+ */}
+            <div className="hidden lg:block lg:mb-5 lg:px-3">
+              <p className="app-theme-eyebrow font-[family-name:var(--font-jetbrains-mono)] text-[0.6rem] uppercase tracking-[0.45em]">
+                <Trans>System Config</Trans>
+              </p>
+              <h1 className="app-theme-heading mt-1.5 text-xl font-black tracking-tight">
+                <Trans>Settings</Trans>
+              </h1>
+            </div>
+
+            {sidebarSections.map((section, index) => {
+              const active = section.id === activeSectionId;
+              const group = getSettingsSidebarGroup(section.id);
+              const previousGroup =
+                index > 0 ? getSettingsSidebarGroup(sidebarSections[index - 1].id) : group;
+              const startsGroup = index > 0 && group !== previousGroup;
+              return (
+                <Fragment key={section.id}>
+                  {startsGroup && (
+                    <div
+                      className="settings-sidebar-group-label shrink-0 self-center border-l border-white/10 pl-2 lg:mt-4 lg:mb-1 lg:self-auto lg:border-l-0 lg:border-t lg:px-3 lg:pt-3 lg:pl-3"
+                      aria-hidden={group === "support"}
+                    >
+                      {group === "advanced" ? (
+                        <span className="hidden font-[family-name:var(--font-jetbrains-mono)] text-[0.6rem] uppercase tracking-[0.3em] text-zinc-500 lg:inline">
+                          <Trans>Advanced</Trans>
+                        </span>
+                      ) : null}
+                    </div>
+                  )}
+                  <button
+                    type="button"
+                    data-controller-focus-id={`settings-sidebar-${section.id}`}
+                    {...getStripNavAttributes(
+                      isDesktopLayout,
+                      index > 0
+                        ? `settings-sidebar-${sidebarSections[index - 1].id}`
+                        : "settings-back-compact",
+                      index < sidebarSections.length - 1
+                        ? `settings-sidebar-${sidebarSections[index + 1].id}`
+                        : undefined,
+                      index === 0
+                    )}
+                    onMouseEnter={playHoverSound}
+                    onFocus={playHoverSound}
+                    onClick={() => {
+                      playSelectSound();
+                      selectSection(section.id);
+                    }}
+                    className={`settings-sidebar-item whitespace-nowrap ${active ? "is-active" : ""} ${group === "primary" ? "" : "opacity-80 hover:opacity-100"}`}
+                  >
+                    <span className="settings-sidebar-icon">{section.icon}</span>
+                    <span>{section.title}</span>
+                  </button>
+                </Fragment>
+              );
+            })}
+          </div>
 
           {/* Back button — sidebar footer */}
           <div className="hidden lg:mt-auto lg:block lg:px-1 lg:pt-4">
@@ -2980,7 +3151,10 @@ export function SettingsPage() {
         </nav>
 
         {/* ── Content area ── */}
-        <div className="flex-1 overflow-y-auto px-4 py-6 sm:px-8 lg:px-10 lg:py-8">
+        <div
+          ref={contentScrollRef}
+          className="flex-1 overflow-y-auto px-4 py-6 sm:px-8 lg:px-10 lg:py-8"
+        >
           <main className="parallax-ui-none mx-auto flex w-full max-w-3xl flex-col gap-5">
             {/* Section header */}
             {activeSection && (
@@ -2999,7 +3173,6 @@ export function SettingsPage() {
             >
               {activeSection && activeSection.id === "sources" ? (
                 <>
-                  <SettingsSectionCard section={activeSection} loading={isInitialLoading} />
                   <EroScriptsSettingsCard
                     status={eroscriptsLoginStatus}
                     message={eroscriptsAuthMessage}
@@ -3019,6 +3192,8 @@ export function SettingsPage() {
                     }}
                   />
                   <SourceIntegrationsCard />
+                  {/* Stash sync options sit below the sources they configure. */}
+                  <SettingsSectionCard section={activeSection} loading={isInitialLoading} />
                   <AcquisitionSourcesCard />
                   <AutoScanFoldersCard
                     folders={autoScanFolders}
@@ -3189,11 +3364,7 @@ export function SettingsPage() {
                     enabled={scriptEnhancementEnabled}
                     patterns={enhancementPatterns}
                   />
-                  <SettingsSectionCard
-                    section={activeSection}
-                    loading={isInitialLoading}
-                    showHeading={false}
-                  />
+                  <SettingsSectionCard section={activeSection} loading={isInitialLoading} />
                 </>
               ) : activeSection && activeSection.id === "advanced" ? (
                 <>
@@ -3252,18 +3423,6 @@ export function SettingsPage() {
               ) : activeSection ? (
                 <SettingsSectionCard section={activeSection} loading={isInitialLoading} />
               ) : null}
-            </div>
-
-            {/* Back button — visible only on small viewports */}
-            <div className="mx-auto grid w-full max-w-md grid-cols-1 gap-2 pb-6 lg:hidden">
-              <MenuButton
-                label={t`Back to Main Menu`}
-                onHover={playHoverSound}
-                onClick={() => {
-                  playSelectSound();
-                  navigate({ to: "/" });
-                }}
-              />
             </div>
           </main>
         </div>
@@ -4136,6 +4295,7 @@ function WebsiteVideoCacheScanCard() {
   const { t } = useLingui();
   const [scanStatus, setScanStatus] = useState<WebsiteVideoScanStatus | null>(null);
   const [isStarting, setIsStarting] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   useEffect(() => {
     let mounted = true;
@@ -4178,11 +4338,17 @@ function WebsiteVideoCacheScanCard() {
   const handleStartScan = async () => {
     if (isStarting) return;
     setIsStarting(true);
+    setActionError(null);
     playSelectSound();
     try {
       await db.webVideoCache.startScanManual();
     } catch (error) {
       console.error("Failed to start website video cache scan", error);
+      setActionError(
+        error instanceof Error && error.message
+          ? t`Couldn't start caching: ${error.message}`
+          : t`Couldn't start caching. Try again in a moment.`
+      );
     } finally {
       setIsStarting(false);
     }
@@ -4190,14 +4356,27 @@ function WebsiteVideoCacheScanCard() {
 
   const handleAbortScan = async () => {
     playSelectSound();
+    setActionError(null);
     try {
       await db.webVideoCache.abortScan();
     } catch (error) {
       console.error("Failed to abort website video cache scan", error);
+      setActionError(t`Couldn't stop caching. Try again in a moment.`);
     }
   };
 
   const isRunning = scanStatus?.state === "running";
+  const failedCount = scanStatus ? Math.max(scanStatus.failedCount ?? 0, 0) : 0;
+  const finishedWithFailures = scanStatus?.state === "done" && failedCount > 0;
+  // The scanner records a scan-wide failure as an error entry with resourceId "scan".
+  const SCAN_WIDE_ERROR_ID = "scan";
+  const scanWideError =
+    scanStatus?.state === "error"
+      ? (scanStatus.errors.find((entry) => entry.resourceId === SCAN_WIDE_ERROR_ID)?.reason ?? null)
+      : null;
+  const videoErrors = scanStatus
+    ? scanStatus.errors.filter((entry) => entry.resourceId !== SCAN_WIDE_ERROR_ID)
+    : [];
   const progress =
     scanStatus && scanStatus.totalCount > 0
       ? (scanStatus.completedCount / scanStatus.totalCount) * 100
@@ -4205,7 +4384,8 @@ function WebsiteVideoCacheScanCard() {
 
   return (
     <section
-      className="animate-entrance rounded-3xl border border-purple-400/25 bg-zinc-950/55 p-5 backdrop-blur-xl"
+      id="settings-website-video-cache"
+      className="animate-entrance scroll-mt-6 rounded-3xl border border-purple-400/25 bg-zinc-950/55 p-5 backdrop-blur-xl transition-shadow duration-500 data-[settings-highlight=true]:border-amber-300/60 data-[settings-highlight=true]:shadow-[0_0_0_3px_rgba(251,191,36,0.35)]"
       style={{ animationDelay: "0.11s" }}
     >
       <div className="mb-4">
@@ -4264,25 +4444,78 @@ function WebsiteVideoCacheScanCard() {
             <div className="mb-3 flex items-center gap-2">
               <span
                 className={`rounded-full border px-3 py-1 text-xs font-semibold uppercase tracking-[0.18em] ${
-                  scanStatus.state === "done"
-                    ? "border-emerald-300/40 bg-emerald-500/15 text-emerald-100"
-                    : scanStatus.state === "aborted"
-                      ? "border-amber-300/40 bg-amber-500/15 text-amber-100"
-                      : "border-rose-300/40 bg-rose-500/15 text-rose-100"
+                  finishedWithFailures
+                    ? "border-amber-300/40 bg-amber-500/15 text-amber-100"
+                    : scanStatus.state === "done"
+                      ? "border-emerald-300/40 bg-emerald-500/15 text-emerald-100"
+                      : scanStatus.state === "aborted"
+                        ? "border-amber-300/40 bg-amber-500/15 text-amber-100"
+                        : "border-rose-300/40 bg-rose-500/15 text-rose-100"
                 }`}
               >
-                {scanStatus.state === "done"
-                  ? t`Complete`
-                  : scanStatus.state === "aborted"
-                    ? t`Aborted`
-                    : t`Error`}
+                {finishedWithFailures
+                  ? t`Finished with failures`
+                  : scanStatus.state === "done"
+                    ? t`Complete`
+                    : scanStatus.state === "aborted"
+                      ? t`Aborted`
+                      : t`Error`}
               </span>
               <span className="font-[family-name:var(--font-jetbrains-mono)] text-xs text-zinc-400">
                 <Trans>{scanStatus.completedCount} cached</Trans>
-                {scanStatus.skippedCount > 0 && <span>, {scanStatus.skippedCount} failed</span>}
+                {failedCount > 0 && (
+                  <span>
+                    , <Trans>{failedCount} failed</Trans>
+                  </span>
+                )}
               </span>
             </div>
           )}
+
+        {!isRunning && scanStatus?.state === "error" && (
+          <p
+            role="alert"
+            className="mb-3 rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-sm text-rose-100"
+          >
+            {scanWideError
+              ? t`Caching stopped: ${scanWideError}`
+              : t`Caching stopped because of an unexpected error.`}
+          </p>
+        )}
+
+        {!isRunning && failedCount > 0 && videoErrors.length > 0 && (
+          <details className="group mb-3 rounded-xl border border-amber-300/20 bg-amber-500/5">
+            <summary className="flex cursor-pointer items-center justify-between gap-3 px-3 py-2 text-sm text-amber-100">
+              <span>
+                <Trans>Show failed videos ({failedCount})</Trans>
+              </span>
+              <span
+                aria-hidden="true"
+                className="text-xs text-amber-200/70 transition-transform group-open:rotate-180"
+              >
+                ▾
+              </span>
+            </summary>
+            <ul className="max-h-60 space-y-2 overflow-y-auto border-t border-amber-300/15 px-3 py-2">
+              {videoErrors.map((entry) => (
+                <li key={`${entry.resourceId}-${entry.url}`} className="text-xs">
+                  <p className="truncate font-semibold text-zinc-100" title={entry.url}>
+                    {entry.roundName}
+                  </p>
+                  <p className="text-zinc-400">{entry.reason}</p>
+                </li>
+              ))}
+              {failedCount > videoErrors.length ? (
+                <li className="text-xs text-zinc-500">
+                  {(() => {
+                    const hiddenCount = failedCount - videoErrors.length;
+                    return t`…and ${hiddenCount} more`;
+                  })()}
+                </li>
+              ) : null}
+            </ul>
+          </details>
+        )}
 
         {!isRunning && scanStatus?.state === "idle" && (
           <div className="mb-3 flex items-center gap-2">
@@ -4306,7 +4539,13 @@ function WebsiteVideoCacheScanCard() {
                 : "border-violet-300/60 bg-violet-500/30 text-violet-100 hover:border-violet-200/80 hover:bg-violet-500/45"
             }`}
           >
-            {isStarting ? t`Starting...` : isRunning ? t`Caching...` : t`Cache Now`}
+            {isStarting
+              ? t`Starting...`
+              : isRunning
+                ? t`Caching...`
+                : (failedCount > 0 && scanStatus?.state !== "idle") || scanStatus?.state === "error"
+                  ? t`Retry caching`
+                  : t`Cache Now`}
           </button>
 
           {isRunning && (
@@ -4319,6 +4558,14 @@ function WebsiteVideoCacheScanCard() {
             </button>
           )}
         </div>
+        {actionError ? (
+          <p
+            role="alert"
+            className="mt-3 rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-1.5 text-xs text-rose-200"
+          >
+            {actionError}
+          </p>
+        ) : null}
       </div>
     </section>
   );
@@ -4330,16 +4577,19 @@ function AppUpdateCard({ appUpdate }: { appUpdate: ReturnType<typeof useAppUpdat
   const [isLoadingChannel, setIsLoadingChannel] = useState(true);
   const [isSavingChannel, setIsSavingChannel] = useState(false);
   const [channelError, setChannelError] = useState<string | null>(null);
-  const statusTone =
-    appUpdate.state.status === "update_available"
+  const updatesUnavailable = Boolean(appUpdate.isUnavailable);
+  const statusTone = updatesUnavailable
+    ? "border-zinc-600/40 bg-black/35 text-zinc-200"
+    : appUpdate.state.status === "update_available"
       ? "border-amber-300/30 bg-amber-500/10 text-amber-100"
       : appUpdate.state.status === "up_to_date"
         ? "border-emerald-300/30 bg-emerald-500/10 text-emerald-100"
         : appUpdate.state.status === "error"
           ? "border-rose-300/30 bg-rose-500/10 text-rose-100"
           : "border-zinc-600/40 bg-black/35 text-zinc-200";
-  const statusLabel =
-    appUpdate.state.status === "checking"
+  const statusLabel = updatesUnavailable
+    ? t`Not Available`
+    : appUpdate.state.status === "checking"
       ? t`Checking`
       : appUpdate.state.status === "update_available"
         ? t`Update Available`
@@ -4401,11 +4651,13 @@ function AppUpdateCard({ appUpdate }: { appUpdate: ReturnType<typeof useAppUpdat
         <h2 className="text-lg font-extrabold tracking-tight text-violet-100">
           <Trans>Updates</Trans>
         </h2>
-        <p className="mt-1 text-sm text-zinc-300">
-          <Trans>
-            Check for new releases or open the latest available download for this build.
-          </Trans>
-        </p>
+        {updatesUnavailable ? null : (
+          <p className="mt-1 text-sm text-zinc-300">
+            <Trans>
+              Check for new releases or open the latest available download for this build.
+            </Trans>
+          </p>
+        )}
       </div>
 
       <div className={`rounded-2xl border p-4 ${statusTone}`} onMouseEnter={playHoverSound}>
@@ -4413,11 +4665,11 @@ function AppUpdateCard({ appUpdate }: { appUpdate: ReturnType<typeof useAppUpdat
           <div>
             <p className="font-semibold text-current">{statusLabel}</p>
             <p className="mt-1 text-sm text-current/80">{appUpdate.systemMessage}</p>
-            <div className="mt-3 space-y-1 text-xs font-[family-name:var(--font-jetbrains-mono)] uppercase tracking-[0.16em] text-current/80">
+            <div className="mt-3 space-y-1 text-xs font-[family-name:var(--font-jetbrains-mono)] text-current/80">
               <div>
                 <Trans>Installed</Trans> v{appUpdate.state.currentVersion}
               </div>
-              {appUpdate.state.latestVersion ? (
+              {appUpdate.state.latestVersion && !updatesUnavailable ? (
                 <div>
                   <Trans>Latest</Trans> v{appUpdate.state.latestVersion}
                 </div>
@@ -4425,42 +4677,55 @@ function AppUpdateCard({ appUpdate }: { appUpdate: ReturnType<typeof useAppUpdat
             </div>
           </div>
 
-          <div className="flex w-full flex-col gap-2 sm:w-56">
-            <GameDropdown
-              label={t`Channel`}
-              value={updateChannel}
-              options={[
-                { value: "none", label: t`None (updates disabled)` },
-                { value: "release", label: t`Release` },
-                { value: "prerelease", label: t`Prerelease` },
-              ]}
-              disabled={isLoadingChannel || isSavingChannel || appUpdate.isBusy}
-              onHoverSfx={playHoverSound}
-              onSelectSfx={playSelectSound}
-              onChange={(value) => void changeUpdateChannel(normalizeUpdateChannel(value))}
-            />
-            <button
-              type="button"
-              disabled={updateChannel === "none" || appUpdate.isBusy || isSavingChannel}
-              onClick={() => {
-                playSelectSound();
-                void appUpdate.triggerPrimaryAction();
-              }}
-              className={`rounded-xl border px-4 py-2 text-sm font-semibold transition-all duration-200 ${
-                updateChannel === "none" || appUpdate.isBusy || isSavingChannel
-                  ? "cursor-not-allowed border-zinc-600 bg-zinc-800 text-zinc-500"
-                  : "border-violet-300/60 bg-violet-500/30 text-violet-100 hover:border-violet-200/80 hover:bg-violet-500/45"
-              }`}
-            >
-              {isSavingChannel
-                ? t`Saving...`
-                : updateChannel === "none"
-                  ? t`Updates Disabled`
-                  : appUpdate.actionLabel}
-            </button>
-          </div>
+          {/* Without an update feed the channel only matters for multiplayer, which is
+              blocked while it is "none" — keep it reachable only in that case. */}
+          {updatesUnavailable && updateChannel !== "none" ? null : (
+            <div className="flex w-full flex-col gap-2 sm:w-56">
+              <GameDropdown
+                label={updatesUnavailable ? t`Multiplayer access` : t`Channel`}
+                value={updateChannel}
+                options={[
+                  { value: "none", label: t`None (updates disabled)` },
+                  { value: "release", label: t`Release` },
+                  { value: "prerelease", label: t`Prerelease` },
+                ]}
+                disabled={isLoadingChannel || isSavingChannel || appUpdate.isBusy}
+                onHoverSfx={playHoverSound}
+                onSelectSfx={playSelectSound}
+                onChange={(value) => void changeUpdateChannel(normalizeUpdateChannel(value))}
+              />
+              {updatesUnavailable ? null : (
+                <button
+                  type="button"
+                  disabled={updateChannel === "none" || appUpdate.isBusy || isSavingChannel}
+                  onClick={() => {
+                    playSelectSound();
+                    void appUpdate.triggerPrimaryAction();
+                  }}
+                  className={`rounded-xl border px-4 py-2 text-sm font-semibold transition-all duration-200 ${
+                    updateChannel === "none" || appUpdate.isBusy || isSavingChannel
+                      ? "cursor-not-allowed border-zinc-600 bg-zinc-800 text-zinc-500"
+                      : "border-violet-300/60 bg-violet-500/30 text-violet-100 hover:border-violet-200/80 hover:bg-violet-500/45"
+                  }`}
+                >
+                  {isSavingChannel
+                    ? t`Saving...`
+                    : updateChannel === "none"
+                      ? t`Updates Disabled`
+                      : appUpdate.actionLabel}
+                </button>
+              )}
+            </div>
+          )}
         </div>
-        {updateChannel === "prerelease" ? (
+        {updatesUnavailable && updateChannel === "none" ? (
+          <p className="mt-3 text-sm text-zinc-300">
+            <Trans>
+              Multiplayer needs a release channel. Choose Release or Prerelease to enable it.
+            </Trans>
+          </p>
+        ) : null}
+        {updateChannel === "prerelease" && !updatesUnavailable ? (
           <div
             role="alert"
             className="mt-3 rounded-xl border border-amber-400/40 bg-amber-500/10 px-3 py-2 text-sm text-amber-100 animate-entrance"
@@ -4471,7 +4736,7 @@ function AppUpdateCard({ appUpdate }: { appUpdate: ReturnType<typeof useAppUpdat
             </Trans>
           </div>
         ) : null}
-        {updateChannel === "none" ? (
+        {updateChannel === "none" && !updatesUnavailable ? (
           <div
             role="alert"
             className="mt-3 rounded-xl border border-amber-400/40 bg-amber-500/10 px-3 py-2 text-sm text-amber-100 animate-entrance"
@@ -4508,7 +4773,7 @@ function OnboardingCard() {
         <p className="mt-1 text-sm text-zinc-300">
           <Trans>
             Run the guided introduction again if you want a refresher on play modes, content
-            installs, editors, Handy setup, music, and booru search.
+            installs, editors, haptics setup, music, and booru search.
           </Trans>
         </p>
       </div>
@@ -4605,6 +4870,19 @@ function HardwareSettingsCard({
     formatHandyStrokeBoundPercent(strokeMax)
   );
   const [testAnimationNowMs, setTestAnimationNowMs] = useState(() => performance.now());
+  // Keep optional tuning tucked away unless a non-default value is in use (or required).
+  const advancedDeviceSettingsRequired =
+    useCustomApiKey ||
+    (provider === "thehandy" && DEFAULT_THEHANDY_APP_API_KEY.trim().length === 0) ||
+    !funscriptRateLimitEnabled ||
+    funscriptMaxRate !== DEFAULT_FUNSCRIPT_MAX_RATE ||
+    funscriptRdpEpsilon !== DEFAULT_FUNSCRIPT_RDP_EPSILON;
+  // null = follow the default (open when required); otherwise the user's explicit choice.
+  const [advancedDeviceSettingsUserOpen, setAdvancedDeviceSettingsUserOpen] = useState<
+    boolean | null
+  >(null);
+  const advancedDeviceSettingsOpen =
+    advancedDeviceSettingsUserOpen ?? advancedDeviceSettingsRequired;
 
   useEffect(() => {
     queueMicrotask(() => {
@@ -4680,16 +4958,7 @@ function HardwareSettingsCard({
       className="animate-entrance rounded-3xl border border-purple-400/25 bg-zinc-950/55 p-5 backdrop-blur-xl"
       style={{ animationDelay: "0.08s" }}
     >
-      <div className="mb-4">
-        <h2 className="text-lg font-extrabold tracking-tight text-violet-100">{section.title}</h2>
-        <p className="mt-1 text-sm text-zinc-300">{section.description}</p>
-      </div>
-
       <div className="space-y-3">
-        {section.settings.map((setting) => (
-          <SettingRow key={setting.id} setting={setting} disabled={loading} />
-        ))}
-
         <div
           className="rounded-2xl border border-violet-300/25 bg-black/35 p-4 transition-colors duration-200 hover:border-violet-300/45"
           onMouseEnter={playHoverSound}
@@ -4713,54 +4982,6 @@ function HardwareSettingsCard({
           </div>
 
           <div className="space-y-4 text-left">
-            {!loading && !hideDeviceGuideButton && <CompatibleDevices />}
-            <p className="rounded-lg border border-cyan-300/15 bg-cyan-500/5 px-3 py-2 text-xs text-cyan-100/80">
-              <Trans>
-                Every device category can be driven and tuned individually, even while all devices
-                run at the same time.
-              </Trans>
-            </p>
-            {deviceSlots.length > 0 ? (
-              <div className="space-y-2 rounded-xl border border-white/10 bg-black/20 p-3">
-                <p className="text-xs font-semibold uppercase tracking-[0.18em] text-zinc-300">
-                  <Trans>Configured devices</Trans> ({deviceSlots.length})
-                </p>
-                {deviceSlots.map((device) => (
-                  <div
-                    key={device.id}
-                    className="flex items-center justify-between gap-3 rounded-lg border border-white/10 bg-white/5 px-3 py-2"
-                  >
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-semibold text-white">{device.label}</p>
-                      <p className="text-[11px] uppercase tracking-wider text-zinc-400">
-                        {device.config.provider}
-                      </p>
-                    </div>
-                    <div className="flex gap-2">
-                      <button
-                        type="button"
-                        onClick={() => selectDevice(device.id)}
-                        className={`rounded-lg border px-2.5 py-1.5 text-xs font-semibold ${
-                          selectedDeviceId === device.id
-                            ? "border-cyan-300/50 bg-cyan-500/20 text-cyan-100"
-                            : "border-white/15 bg-white/5 text-zinc-200 hover:bg-white/10"
-                        }`}
-                      >
-                        <Trans>Tune</Trans>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => void removeDevice(device.id)}
-                        className="rounded-lg border border-rose-400/35 bg-rose-500/10 px-2.5 py-1.5 text-xs font-semibold text-rose-200 hover:bg-rose-500/20"
-                      >
-                        <Trans>Remove</Trans>
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            ) : null}
-
             <div className="grid gap-2 sm:grid-cols-3">
               <button
                 type="button"
@@ -4810,7 +5031,7 @@ function HardwareSettingsCard({
             ) : provider === "intiface" ? (
               <div className="rounded-xl border border-cyan-400/25 bg-cyan-500/10 p-4">
                 <div className="mb-4 rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm text-amber-200">
-                  <p className="font-bold uppercase tracking-wider">
+                  <p className="font-semibold">
                     <Trans>Experimental Support</Trans>
                   </p>
                   <p className="mt-1">
@@ -4822,7 +5043,7 @@ function HardwareSettingsCard({
                   </p>
                 </div>
                 <div className="mb-4 rounded-xl border border-rose-500/40 bg-rose-500/10 p-4 text-sm text-rose-200">
-                  <p className="font-bold uppercase tracking-wider">
+                  <p className="font-semibold">
                     <Trans>Intiface Central 3.0+ Required</Trans>
                   </p>
                   <p className="mt-1">
@@ -4842,7 +5063,7 @@ function HardwareSettingsCard({
                 </div>
                 <div className="flex flex-col gap-2">
                   <label
-                    className="ml-1 font-[family-name:var(--font-jetbrains-mono)] text-xs font-bold uppercase tracking-wider text-zinc-300"
+                    className="ml-1 text-sm font-medium text-zinc-200"
                     htmlFor="settings-intiface-websocket-url"
                   >
                     <Trans>Intiface WebSocket URL</Trans>
@@ -4863,7 +5084,7 @@ function HardwareSettingsCard({
                     </Trans>
                   </p>
                   <label
-                    className="ml-1 mt-2 font-[family-name:var(--font-jetbrains-mono)] text-xs font-bold uppercase tracking-wider text-zinc-300"
+                    className="ml-1 mt-2 text-sm font-medium text-zinc-200"
                     htmlFor="settings-intiface-device-index"
                   >
                     <Trans>Device index</Trans>
@@ -4884,50 +5105,13 @@ function HardwareSettingsCard({
                       {intifaceDeviceIndex !== null ? `#${intifaceDeviceIndex}` : ""}
                     </p>
                   ) : null}
-                  <div className="mt-2">
-                    <label
-                      className="mb-2 block font-[family-name:var(--font-jetbrains-mono)] text-[10px] font-semibold uppercase tracking-[0.24em] text-cyan-100/70"
-                      htmlFor="settings-intiface-vibration-sensitivity"
-                    >
-                      <Trans>Vibration Sensitivity</Trans>
-                    </label>
-                    <input
-                      id="settings-intiface-vibration-sensitivity"
-                      type="range"
-                      min={INTIFACE_VIBRATION_SENSITIVITY_MIN}
-                      max={INTIFACE_VIBRATION_SENSITIVITY_MAX}
-                      step={INTIFACE_VIBRATION_SENSITIVITY_STEP}
-                      value={intifaceVibrationSensitivity}
-                      aria-label={t`Intiface vibration sensitivity`}
-                      onChange={(event) => {
-                        const next = Number(event.target.value);
-                        if (!Number.isFinite(next)) return;
-                        setIntifaceVibrationSensitivity(
-                          Math.max(
-                            INTIFACE_VIBRATION_SENSITIVITY_MIN,
-                            Math.min(INTIFACE_VIBRATION_SENSITIVITY_MAX, next)
-                          )
-                        );
-                      }}
-                      className="w-full accent-cyan-500"
-                    />
-                    <p className="ml-1 text-xs text-zinc-400">
-                      <Trans>
-                        Only affects vibration-only toys. Higher values map funscript stroke speed
-                        to stronger vibration.
-                      </Trans>{" "}
-                      <span className="font-[family-name:var(--font-jetbrains-mono)] text-cyan-100">
-                        {intifaceVibrationSensitivity.toFixed(2)}x
-                      </span>
-                    </p>
-                  </div>
                 </div>
               </div>
             ) : (
               <>
                 <div className="flex flex-col gap-2">
                   <label
-                    className="ml-1 font-[family-name:var(--font-jetbrains-mono)] text-xs font-bold uppercase tracking-wider text-zinc-300"
+                    className="ml-1 text-sm font-medium text-zinc-200"
                     htmlFor="settings-handy-connection-key"
                   >
                     <Trans>Connection Key / Channel Ref</Trans>
@@ -4941,202 +5125,16 @@ function HardwareSettingsCard({
                     disabled={isConnecting}
                     className="rounded-xl border border-zinc-700 bg-zinc-950 px-4 py-3 text-white outline-none transition-all focus:border-purple-500 focus:ring-1 focus:ring-purple-500 disabled:opacity-50"
                   />
-                </div>
 
-                <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-sm font-[family-name:var(--font-jetbrains-mono)] text-amber-200">
-                  <Trans>Only firmware version 4 and up is supported.</Trans>
-                </div>
-
-                <div className="rounded-xl border border-cyan-400/25 bg-cyan-500/10 p-4">
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div>
-                      <p className="font-[family-name:var(--font-jetbrains-mono)] text-xs uppercase tracking-[0.22em] text-cyan-200/80">
-                        <Trans>App Key</Trans>
-                      </p>
-                      <p className="mt-1 text-sm text-cyan-50">
-                        {useCustomApiKey
-                          ? t`Using your custom TheHandy app key.`
-                          : t`Using the built-in TheHandy app key automatically.`}
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      disabled={isConnecting}
-                      onClick={() => {
-                        setUseCustomApiKey((current) => {
-                          const next = !current;
-                          if (!next) {
-                            setInputApiKeyOverride("");
-                          }
-                          return next;
-                        });
-                      }}
-                      className="rounded-lg border border-cyan-300/40 bg-cyan-500/15 px-3 py-2 text-xs font-semibold uppercase tracking-[0.15em] text-cyan-100 transition-colors hover:bg-cyan-500/25 disabled:cursor-not-allowed disabled:opacity-50"
-                    >
-                      {useCustomApiKey ? t`Use Built-In` : t`Use Custom`}
-                    </button>
-                  </div>
-
-                  {useCustomApiKey ? (
-                    <div className="mt-4 flex flex-col gap-2">
-                      <label
-                        className="ml-1 font-[family-name:var(--font-jetbrains-mono)] text-xs font-bold uppercase tracking-wider text-zinc-300"
-                        htmlFor="settings-handy-api-key"
-                      >
-                        <Trans>Application ID</Trans>
-                      </label>
-                      <input
-                        id="settings-handy-api-key"
-                        type="password"
-                        value={inputApiKeyOverride}
-                        onChange={(event) => setInputApiKeyOverride(event.target.value)}
-                        placeholder={t`Enter your Handy application ID`}
-                        disabled={isConnecting}
-                        className="rounded-xl border border-zinc-700 bg-zinc-950 px-4 py-3 text-white outline-none transition-all focus:border-purple-500 focus:ring-1 focus:ring-purple-500 disabled:opacity-50"
-                      />
-                      <a
-                        href={HANDY_USER_PORTAL_URL}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="mt-1 inline-flex w-fit items-center justify-center rounded-lg border border-cyan-300/40 bg-cyan-500/15 px-3 py-2 text-xs font-semibold uppercase tracking-[0.15em] text-cyan-100 transition-colors hover:bg-cyan-500/25"
-                      >
-                        <Trans>Open Handy User Portal</Trans>
-                      </a>
-                      <p className="ml-1 text-xs text-zinc-400">
-                        <Trans>
-                          Do not use your access token here. Create or select an app at Handy and
-                          paste the application ID instead.
-                        </Trans>
-                      </p>
-                      <p className="ml-1 text-xs text-zinc-400">
-                        <Trans>
-                          Leave custom mode off unless you explicitly want to override the built-in
-                          app identity.
-                        </Trans>
-                      </p>
-                    </div>
-                  ) : (
-                    <p className="mt-3 text-xs text-zinc-400">
-                      <Trans>
-                        Built-in key loaded. Override only if you need a different app identity.
-                      </Trans>
-                    </p>
-                  )}
+                  <p className="ml-1 text-xs text-amber-200/90">
+                    <Trans>Only firmware version 4 and up is supported.</Trans>
+                  </p>
                 </div>
               </>
             )}
 
-            {provider !== "tcode" && provider !== "multifunplayer" ? (
-              <div className="rounded-xl border border-cyan-400/25 bg-cyan-500/10 p-4">
-                <div className="flex items-center justify-between gap-4">
-                  <div>
-                    <p className="font-[family-name:var(--font-jetbrains-mono)] text-xs font-bold uppercase tracking-wider text-cyan-100">
-                      <Trans>Limit fast funscripts</Trans>
-                    </p>
-                    <p className="mt-1 text-xs text-zinc-300">
-                      <Trans>
-                        Keeps demanding scripts within a Handy-compatible movement rate. Disable
-                        only if the device or another application handles speed limiting; fast
-                        scripts may stutter or stop.
-                      </Trans>
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-label={t`Limit fast funscripts`}
-                    aria-checked={funscriptRateLimitEnabled}
-                    onClick={() => {
-                      playSelectSound();
-                      void setFunscriptRateLimitEnabled(!funscriptRateLimitEnabled);
-                    }}
-                    className={`relative h-7 w-14 shrink-0 overflow-hidden rounded-full border transition-all duration-200 ${funscriptRateLimitEnabled ? "border-cyan-300/80 bg-cyan-500/50 shadow-[0_0_20px_rgba(34,211,238,0.35)]" : "border-zinc-600 bg-zinc-800"}`}
-                  >
-                    <span
-                      className={`absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-white shadow-md transition-transform duration-200 ${funscriptRateLimitEnabled ? "translate-x-7" : "translate-x-0"}`}
-                    />
-                  </button>
-                </div>
-
-                <div
-                  className={`mt-4 grid gap-3 border-t border-cyan-300/15 pt-4 sm:grid-cols-2 ${funscriptRateLimitEnabled ? "" : "opacity-50"}`}
-                >
-                  <label className="flex flex-col gap-1.5 text-xs text-zinc-300">
-                    <span className="font-[family-name:var(--font-jetbrains-mono)] font-bold uppercase tracking-wider">
-                      <Trans>Maximum movement rate (%/s)</Trans>
-                    </span>
-                    <input
-                      aria-label={t`Maximum movement rate`}
-                      type="number"
-                      min={FUNSCRIPT_MAX_RATE_MIN}
-                      max={FUNSCRIPT_MAX_RATE_MAX}
-                      step={10}
-                      value={inputFunscriptMaxRate}
-                      disabled={!funscriptRateLimitEnabled}
-                      onChange={(event) => setInputFunscriptMaxRate(event.target.value)}
-                      onBlur={() => {
-                        const nextMaxRate = normalizeFunscriptMaxRate(inputFunscriptMaxRate);
-                        const nextRdpEpsilon =
-                          normalizeFunscriptRdpEpsilon(inputFunscriptRdpEpsilon);
-                        setInputFunscriptMaxRate(String(nextMaxRate));
-                        setInputFunscriptRdpEpsilon(String(nextRdpEpsilon));
-                        void setFunscriptRateLimitSettings(nextMaxRate, nextRdpEpsilon);
-                      }}
-                      className="rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-white outline-none focus:border-cyan-400 disabled:cursor-not-allowed"
-                    />
-                    <span className="text-zinc-500">
-                      <Trans>Maximum physical travel per second. Default: 400.</Trans>
-                    </span>
-                  </label>
-                  <label className="flex flex-col gap-1.5 text-xs text-zinc-300">
-                    <span className="font-[family-name:var(--font-jetbrains-mono)] font-bold uppercase tracking-wider">
-                      <Trans>Simplification tolerance</Trans>
-                    </span>
-                    <input
-                      aria-label={t`Simplification tolerance`}
-                      type="number"
-                      min={FUNSCRIPT_RDP_EPSILON_MIN}
-                      max={FUNSCRIPT_RDP_EPSILON_MAX}
-                      step={0.1}
-                      value={inputFunscriptRdpEpsilon}
-                      disabled={!funscriptRateLimitEnabled}
-                      onChange={(event) => setInputFunscriptRdpEpsilon(event.target.value)}
-                      onBlur={() => {
-                        const nextMaxRate = normalizeFunscriptMaxRate(inputFunscriptMaxRate);
-                        const nextRdpEpsilon =
-                          normalizeFunscriptRdpEpsilon(inputFunscriptRdpEpsilon);
-                        setInputFunscriptMaxRate(String(nextMaxRate));
-                        setInputFunscriptRdpEpsilon(String(nextRdpEpsilon));
-                        void setFunscriptRateLimitSettings(nextMaxRate, nextRdpEpsilon);
-                      }}
-                      className="rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-white outline-none focus:border-cyan-400 disabled:cursor-not-allowed"
-                    />
-                    <span className="text-zinc-500">
-                      <Trans>Higher values remove more tiny movements. Default: 1.</Trans>
-                    </span>
-                  </label>
-                </div>
-                <button
-                  type="button"
-                  disabled={!funscriptRateLimitEnabled}
-                  onClick={() => {
-                    playSelectSound();
-                    setInputFunscriptMaxRate(String(DEFAULT_FUNSCRIPT_MAX_RATE));
-                    setInputFunscriptRdpEpsilon(String(DEFAULT_FUNSCRIPT_RDP_EPSILON));
-                    void setFunscriptRateLimitSettings(
-                      DEFAULT_FUNSCRIPT_MAX_RATE,
-                      DEFAULT_FUNSCRIPT_RDP_EPSILON
-                    );
-                  }}
-                  className="mt-3 rounded-lg border border-zinc-600 bg-zinc-900/70 px-3 py-2 text-xs font-semibold uppercase tracking-wider text-zinc-300 transition-colors hover:border-cyan-400/60 hover:text-cyan-100 disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                  <Trans>Reset limiter defaults</Trans>
-                </button>
-              </div>
-            ) : null}
-
             {provider === "thehandy" && DEFAULT_THEHANDY_APP_API_KEY.trim().length === 0 ? (
-              <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-sm font-[family-name:var(--font-jetbrains-mono)] text-amber-300">
+              <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-200">
                 <Trans>
                   No bundled TheHandy app key is configured in this build. Enable custom mode and
                   enter one manually.
@@ -5145,13 +5143,13 @@ function HardwareSettingsCard({
             ) : null}
 
             {error ? (
-              <div className="rounded-lg border border-red-500/30 bg-red-500/10 p-3 text-sm font-[family-name:var(--font-jetbrains-mono)] text-red-400">
+              <div className="rounded-lg border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-300">
                 {error}
               </div>
             ) : null}
 
             {syncError ? (
-              <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-sm font-[family-name:var(--font-jetbrains-mono)] text-amber-300">
+              <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-200">
                 {syncError}
               </div>
             ) : null}
@@ -5182,17 +5180,326 @@ function HardwareSettingsCard({
               ) : null}
               <button
                 type="button"
+                disabled={!connected && !testDeviceRunning}
                 onClick={() => {
                   playSelectSound();
                   void forceStop();
                 }}
-                className="inline-flex rounded-xl border border-zinc-500/60 bg-zinc-800/70 px-4 py-2 text-sm font-semibold text-zinc-100 transition-all duration-200 hover:border-zinc-300/80 hover:bg-zinc-700/80"
+                className="inline-flex rounded-xl border border-zinc-500/60 bg-zinc-800/70 px-4 py-2 text-sm font-semibold text-zinc-100 transition-all duration-200 hover:border-zinc-300/80 hover:bg-zinc-700/80 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-zinc-500/60 disabled:hover:bg-zinc-800/70"
               >
                 <Trans>Force Stop</Trans>
               </button>
             </div>
+
+            {deviceSlots.length > 0 ? (
+              <div className="space-y-2 rounded-xl border border-white/10 bg-black/20 p-3">
+                <p className="text-sm font-semibold text-zinc-200">
+                  <Trans>Configured devices</Trans> ({deviceSlots.length})
+                </p>
+                {deviceSlots.map((device) => (
+                  <div
+                    key={device.id}
+                    className="flex items-center justify-between gap-3 rounded-lg border border-white/10 bg-white/5 px-3 py-2"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-semibold text-white">{device.label}</p>
+                      <p className="text-[11px] uppercase tracking-wider text-zinc-400">
+                        {device.config.provider}
+                      </p>
+                    </div>
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        onClick={() => selectDevice(device.id)}
+                        className={`rounded-lg border px-2.5 py-1.5 text-xs font-semibold ${
+                          selectedDeviceId === device.id
+                            ? "border-cyan-300/50 bg-cyan-500/20 text-cyan-100"
+                            : "border-white/15 bg-white/5 text-zinc-200 hover:bg-white/10"
+                        }`}
+                      >
+                        <Trans>Tune</Trans>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void removeDevice(device.id)}
+                        className="rounded-lg border border-rose-400/35 bg-rose-500/10 px-2.5 py-1.5 text-xs font-semibold text-rose-200 hover:bg-rose-500/20"
+                      >
+                        <Trans>Remove</Trans>
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : null}
+
+            {provider !== "multifunplayer" ? (
+              <details
+                className="group rounded-xl border border-white/10 bg-black/20"
+                open={advancedDeviceSettingsOpen}
+                onToggle={(event) => {
+                  const nextOpen = event.currentTarget.open;
+                  if (nextOpen !== advancedDeviceSettingsOpen) {
+                    setAdvancedDeviceSettingsUserOpen(nextOpen);
+                  }
+                }}
+              >
+                <summary className="flex cursor-pointer items-center justify-between gap-3 px-4 py-3 text-sm font-semibold text-zinc-200 hover:text-violet-100">
+                  <span>
+                    <Trans>Advanced device settings</Trans>
+                  </span>
+                  <span className="text-xs text-zinc-400 transition-transform group-open:rotate-180">
+                    ▾
+                  </span>
+                </summary>
+                <div className="space-y-4 border-t border-white/10 p-4">
+                  {provider === "intiface" ? (
+                    <div>
+                      <label
+                        className="mb-2 block text-sm font-medium text-zinc-200"
+                        htmlFor="settings-intiface-vibration-sensitivity"
+                      >
+                        <Trans>Vibration Sensitivity</Trans>
+                      </label>
+                      <input
+                        id="settings-intiface-vibration-sensitivity"
+                        type="range"
+                        min={INTIFACE_VIBRATION_SENSITIVITY_MIN}
+                        max={INTIFACE_VIBRATION_SENSITIVITY_MAX}
+                        step={INTIFACE_VIBRATION_SENSITIVITY_STEP}
+                        value={intifaceVibrationSensitivity}
+                        aria-label={t`Intiface vibration sensitivity`}
+                        onChange={(event) => {
+                          const next = Number(event.target.value);
+                          if (!Number.isFinite(next)) return;
+                          setIntifaceVibrationSensitivity(
+                            Math.max(
+                              INTIFACE_VIBRATION_SENSITIVITY_MIN,
+                              Math.min(INTIFACE_VIBRATION_SENSITIVITY_MAX, next)
+                            )
+                          );
+                        }}
+                        className="w-full accent-cyan-500"
+                      />
+                      <p className="ml-1 text-xs text-zinc-400">
+                        <Trans>
+                          Only affects vibration-only toys. Higher values map funscript stroke speed
+                          to stronger vibration.
+                        </Trans>{" "}
+                        <span className="tabular-nums text-cyan-100">
+                          {intifaceVibrationSensitivity.toFixed(2)}x
+                        </span>
+                      </p>
+                    </div>
+                  ) : null}
+                  {provider !== "intiface" ? (
+                    <div className="rounded-xl border border-cyan-400/25 bg-cyan-500/10 p-4">
+                      <div className="flex flex-wrap items-center justify-between gap-3">
+                        <div>
+                          <p className="text-sm font-semibold text-cyan-100">
+                            <Trans>App Key</Trans>
+                          </p>
+                          <p className="mt-1 text-sm text-cyan-50">
+                            {useCustomApiKey
+                              ? t`Using your custom TheHandy app key.`
+                              : t`Using the built-in TheHandy app key automatically.`}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={isConnecting}
+                          onClick={() => {
+                            setUseCustomApiKey((current) => {
+                              const next = !current;
+                              if (!next) {
+                                setInputApiKeyOverride("");
+                              }
+                              return next;
+                            });
+                          }}
+                          className="rounded-lg border border-cyan-300/40 bg-cyan-500/15 px-3 py-2 text-xs font-semibold text-cyan-100 transition-colors hover:bg-cyan-500/25 disabled:cursor-not-allowed disabled:opacity-50"
+                        >
+                          {useCustomApiKey ? t`Use Built-In` : t`Use Custom`}
+                        </button>
+                      </div>
+
+                      {useCustomApiKey ? (
+                        <div className="mt-4 flex flex-col gap-2">
+                          <label
+                            className="ml-1 text-sm font-medium text-zinc-200"
+                            htmlFor="settings-handy-api-key"
+                          >
+                            <Trans>Application ID</Trans>
+                          </label>
+                          <input
+                            id="settings-handy-api-key"
+                            type="password"
+                            value={inputApiKeyOverride}
+                            onChange={(event) => setInputApiKeyOverride(event.target.value)}
+                            placeholder={t`Enter your Handy application ID`}
+                            disabled={isConnecting}
+                            className="rounded-xl border border-zinc-700 bg-zinc-950 px-4 py-3 text-white outline-none transition-all focus:border-purple-500 focus:ring-1 focus:ring-purple-500 disabled:opacity-50"
+                          />
+                          <a
+                            href={HANDY_USER_PORTAL_URL}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="mt-1 inline-flex w-fit items-center justify-center rounded-lg border border-cyan-300/40 bg-cyan-500/15 px-3 py-2 text-xs font-semibold text-cyan-100 transition-colors hover:bg-cyan-500/25"
+                          >
+                            <Trans>Open Handy User Portal</Trans>
+                          </a>
+                          <p className="ml-1 text-xs text-zinc-400">
+                            <Trans>
+                              Do not use your access token here. Create or select an app at Handy
+                              and paste the application ID instead.
+                            </Trans>
+                          </p>
+                          <p className="ml-1 text-xs text-zinc-400">
+                            <Trans>
+                              Leave custom mode off unless you explicitly want to override the
+                              built-in app identity.
+                            </Trans>
+                          </p>
+                        </div>
+                      ) : (
+                        <p className="mt-3 text-xs text-zinc-400">
+                          <Trans>
+                            Built-in key loaded. Override only if you need a different app identity.
+                          </Trans>
+                        </p>
+                      )}
+                    </div>
+                  ) : null}
+                  {provider !== "tcode" ? (
+                    <div className="rounded-xl border border-cyan-400/25 bg-cyan-500/10 p-4">
+                      <div className="flex items-center justify-between gap-4">
+                        <div>
+                          <p className="text-sm font-semibold text-cyan-100">
+                            <Trans>Limit fast funscripts</Trans>
+                          </p>
+                          <p className="mt-1 text-xs text-zinc-300">
+                            <Trans>
+                              Keeps demanding scripts within a Handy-compatible movement rate.
+                              Disable only if the device or another application handles speed
+                              limiting; fast scripts may stutter or stop.
+                            </Trans>
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          role="switch"
+                          aria-label={t`Limit fast funscripts`}
+                          aria-checked={funscriptRateLimitEnabled}
+                          onClick={() => {
+                            playSelectSound();
+                            void setFunscriptRateLimitEnabled(!funscriptRateLimitEnabled);
+                          }}
+                          className={`relative h-7 w-14 shrink-0 overflow-hidden rounded-full border transition-all duration-200 ${funscriptRateLimitEnabled ? "border-cyan-300/80 bg-cyan-500/50 shadow-[0_0_20px_rgba(34,211,238,0.35)]" : "border-zinc-600 bg-zinc-800"}`}
+                        >
+                          <span
+                            className={`absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-white shadow-md transition-transform duration-200 ${funscriptRateLimitEnabled ? "translate-x-7" : "translate-x-0"}`}
+                          />
+                        </button>
+                      </div>
+
+                      <div
+                        className={`mt-4 grid gap-3 border-t border-cyan-300/15 pt-4 sm:grid-cols-2 ${funscriptRateLimitEnabled ? "" : "opacity-50"}`}
+                      >
+                        <label className="flex flex-col gap-1.5 text-xs text-zinc-300">
+                          <span className="text-sm font-medium text-zinc-200">
+                            <Trans>Maximum movement rate (%/s)</Trans>
+                          </span>
+                          <input
+                            aria-label={t`Maximum movement rate`}
+                            type="number"
+                            min={FUNSCRIPT_MAX_RATE_MIN}
+                            max={FUNSCRIPT_MAX_RATE_MAX}
+                            step={10}
+                            value={inputFunscriptMaxRate}
+                            disabled={!funscriptRateLimitEnabled}
+                            onChange={(event) => setInputFunscriptMaxRate(event.target.value)}
+                            onBlur={() => {
+                              const nextMaxRate = normalizeFunscriptMaxRate(inputFunscriptMaxRate);
+                              const nextRdpEpsilon =
+                                normalizeFunscriptRdpEpsilon(inputFunscriptRdpEpsilon);
+                              setInputFunscriptMaxRate(String(nextMaxRate));
+                              setInputFunscriptRdpEpsilon(String(nextRdpEpsilon));
+                              void setFunscriptRateLimitSettings(nextMaxRate, nextRdpEpsilon);
+                            }}
+                            className="rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-white outline-none focus:border-cyan-400 disabled:cursor-not-allowed"
+                          />
+                          <span className="text-zinc-500">
+                            <Trans>Maximum physical travel per second. Default: 400.</Trans>
+                          </span>
+                        </label>
+                        <label className="flex flex-col gap-1.5 text-xs text-zinc-300">
+                          <span className="text-sm font-medium text-zinc-200">
+                            <Trans>Simplification tolerance</Trans>
+                          </span>
+                          <input
+                            aria-label={t`Simplification tolerance`}
+                            type="number"
+                            min={FUNSCRIPT_RDP_EPSILON_MIN}
+                            max={FUNSCRIPT_RDP_EPSILON_MAX}
+                            step={0.1}
+                            value={inputFunscriptRdpEpsilon}
+                            disabled={!funscriptRateLimitEnabled}
+                            onChange={(event) => setInputFunscriptRdpEpsilon(event.target.value)}
+                            onBlur={() => {
+                              const nextMaxRate = normalizeFunscriptMaxRate(inputFunscriptMaxRate);
+                              const nextRdpEpsilon =
+                                normalizeFunscriptRdpEpsilon(inputFunscriptRdpEpsilon);
+                              setInputFunscriptMaxRate(String(nextMaxRate));
+                              setInputFunscriptRdpEpsilon(String(nextRdpEpsilon));
+                              void setFunscriptRateLimitSettings(nextMaxRate, nextRdpEpsilon);
+                            }}
+                            className="rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-white outline-none focus:border-cyan-400 disabled:cursor-not-allowed"
+                          />
+                          <span className="text-zinc-500">
+                            <Trans>Higher values remove more tiny movements. Default: 1.</Trans>
+                          </span>
+                        </label>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={!funscriptRateLimitEnabled}
+                        onClick={() => {
+                          playSelectSound();
+                          setInputFunscriptMaxRate(String(DEFAULT_FUNSCRIPT_MAX_RATE));
+                          setInputFunscriptRdpEpsilon(String(DEFAULT_FUNSCRIPT_RDP_EPSILON));
+                          void setFunscriptRateLimitSettings(
+                            DEFAULT_FUNSCRIPT_MAX_RATE,
+                            DEFAULT_FUNSCRIPT_RDP_EPSILON
+                          );
+                        }}
+                        className="mt-3 rounded-lg border border-zinc-600 bg-zinc-900/70 px-3 py-2 text-xs font-semibold text-zinc-300 transition-colors hover:border-cyan-400/60 hover:text-cyan-100 disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        <Trans>Reset limiter defaults</Trans>
+                      </button>
+                    </div>
+                  ) : null}
+                </div>
+              </details>
+            ) : null}
+
+            {!loading && !hideDeviceGuideButton && (
+              // Neutral row styling so the shared device-guide trigger follows the app theme
+              // here instead of its built-in purple (important beats the unlayered component CSS).
+              <div className="[&_.device-guide-trigger]:border-white/10! [&_.device-guide-trigger]:bg-black/35! [&_.device-guide-trigger]:font-semibold! [&_.device-guide-trigger]:text-zinc-100! [&_.device-guide-trigger:hover]:border-white/25! [&_.device-guide-trigger:hover]:bg-white/5! [&_.device-guide-trigger_span:last-child]:text-zinc-400!">
+                <CompatibleDevices />
+              </div>
+            )}
+            <p className="rounded-lg border border-cyan-300/15 bg-cyan-500/5 px-3 py-2 text-xs text-cyan-100/80">
+              <Trans>
+                Every device category can be driven and tuned individually, even while all devices
+                run at the same time.
+              </Trans>
+            </p>
           </div>
         </div>
+
+        {section.settings.map((setting) => (
+          <SettingRow key={setting.id} setting={setting} disabled={loading} />
+        ))}
 
         {deviceAnimationTestEnabled ? (
           <div
@@ -5202,7 +5509,7 @@ function HardwareSettingsCard({
           >
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
-                <p className="font-[family-name:var(--font-jetbrains-mono)] text-xs uppercase tracking-[0.22em] text-fuchsia-200/80">
+                <p className="text-sm font-semibold text-fuchsia-100">
                   <Trans>Test Device</Trans>
                 </p>
                 <p className="mt-1 text-sm text-zinc-200">
@@ -5239,7 +5546,7 @@ function HardwareSettingsCard({
             </div>
 
             {testDeviceError ? (
-              <div className="mt-3 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-sm font-[family-name:var(--font-jetbrains-mono)] text-amber-300">
+              <div className="mt-3 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-200">
                 {testDeviceError}
               </div>
             ) : null}
@@ -5271,7 +5578,7 @@ function HardwareSettingsCard({
         >
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
-              <p className="font-[family-name:var(--font-jetbrains-mono)] text-xs uppercase tracking-[0.22em] text-cyan-200/80">
+              <p className="text-sm font-semibold text-cyan-100">
                 <Trans>Global Sync Offset</Trans>
               </p>
               <p className="mt-1 text-sm text-zinc-200">
@@ -5347,7 +5654,7 @@ function HardwareSettingsCard({
 
           <div className="mt-4">
             <label
-              className="mb-2 block font-[family-name:var(--font-jetbrains-mono)] text-[10px] font-semibold uppercase tracking-[0.24em] text-cyan-100/70"
+              className="mb-2 block text-sm font-medium text-zinc-200"
               htmlFor="settings-handy-offset-slider"
             >
               <Trans>Offset Slider</Trans>
@@ -5396,7 +5703,7 @@ function HardwareSettingsCard({
         >
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
-              <p className="font-[family-name:var(--font-jetbrains-mono)] text-xs uppercase tracking-[0.22em] text-emerald-200/80">
+              <p className="text-sm font-semibold text-emerald-100">
                 <Trans>Stroke Adjustment</Trans>
               </p>
               <p className="mt-1 text-sm text-zinc-200">
@@ -5446,7 +5753,7 @@ function HardwareSettingsCard({
           </div>
 
           {strokeError ? (
-            <div className="mt-3 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-sm font-[family-name:var(--font-jetbrains-mono)] text-amber-300">
+            <div className="mt-3 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-200">
               {strokeError}
             </div>
           ) : null}
@@ -5650,17 +5957,19 @@ function MusicSettingsCard() {
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
+                disabled={queue.length === 0}
                 onMouseEnter={playHoverSound}
                 onClick={() => {
                   playSelectSound();
                   void previous();
                 }}
-                className="rounded-lg border border-zinc-600 bg-black/45 px-2.5 py-1.5 text-xs font-semibold text-zinc-100 hover:border-zinc-400"
+                className="rounded-lg border border-zinc-600 bg-black/45 px-2.5 py-1.5 text-xs font-semibold text-zinc-100 hover:border-zinc-400 disabled:cursor-not-allowed disabled:opacity-40"
               >
                 <Trans>Prev</Trans>
               </button>
               <button
                 type="button"
+                disabled={queue.length === 0}
                 onMouseEnter={playHoverSound}
                 onClick={() => {
                   playSelectSound();
@@ -5670,23 +5979,28 @@ function MusicSettingsCard() {
                   }
                   void play();
                 }}
-                className="rounded-lg border border-violet-300/60 bg-violet-500/30 px-2.5 py-1.5 text-xs font-semibold text-violet-100 hover:border-violet-200/80 hover:bg-violet-500/45"
+                className="rounded-lg border border-violet-300/60 bg-violet-500/30 px-2.5 py-1.5 text-xs font-semibold text-violet-100 hover:border-violet-200/80 hover:bg-violet-500/45 disabled:cursor-not-allowed disabled:opacity-40"
               >
                 {isPlaying ? t`Pause` : t`Play`}
               </button>
               <button
                 type="button"
+                disabled={queue.length === 0}
                 onMouseEnter={playHoverSound}
                 onClick={() => {
                   playSelectSound();
                   void next();
                 }}
-                className="rounded-lg border border-zinc-600 bg-black/45 px-2.5 py-1.5 text-xs font-semibold text-zinc-100 hover:border-zinc-400"
+                className="rounded-lg border border-zinc-600 bg-black/45 px-2.5 py-1.5 text-xs font-semibold text-zinc-100 hover:border-zinc-400 disabled:cursor-not-allowed disabled:opacity-40"
               >
                 <Trans>Next</Trans>
               </button>
               <span className="text-xs text-zinc-400">
-                {currentTrack ? currentTrack.name : t`No track`}
+                {currentTrack
+                  ? currentTrack.name
+                  : queue.length === 0
+                    ? t`Queue is empty`
+                    : t`No track`}
               </span>
             </div>
           </div>
@@ -6005,9 +6319,20 @@ function MoaningSettingsCard() {
     removeTrack,
     moveTrack,
     clearQueue,
-    previewTrack,
-    stopPreview,
+    previewTrack: previewMoaningTrack,
+    stopPreview: stopMoaningPreview,
   } = useGameplayMoaning();
+  // The moaning context does not expose playback state, so track whether a preview
+  // was started from this card to keep "Stop" disabled when nothing is playing.
+  const [isPreviewing, setIsPreviewing] = useState(false);
+  const previewTrack = async (id: string) => {
+    setIsPreviewing(true);
+    await previewMoaningTrack(id);
+  };
+  const stopPreview = () => {
+    setIsPreviewing(false);
+    stopMoaningPreview();
+  };
   const [isAddingTracks, setIsAddingTracks] = useState(false);
   const [showUrlInput, setShowUrlInput] = useState(false);
   const [urlInput, setUrlInput] = useState("");
@@ -6085,6 +6410,7 @@ function MoaningSettingsCard() {
   const handleConfirmClearQueue = () => {
     playSelectSound();
     setIsClearConfirmOpen(false);
+    setIsPreviewing(false);
     void clearQueue();
   };
 
@@ -6180,12 +6506,13 @@ function MoaningSettingsCard() {
                 </button>
                 <button
                   type="button"
+                  disabled={!isPreviewing}
                   onMouseEnter={playHoverSound}
                   onClick={() => {
                     playSelectSound();
                     stopPreview();
                   }}
-                  className="rounded-lg border border-zinc-500 bg-zinc-800 px-3 py-1.5 text-xs font-semibold text-zinc-100 transition-all duration-200 hover:border-zinc-300"
+                  className="rounded-lg border border-zinc-500 bg-zinc-800 px-3 py-1.5 text-xs font-semibold text-zinc-100 transition-all duration-200 hover:border-zinc-300 disabled:cursor-not-allowed disabled:border-zinc-700 disabled:text-zinc-500 disabled:hover:border-zinc-700"
                 >
                   <Trans>Stop</Trans>
                 </button>
@@ -6744,6 +7071,45 @@ function getSelectableAuthModeValue(
   return authMode === "login" ? LEGACY_LOGIN_AUTH_VALUE : authMode;
 }
 
+/** Masked text field for credentials with a show/hide toggle. */
+function SecretInput({
+  label,
+  value,
+  placeholder,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  placeholder?: string;
+  onChange: (next: string) => void;
+}) {
+  const { t } = useLingui();
+  const [revealed, setRevealed] = useState(false);
+  return (
+    <div className="relative">
+      <input
+        aria-label={label}
+        type={revealed ? "text" : "password"}
+        autoComplete="off"
+        spellCheck={false}
+        className="w-full rounded-xl border border-violet-300/30 bg-black/45 py-2 pl-3 pr-16 text-sm text-zinc-100 outline-none focus:border-violet-300/75"
+        placeholder={placeholder}
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+      />
+      <button
+        type="button"
+        aria-pressed={revealed}
+        aria-label={revealed ? t`Hide ${label}` : t`Show ${label}`}
+        onClick={() => setRevealed((current) => !current)}
+        className="absolute inset-y-0 right-1 my-1 rounded-lg px-2 text-xs font-semibold text-zinc-400 hover:bg-white/5 hover:text-zinc-100"
+      >
+        {revealed ? t`Hide` : t`Show`}
+      </button>
+    </div>
+  );
+}
+
 function SourceIntegrationsCard() {
   const { t } = useLingui();
   const sfwMode = useSfwMode();
@@ -6952,6 +7318,48 @@ function SourceIntegrationsCard() {
     });
   };
 
+  const syncSummary = (() => {
+    if (!syncStatus || syncStatus.state === "idle") return null;
+    const stats = syncStatus.stats;
+    const headline =
+      syncStatus.state === "running"
+        ? t`Syncing sources…`
+        : syncStatus.state === "error"
+          ? t`Last sync didn't finish`
+          : t`Last sync finished`;
+    const parts: string[] = [];
+    if (stats.roundsCreated > 0) {
+      const count = stats.roundsCreated;
+      parts.push(t`${count} new rounds`);
+    }
+    if (stats.roundsUpdated > 0) {
+      const count = stats.roundsUpdated;
+      parts.push(t`${count} updated`);
+    }
+    if (stats.roundsLinked > 0) {
+      const count = stats.roundsLinked;
+      parts.push(t`${count} linked`);
+    }
+    if (stats.resourcesAdded > 0) {
+      const count = stats.resourcesAdded;
+      parts.push(t`${count} media files added`);
+    }
+    if (syncStatus.state === "done" && parts.length === 0) {
+      parts.push(t`everything is up to date`);
+    }
+    const sourceNameById = new Map(sources.map((source) => [source.id, source.name]));
+    const errors = syncStatus.lastErrors.map((entry) => {
+      const sourceName = sourceNameById.get(entry.sourceId) ?? t`A source`;
+      const message = entry.message;
+      return t`${sourceName} couldn't be synced: ${message}`;
+    });
+    return {
+      tone: syncStatus.state === "error" || errors.length > 0 ? "error" : "default",
+      line: [headline, ...parts].join(" · "),
+      errors,
+    } as const;
+  })();
+
   if (isLoading) {
     return (
       <section className="animate-entrance rounded-3xl border border-purple-400/25 bg-zinc-950/55 p-5 backdrop-blur-xl">
@@ -6991,24 +7399,21 @@ function SourceIntegrationsCard() {
         </button>
       </div>
 
-      {syncStatus && (
-        <div className="mb-4 rounded-xl border border-violet-300/25 bg-black/35 p-3 text-xs text-zinc-300">
-          <div>
-            <Trans>State:</Trans> {syncStatus.state}
-          </div>
-          <div>
-            <Trans>Sources:</Trans> {syncStatus.stats.sourcesSynced}/{syncStatus.stats.sourcesSeen}
-          </div>
-          <div>
-            <Trans>Scenes:</Trans> {syncStatus.stats.scenesSeen}
-          </div>
-          <div>
-            <Trans>Created/Updated/Linked:</Trans> {syncStatus.stats.roundsCreated}/
-            {syncStatus.stats.roundsUpdated}/{syncStatus.stats.roundsLinked}
-          </div>
-          <div>
-            <Trans>Resources Added:</Trans> {syncStatus.stats.resourcesAdded}
-          </div>
+      {syncSummary && (
+        <div
+          className={`mb-4 rounded-xl border px-3 py-2 text-sm ${
+            syncSummary.tone === "error"
+              ? "border-rose-400/30 bg-rose-500/10 text-rose-100"
+              : "border-violet-300/20 bg-black/30 text-zinc-300"
+          }`}
+          role="status"
+        >
+          <p>{syncSummary.line}</p>
+          {syncSummary.errors.map((message, index) => (
+            <p key={index} className="mt-1 text-xs text-rose-200/90">
+              {message}
+            </p>
+          ))}
         </div>
       )}
 
@@ -7059,13 +7464,11 @@ function SourceIntegrationsCard() {
             }
           />
           {newSourceDraft.authMode === "apiKey" ? (
-            <input
-              className="rounded-xl border border-violet-300/30 bg-black/45 px-3 py-2 text-sm text-zinc-100 outline-none focus:border-violet-300/75"
+            <SecretInput
+              label={t`Stash API key`}
               placeholder={t`API key`}
               value={newSourceDraft.apiKey}
-              onChange={(event) =>
-                setNewSourceDraft((prev) => ({ ...prev, apiKey: event.target.value }))
-              }
+              onChange={(next) => setNewSourceDraft((prev) => ({ ...prev, apiKey: next }))}
             />
           ) : (
             <div className="rounded-xl border border-dashed border-violet-300/25 bg-black/20 px-3 py-2 text-sm text-zinc-400">
@@ -7134,11 +7537,11 @@ function SourceIntegrationsCard() {
                     }
                   />
                   {draft.authMode === "apiKey" ? (
-                    <input
-                      className="rounded-xl border border-violet-300/30 bg-black/45 px-3 py-2 text-sm text-zinc-100 outline-none focus:border-violet-300/75"
+                    <SecretInput
+                      label={t`API key for ${source.name}`}
                       placeholder={t`API key`}
                       value={draft.apiKey}
-                      onChange={(event) => patchDraft(source.id, { apiKey: event.target.value })}
+                      onChange={(next) => patchDraft(source.id, { apiKey: next })}
                     />
                   ) : draft.authMode === "login" ? (
                     <div className="rounded-xl border border-amber-300/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-100">
@@ -7925,7 +8328,9 @@ function AcquisitionSourcesCard() {
 function SettingsSectionCard({
   section,
   loading,
-  showHeading = true,
+  // The page header already shows the section title/description; only opt in
+  // when a card is rendered outside of that context.
+  showHeading = false,
 }: {
   section: SettingsSection;
   loading: boolean;
@@ -8169,11 +8574,6 @@ function DebugSettingsCard({
       className="animate-entrance rounded-3xl border border-purple-400/25 bg-zinc-950/55 p-5 backdrop-blur-xl"
       style={{ animationDelay: "0.08s" }}
     >
-      <div className="mb-4">
-        <h2 className="text-lg font-extrabold tracking-tight text-violet-100">{section.title}</h2>
-        <p className="mt-1 text-sm text-zinc-300">{section.description}</p>
-      </div>
-
       <div className="space-y-3">
         {section.settings
           .filter((s) => !s.id.startsWith("graphics-") && s.id !== "ffmpeg-gpu-preference")
@@ -8361,17 +8761,25 @@ function AppZoomCard({
         className="rounded-2xl border border-violet-300/25 bg-black/35 p-4 transition-colors duration-200 hover:border-violet-300/45"
         onMouseEnter={playHoverSound}
       >
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <p className="font-semibold text-zinc-100">
-              <Trans>Current Zoom</Trans>
-            </p>
-            <p className="mt-1 font-[family-name:var(--font-jetbrains-mono)] text-2xl font-black text-violet-100">
-              {displayZoom}
-            </p>
-          </div>
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <p className="font-semibold text-zinc-100">
+            <Trans>Zoom level</Trans>
+          </p>
 
-          <div className="grid grid-cols-3 gap-2">
+          <div className="flex items-center gap-2">
+            {zoomPercent !== null && zoomPercent !== 100 ? (
+              <button
+                type="button"
+                aria-label={t`Reset zoom`}
+                title={t`Reset zoom`}
+                disabled={isLoading}
+                onMouseEnter={playHoverSound}
+                onClick={onResetZoom}
+                className="mr-1 rounded-lg px-2 py-1 text-xs font-semibold text-zinc-400 transition hover:bg-white/5 hover:text-zinc-100 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <Trans>Reset</Trans>
+              </button>
+            ) : null}
             <button
               type="button"
               aria-label={t`Zoom out`}
@@ -8379,21 +8787,16 @@ function AppZoomCard({
               disabled={isLoading}
               onMouseEnter={playHoverSound}
               onClick={onZoomOut}
-              className="grid h-11 w-11 place-items-center rounded-xl border border-violet-300/60 bg-violet-500/30 text-xl font-black text-violet-100 transition hover:border-violet-200/80 hover:bg-violet-500/45 disabled:cursor-not-allowed disabled:opacity-50"
+              className="grid h-10 w-10 place-items-center rounded-xl border border-violet-300/60 bg-violet-500/30 text-xl font-black text-violet-100 transition hover:border-violet-200/80 hover:bg-violet-500/45 disabled:cursor-not-allowed disabled:opacity-50"
             >
-              -
+              −
             </button>
-            <button
-              type="button"
-              aria-label={t`Reset zoom`}
-              title={t`Reset zoom`}
-              disabled={isLoading}
-              onMouseEnter={playHoverSound}
-              onClick={onResetZoom}
-              className="grid h-11 w-16 place-items-center rounded-xl border border-zinc-500/60 bg-zinc-700/40 font-[family-name:var(--font-jetbrains-mono)] text-sm font-black text-zinc-100 transition hover:border-zinc-300/70 hover:bg-zinc-700/60 disabled:cursor-not-allowed disabled:opacity-50"
+            <output
+              aria-live="polite"
+              className="min-w-[4.5rem] text-center text-lg font-bold tabular-nums text-violet-100"
             >
-              100%
-            </button>
+              {displayZoom}
+            </output>
             <button
               type="button"
               aria-label={t`Zoom in`}
@@ -8401,7 +8804,7 @@ function AppZoomCard({
               disabled={isLoading}
               onMouseEnter={playHoverSound}
               onClick={onZoomIn}
-              className="grid h-11 w-11 place-items-center rounded-xl border border-violet-300/60 bg-violet-500/30 text-xl font-black text-violet-100 transition hover:border-violet-200/80 hover:bg-violet-500/45 disabled:cursor-not-allowed disabled:opacity-50"
+              className="grid h-10 w-10 place-items-center rounded-xl border border-violet-300/60 bg-violet-500/30 text-xl font-black text-violet-100 transition hover:border-violet-200/80 hover:bg-violet-500/45 disabled:cursor-not-allowed disabled:opacity-50"
             >
               +
             </button>
@@ -8891,27 +9294,142 @@ function ActionRow({ setting, disabled }: { setting: ActionSetting; disabled: bo
   );
 }
 
-function SelectRow({ setting, disabled }: { setting: SelectSetting; disabled: boolean }) {
+type AutoSaveStatus = "idle" | "saving" | "saved" | "error";
+
+/**
+ * Tracks the save lifecycle of a setting that applies immediately (no Save button):
+ * pending while the change is persisted, a brief "Saved" confirmation, or an error.
+ */
+function useAutoSave() {
   const { t } = useLingui();
-  const [draft, setDraft] = useState(setting.value);
-  const [isPending, setIsPending] = useState(false);
+  const [status, setStatus] = useState<AutoSaveStatus>("idle");
   const [error, setError] = useState<string | null>(null);
+  const savedTimerRef = useRef<number | null>(null);
+
+  useEffect(
+    () => () => {
+      if (savedTimerRef.current !== null) window.clearTimeout(savedTimerRef.current);
+    },
+    []
+  );
+
+  const run = useCallback(
+    async (task: () => Promise<void>): Promise<boolean> => {
+      if (savedTimerRef.current !== null) {
+        window.clearTimeout(savedTimerRef.current);
+        savedTimerRef.current = null;
+      }
+      setStatus("saving");
+      setError(null);
+      try {
+        await task();
+        setStatus("saved");
+        savedTimerRef.current = window.setTimeout(() => {
+          savedTimerRef.current = null;
+          setStatus((current) => (current === "saved" ? "idle" : current));
+        }, 2000);
+        return true;
+      } catch (err) {
+        setStatus("error");
+        setError(err instanceof Error ? err.message : t`Failed to update setting.`);
+        return false;
+      }
+    },
+    [t]
+  );
+
+  const fail = useCallback((message: string) => {
+    setStatus("error");
+    setError(message);
+  }, []);
+
+  return { status, error, isPending: status === "saving", run, fail };
+}
+
+function AutoSaveIndicator({ status }: { status: AutoSaveStatus }) {
+  if (status === "saving") {
+    return (
+      <span className="text-xs text-zinc-400" role="status">
+        <Trans>Saving…</Trans>
+      </span>
+    );
+  }
+  if (status === "saved") {
+    return (
+      <span className="animate-entrance text-xs text-emerald-300" role="status">
+        <Trans>✓ Saved</Trans>
+      </span>
+    );
+  }
+  return null;
+}
+
+function AutoSaveError({ error }: { error: string | null }) {
+  if (!error) return null;
+  return (
+    <p
+      className="mt-2 rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-1.5 text-xs text-rose-300 animate-entrance"
+      role="alert"
+    >
+      {error}
+    </p>
+  );
+}
+
+function SettingRowHeader({
+  label,
+  labelId,
+  description,
+  status,
+}: {
+  label: string;
+  labelId?: string;
+  description: string;
+  status: AutoSaveStatus;
+}) {
+  return (
+    <div className="mb-3">
+      <div className="flex items-baseline justify-between gap-3">
+        <p id={labelId} className="font-semibold text-zinc-100">
+          {label}
+        </p>
+        <AutoSaveIndicator status={status} />
+      </div>
+      <p className="text-sm text-zinc-400">{description}</p>
+    </div>
+  );
+}
+
+const SETTING_INPUT_CLASS =
+  "w-full rounded-xl border border-violet-300/30 bg-black/45 px-3 py-2 text-sm text-zinc-100 outline-none transition-all duration-200 focus:border-violet-300/75 focus:ring-2 focus:ring-violet-400/30 sm:max-w-sm";
+
+function SelectRow({ setting, disabled }: { setting: SelectSetting; disabled: boolean }) {
+  const [draft, setDraft] = useState(setting.value);
+  const { status, error, isPending, run } = useAutoSave();
+  const labelId = useId();
+  // Guards repeat changes while a save is in flight without disabling the trigger
+  // (disabling it would drop keyboard focus right after a selection).
+  const savingRef = useRef(false);
 
   useEffect(() => {
     setDraft(setting.value);
   }, [setting.value]);
 
-  const save = async () => {
-    if (disabled || isPending) return;
+  const apply = async (next: string) => {
+    if (next === setting.value) {
+      setDraft(next);
+      return;
+    }
+    if (disabled || savingRef.current) return;
+    savingRef.current = true;
     playSelectSound();
-    setIsPending(true);
-    setError(null);
+    const previous = setting.value;
+    setDraft(next);
     try {
-      await setting.onChange(draft);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : t`Failed to update setting.`);
+      const ok = await run(() => setting.onChange(next));
+      if (!ok) setDraft(previous);
     } finally {
-      setIsPending(false);
+      savingRef.current = false;
     }
   };
 
@@ -8920,31 +9438,21 @@ function SelectRow({ setting, disabled }: { setting: SelectSetting; disabled: bo
       className="rounded-2xl border border-violet-300/25 bg-black/35 p-4 transition-colors duration-200 hover:border-violet-300/45"
       onMouseEnter={playHoverSound}
     >
-      <div className="mb-3">
-        <p className="font-semibold text-zinc-100">{setting.label}</p>
-        <p className="text-sm text-zinc-400">{setting.description}</p>
-      </div>
-      <div className="flex flex-col gap-2 sm:flex-row">
-        <GameDropdown
-          value={draft}
-          options={setting.options}
-          disabled={disabled || isPending}
-          onChange={(value) => setDraft(value)}
-        />
-        <button
-          className={`rounded-xl border px-4 py-2 text-sm font-semibold transition-all duration-200 ${disabled || isPending ? "cursor-not-allowed border-zinc-600 bg-zinc-800 text-zinc-500" : "border-violet-300/60 bg-violet-500/30 text-violet-100 hover:border-violet-200/80 hover:bg-violet-500/45"}`}
-          disabled={disabled || isPending}
-          onClick={() => void save()}
-          type="button"
-        >
-          <Trans>Save</Trans>
-        </button>
-      </div>
-      {error && (
-        <p className="mt-2 rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-1.5 font-mono text-xs text-rose-400 animate-entrance">
-          {error}
-        </p>
-      )}
+      <SettingRowHeader
+        label={setting.label}
+        labelId={labelId}
+        description={setting.description}
+        status={status}
+      />
+      <GameDropdown
+        ariaLabelledBy={labelId}
+        busy={isPending}
+        value={draft}
+        options={setting.options}
+        disabled={disabled}
+        onChange={(value) => void apply(value)}
+      />
+      <AutoSaveError error={error} />
     </div>
   );
 }
@@ -8952,31 +9460,28 @@ function SelectRow({ setting, disabled }: { setting: SelectSetting; disabled: bo
 function NumberRow({ setting, disabled }: { setting: NumberSetting; disabled: boolean }) {
   const { t } = useLingui();
   const [draft, setDraft] = useState(`${setting.value}`);
-  const [isPending, setIsPending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const { status, error, isPending, run, fail } = useAutoSave();
 
   useEffect(() => {
     setDraft(`${setting.value}`);
   }, [setting.value]);
 
-  const save = async () => {
+  const commit = async () => {
     if (disabled || isPending) return;
-    playSelectSound();
-    setIsPending(true);
-    setError(null);
-    try {
-      const numeric = Number(draft);
-      if (!Number.isFinite(numeric)) {
-        setError(t`Please enter a valid number.`);
-        setDraft(`${setting.value}`);
-        return;
-      }
-      await setting.onChange(numeric);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : t`Failed to update setting.`);
-    } finally {
-      setIsPending(false);
+    if (draft.trim() === `${setting.value}`) return;
+    const numeric = Number(draft);
+    if (draft.trim() === "" || !Number.isFinite(numeric)) {
+      fail(t`Please enter a valid number.`);
+      setDraft(`${setting.value}`);
+      return;
     }
+    if (numeric === setting.value) {
+      setDraft(`${setting.value}`);
+      return;
+    }
+    playSelectSound();
+    const ok = await run(() => setting.onChange(numeric));
+    if (!ok) setDraft(`${setting.value}`);
   };
 
   return (
@@ -8984,40 +9489,27 @@ function NumberRow({ setting, disabled }: { setting: NumberSetting; disabled: bo
       className="rounded-2xl border border-violet-300/25 bg-black/35 p-4 transition-colors duration-200 hover:border-violet-300/45"
       onMouseEnter={playHoverSound}
     >
-      <div className="mb-3">
-        <p className="font-semibold text-zinc-100">{setting.label}</p>
-        <p className="text-sm text-zinc-400">{setting.description}</p>
-      </div>
-      <div className="flex flex-col gap-2 sm:flex-row">
-        <input
-          className="w-full rounded-xl border border-violet-300/30 bg-black/45 px-3 py-2 text-sm text-zinc-100 outline-none transition-all duration-200 focus:border-violet-300/75 focus:ring-2 focus:ring-violet-400/30"
-          disabled={disabled || isPending}
-          max={setting.max}
-          min={setting.min}
-          onChange={(event) => setDraft(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === "Enter") {
-              event.preventDefault();
-              void save();
-            }
-          }}
-          type="number"
-          value={draft}
-        />
-        <button
-          className={`rounded-xl border px-4 py-2 text-sm font-semibold transition-all duration-200 ${disabled || isPending ? "cursor-not-allowed border-zinc-600 bg-zinc-800 text-zinc-500" : "border-violet-300/60 bg-violet-500/30 text-violet-100 hover:border-violet-200/80 hover:bg-violet-500/45"}`}
-          disabled={disabled || isPending}
-          onClick={() => void save()}
-          type="button"
-        >
-          <Trans>Save</Trans>
-        </button>
-      </div>
-      {error && (
-        <p className="mt-2 rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-1.5 font-mono text-xs text-rose-400 animate-entrance">
-          {error}
-        </p>
-      )}
+      <SettingRowHeader label={setting.label} description={setting.description} status={status} />
+      <input
+        aria-label={setting.label}
+        className={SETTING_INPUT_CLASS}
+        disabled={disabled || isPending}
+        max={setting.max}
+        min={setting.min}
+        onBlur={() => void commit()}
+        onChange={(event) => setDraft(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") {
+            event.preventDefault();
+            void commit();
+          } else if (event.key === "Escape") {
+            setDraft(`${setting.value}`);
+          }
+        }}
+        type="number"
+        value={draft}
+      />
+      <AutoSaveError error={error} />
     </div>
   );
 }
@@ -9078,27 +9570,18 @@ function ToggleRow({ setting, disabled }: { setting: ToggleSetting; disabled: bo
 }
 
 function TextRow({ setting, disabled }: { setting: TextSetting; disabled: boolean }) {
-  const { t } = useLingui();
   const [draft, setDraft] = useState(setting.value);
-  const [isPending, setIsPending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const { status, error, isPending, run } = useAutoSave();
 
   useEffect(() => {
     setDraft(setting.value);
   }, [setting.value]);
 
-  const save = async () => {
-    if (disabled || isPending) return;
+  const commit = async () => {
+    if (disabled || isPending || draft === setting.value) return;
     playSelectSound();
-    setIsPending(true);
-    setError(null);
-    try {
-      await setting.onChange(draft);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : t`Failed to update setting.`);
-    } finally {
-      setIsPending(false);
-    }
+    const ok = await run(() => setting.onChange(draft));
+    if (!ok) setDraft(setting.value);
   };
 
   return (
@@ -9106,39 +9589,26 @@ function TextRow({ setting, disabled }: { setting: TextSetting; disabled: boolea
       className="rounded-2xl border border-violet-300/25 bg-black/35 p-4 transition-colors duration-200 hover:border-violet-300/45"
       onMouseEnter={playHoverSound}
     >
-      <div className="mb-3">
-        <p className="font-semibold text-zinc-100">{setting.label}</p>
-        <p className="text-sm text-zinc-400">{setting.description}</p>
-      </div>
-      <div className="flex flex-col gap-2 sm:flex-row">
-        <input
-          className="w-full rounded-xl border border-violet-300/30 bg-black/45 px-3 py-2 text-sm text-zinc-100 outline-none transition-all duration-200 focus:border-violet-300/75 focus:ring-2 focus:ring-violet-400/30"
-          disabled={disabled || isPending}
-          onChange={(event) => setDraft(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === "Enter") {
-              event.preventDefault();
-              void save();
-            }
-          }}
-          placeholder={setting.placeholder}
-          type="text"
-          value={draft}
-        />
-        <button
-          className={`rounded-xl border px-4 py-2 text-sm font-semibold transition-all duration-200 ${disabled || isPending ? "cursor-not-allowed border-zinc-600 bg-zinc-800 text-zinc-500" : "border-violet-300/60 bg-violet-500/30 text-violet-100 hover:border-violet-200/80 hover:bg-violet-500/45"}`}
-          disabled={disabled || isPending}
-          onClick={() => void save()}
-          type="button"
-        >
-          <Trans>Save</Trans>
-        </button>
-      </div>
-      {error && (
-        <p className="mt-2 rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-1.5 font-mono text-xs text-rose-400 animate-entrance">
-          {error}
-        </p>
-      )}
+      <SettingRowHeader label={setting.label} description={setting.description} status={status} />
+      <input
+        aria-label={setting.label}
+        className={SETTING_INPUT_CLASS.replace(" sm:max-w-sm", "")}
+        disabled={disabled || isPending}
+        onBlur={() => void commit()}
+        onChange={(event) => setDraft(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") {
+            event.preventDefault();
+            void commit();
+          } else if (event.key === "Escape") {
+            setDraft(setting.value);
+          }
+        }}
+        placeholder={setting.placeholder}
+        type="text"
+        value={draft}
+      />
+      <AutoSaveError error={error} />
     </div>
   );
 }

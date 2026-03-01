@@ -13,85 +13,112 @@ import { extractBeatbarMotionEvents, getAntiPerkSequenceDefinition } from "./ant
 import { AntiPerkBeatbar } from "./AntiPerkBeatbar";
 import * as handyRuntime from "../../services/haptics/runtime";
 import * as booru from "../../services/booru";
+import { ControllerProvider } from "../../controller";
 
-const mocks = vi.hoisted(() => ({
-  openGlobalHandyOverlay: vi.fn(),
-  playableVideo: {
-    getVideoSrc: vi.fn((uri: string) => uri),
-    ensurePlayableVideo: vi.fn(async (uri: string) => uri),
-    handleVideoError: vi.fn<(uri: string) => Promise<string | null>>(async () => null),
-    isLocalVideoUriForFallback: vi.fn<(uri: string) => boolean>(() => true),
-  },
-  handy: {
-    provider: "thehandy" as "thehandy" | "multifunplayer",
-    connectionKey: "",
-    appApiKey: "",
-    offsetMs: 0,
-    connected: false,
-    manuallyStopped: false,
-    sessionRevision: 0,
-    setSyncStatus: vi.fn(),
-    toggleManualStop: vi.fn<() => Promise<"unavailable" | "stopped">>(async () => "unavailable"),
-    reconnect: vi.fn(async () => true),
-    disconnect: vi.fn(async () => undefined),
-    setResourceOffsetOverride: vi.fn(),
-    adjustOffset: vi.fn(async (deltaMs: number) => deltaMs),
-    resetOffset: vi.fn(async () => undefined),
-  },
-  playback: {
-    getFunscriptPositionAtMs: vi.fn<
-      (
-        timeline: { actions: Array<{ at: number; pos: number }> } | null,
-        timeMs: number
-      ) => number | null
-    >(() => null),
-    loadFunscriptTimeline: vi.fn<
-      (funscriptUri: string) => Promise<{ actions: Array<{ at: number; pos: number }> } | null>
-    >(async () => null),
-  },
-  isGameDevelopmentMode: vi.fn(() => false),
-  playAntiPerkBeatSound: vi.fn(),
-  sfwMode: false,
-  db: {
-    getRoundLossCount: vi.fn<(roundId: string) => Promise<number>>(async () => 0),
-    updateDifficulty: vi.fn(async ({ id, difficulty }: { id: string; difficulty: number }) => ({
-      id,
-      difficulty,
-    })),
-    updateResourceFunscriptOffset: vi.fn(async () => ({
-      resourceId: "resource-1",
-      funscriptOffsetMs: 0,
-    })),
-    convertFunscriptToHardMode: vi.fn(async () => ({
-      scope: "round" as const,
-      heroId: null,
-      roundId: "round-1",
-      funscriptUri: "app://media/generated-hard-mode.funscript",
-      updatedResources: 1,
-      skippedRounds: 0,
-      sourceActions: 2,
-      outputActions: 3,
-    })),
-    revertHardModeFunscript: vi.fn(async () => ({
-      scope: "round" as const,
-      heroId: null,
-      roundId: "round-1",
-      funscriptUri: "file:///tmp/original.funscript",
-      updatedResources: 1,
-      skippedRounds: 0,
-    })),
-    getHardModeFunscriptStatus: vi.fn(async () => ({ converted: false })),
-    invertFunscript: vi.fn(async () => ({
-      roundId: "round-1",
-      heroId: null,
-      scope: "round" as const,
-      invertFunscript: true,
-      updatedResources: 1,
-    })),
-  },
-  showToast: vi.fn(),
-  recordVideoEvent: vi.fn(async () => undefined),
-}));
+const mocks = vi.hoisted(() => {
+  // The real useHandy() reads a React context, so a change re-renders the (memoised)
+  // overlay body. Emulate that: assigning a field notifies the mocked hook.
+  const handyListeners = new Set<() => void>();
+  let handyVersion = 0;
+  const observeHandy = <T extends object>(target: T): T =>
+    new Proxy(target, {
+      set(object, key, value) {
+        Reflect.set(object, key, value);
+        handyVersion += 1;
+        void Promise.resolve().then(() => {
+          for (const listener of handyListeners) listener();
+        });
+        return true;
+      },
+    });
+  return {
+    handyStore: {
+      subscribe: (listener: () => void) => {
+        handyListeners.add(listener);
+        return () => {
+          handyListeners.delete(listener);
+        };
+      },
+      getVersion: () => handyVersion,
+    },
+    openGlobalHandyOverlay: vi.fn(),
+    playableVideo: {
+      getVideoSrc: vi.fn((uri: string) => uri),
+      ensurePlayableVideo: vi.fn(async (uri: string) => uri),
+      handleVideoError: vi.fn<(uri: string) => Promise<string | null>>(async () => null),
+      isLocalVideoUriForFallback: vi.fn<(uri: string) => boolean>(() => true),
+    },
+    handy: observeHandy({
+      provider: "thehandy" as "thehandy" | "multifunplayer",
+      connectionKey: "",
+      appApiKey: "",
+      offsetMs: 0,
+      connected: false,
+      manuallyStopped: false,
+      sessionRevision: 0,
+      setSyncStatus: vi.fn(),
+      toggleManualStop: vi.fn<() => Promise<"unavailable" | "stopped">>(async () => "unavailable"),
+      reconnect: vi.fn(async () => true),
+      disconnect: vi.fn(async () => undefined),
+      setResourceOffsetOverride: vi.fn(),
+      adjustOffset: vi.fn(async (deltaMs: number) => deltaMs),
+      resetOffset: vi.fn(async () => undefined),
+    }),
+    playback: {
+      getFunscriptPositionAtMs: vi.fn<
+        (
+          timeline: { actions: Array<{ at: number; pos: number }> } | null,
+          timeMs: number
+        ) => number | null
+      >(() => null),
+      loadFunscriptTimeline: vi.fn<
+        (funscriptUri: string) => Promise<{ actions: Array<{ at: number; pos: number }> } | null>
+      >(async () => null),
+    },
+    isGameDevelopmentMode: vi.fn(() => false),
+    playAntiPerkBeatSound: vi.fn(),
+    sfwMode: false,
+    db: {
+      getRoundLossCount: vi.fn<(roundId: string) => Promise<number>>(async () => 0),
+      updateDifficulty: vi.fn(async ({ id, difficulty }: { id: string; difficulty: number }) => ({
+        id,
+        difficulty,
+      })),
+      updateResourceFunscriptOffset: vi.fn(async () => ({
+        resourceId: "resource-1",
+        funscriptOffsetMs: 0,
+      })),
+      convertFunscriptToHardMode: vi.fn(async () => ({
+        scope: "round" as const,
+        heroId: null,
+        roundId: "round-1",
+        funscriptUri: "app://media/generated-hard-mode.funscript",
+        updatedResources: 1,
+        skippedRounds: 0,
+        sourceActions: 2,
+        outputActions: 3,
+      })),
+      revertHardModeFunscript: vi.fn(async () => ({
+        scope: "round" as const,
+        heroId: null,
+        roundId: "round-1",
+        funscriptUri: "file:///tmp/original.funscript",
+        updatedResources: 1,
+        skippedRounds: 0,
+      })),
+      getHardModeFunscriptStatus: vi.fn(async () => ({ converted: false })),
+      invertFunscript: vi.fn(async () => ({
+        roundId: "round-1",
+        heroId: null,
+        scope: "round" as const,
+        invertFunscript: true,
+        updatedResources: 1,
+      })),
+    },
+    showToast: vi.fn(),
+    recordVideoEvent: vi.fn(async () => undefined),
+  };
+});
 
 vi.mock("../../services/booru", () => ({
   getCachedBooruMedia: vi.fn(async () => []),
@@ -118,10 +145,14 @@ vi.mock("../../hooks/usePlayableVideoFallback", () => ({
   }),
 }));
 
-vi.mock("../../contexts/HandyContext", () => ({
-  useHandy: () => mocks.handy,
-  useHaptics: () => mocks.handy,
-}));
+vi.mock("../../contexts/HandyContext", async () => {
+  const { useSyncExternalStore } = await vi.importActual<typeof import("react")>("react");
+  const useMockHandy = () => {
+    useSyncExternalStore(mocks.handyStore.subscribe, mocks.handyStore.getVersion);
+    return mocks.handy;
+  };
+  return { useHandy: useMockHandy, useHaptics: useMockHandy };
+});
 
 vi.mock("../../services/db", () => ({
   db: {
@@ -385,6 +416,7 @@ function renderOverlay({
   roundControl?: {
     pauseCharges: number;
     skipCharges: number;
+    pauseDurationMs?: number;
     onUsePause: () => void;
     onUseSkip: () => void;
   };
@@ -803,6 +835,506 @@ describe("RoundVideoOverlay", () => {
     await waitFor(() => {
       expect(onClose).toHaveBeenCalled();
     });
+  });
+
+  it("dismisses a report-opened Cum Point outcome dialog on Cancel without recording an outcome", async () => {
+    const onFinishRound = vi.fn();
+    const props = cumPointProps("round-1", onFinishRound);
+    const view = render(<RoundVideoOverlay {...props} cumRequestSignal={0} />);
+    view.rerender(<RoundVideoOverlay {...props} cumRequestSignal={1} />);
+
+    const cancel = await screen.findByRole("button", { name: "Cancel" });
+    expect(screen.queryByRole("button", { name: "Close" })).toBeNull();
+    // Named, modal, and focus starts on Cancel (no answer pre-selected).
+    expect(screen.getByRole("alertdialog", { name: /as instructed/ })).toBeTruthy();
+    expect(document.activeElement).toBe(cancel);
+    fireEvent.click(cancel);
+
+    await waitFor(() => {
+      expect(screen.queryByRole("button", { name: "Cancel" })).toBeNull();
+    });
+    expect(onFinishRound).not.toHaveBeenCalled();
+  });
+
+  function cumPointProps(
+    roundId: string,
+    onFinishRound = vi.fn(),
+    funscriptUri: string | null = null
+  ) {
+    return {
+      activeRound: {
+        ...createActiveRound(roundId),
+        fieldId: `field-${roundId}`,
+        phaseKind: "cumPoint" as const,
+      },
+      installedRounds: [createInstalledRound(roundId, funscriptUri)],
+      currentPlayer: undefined,
+      intermediaryProbability: 0,
+      booruSearchPrompt: "animated gif webm",
+      intermediaryLoadingDurationSec: 10,
+      intermediaryReturnPauseSec: 4,
+      onFinishRound,
+      showCumRoundOutcomeMenuOnCumRequest: true,
+    };
+  }
+
+  // Connected device: the round is synced, then a report suspends sync.
+  async function renderSyncedCumPoint(roundId = "round-1") {
+    mocks.handy.connectionKey = "conn-key";
+    mocks.handy.appApiKey = "app-key";
+    mocks.handy.connected = true;
+    mocks.playback.loadFunscriptTimeline.mockResolvedValue({ actions: [{ at: 0, pos: 10 }] });
+    mocks.playback.getFunscriptPositionAtMs.mockReturnValue(10);
+    vi.mocked(handyRuntime.createHapticsSession).mockResolvedValue(createAnyHapticsSession());
+    vi.mocked(handyRuntime.sendHapticsSync).mockResolvedValue("sent");
+    const props = cumPointProps(roundId, vi.fn(), "/script.funscript");
+    const view = render(<RoundVideoOverlay {...props} cumRequestSignal={0} />);
+    const video = view.container.querySelector("video")!;
+    primeVideoElement(video, { duration: 30, currentTime: 0 });
+    fireEvent.loadedMetadata(video);
+    await waitFor(() => expect(handyRuntime.sendHapticsSync).toHaveBeenCalled());
+    let signal = 0;
+    const report = async () => {
+      signal += 1;
+      view.rerender(<RoundVideoOverlay {...props} cumRequestSignal={signal} />);
+      return screen.findByRole("button", { name: "Cancel" });
+    };
+    return { view, video, report };
+  }
+
+  it("suspends a connected device on report and resumes sync on Cancel without freezing", async () => {
+    const { report } = await renderSyncedCumPoint();
+
+    fireEvent.click(await report());
+    expect(handyRuntime.stopHapticsPlayback).toHaveBeenCalled();
+    const syncCount = vi.mocked(handyRuntime.sendHapticsSync).mock.calls.length;
+
+    // Cancel lifted the suspension: the normal sync path pushes again (no deadlock behind
+    // "Waiting for TheHandy sync").
+    await waitFor(() => {
+      expect(vi.mocked(handyRuntime.sendHapticsSync).mock.calls.length).toBeGreaterThan(syncCount);
+    });
+    expect(screen.queryByText("TheHandy stopped manually.")).toBeNull();
+  });
+
+  it("resumes sync after report → cancel → report → cancel", async () => {
+    const { report } = await renderSyncedCumPoint();
+
+    fireEvent.click(await report());
+    fireEvent.click(await report());
+    const syncCount = vi.mocked(handyRuntime.sendHapticsSync).mock.calls.length;
+    await waitFor(() => {
+      expect(vi.mocked(handyRuntime.sendHapticsSync).mock.calls.length).toBeGreaterThan(syncCount);
+    });
+  });
+
+  it("keeps a manually stopped device stopped when a report is cancelled", async () => {
+    const { report } = await renderSyncedCumPoint();
+    // The player force-stops TheHandy, then reports and cancels.
+    mocks.handy.manuallyStopped = true;
+    const view2 = await report();
+    fireEvent.click(view2);
+    const syncCount = vi.mocked(handyRuntime.sendHapticsSync).mock.calls.length;
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 600));
+    });
+    expect(vi.mocked(handyRuntime.sendHapticsSync).mock.calls.length).toBe(syncCount);
+  });
+
+  it("shows a neutral Paused device status while a report is pending", async () => {
+    const { report } = await renderSyncedCumPoint();
+    await report();
+    expect(screen.getAllByText("Paused").length).toBeGreaterThan(0);
+    expect(screen.queryByText("Syncing")).toBeNull();
+  });
+
+  it("does not carry a resolved report into the next round", async () => {
+    const { view, report } = await renderSyncedCumPoint("round-1");
+    await report();
+    fireEvent.click(await screen.findByRole("button", { name: /Came as told/i }));
+
+    // Next round in the same overlay instance: sync runs normally, no lingering suspension.
+    const syncCount = vi.mocked(handyRuntime.sendHapticsSync).mock.calls.length;
+    const next = cumPointProps("round-2", vi.fn(), "/script.funscript");
+    view.rerender(<RoundVideoOverlay {...next} cumRequestSignal={1} />);
+    const video = view.container.querySelector("video")!;
+    primeVideoElement(video, { duration: 30, currentTime: 0 });
+    fireEvent.loadedMetadata(video);
+    await waitFor(() => {
+      expect(vi.mocked(handyRuntime.sendHapticsSync).mock.calls.length).toBeGreaterThan(syncCount);
+    });
+  });
+
+  // Normal round with a connected device and a 1s paid pause; the board confirmation path
+  // (report → onRequestCum, cancel → resumeAfterReportSignal).
+  async function renderSyncedNormalRoundWithPause() {
+    mocks.handy.connectionKey = "conn-key";
+    mocks.handy.appApiKey = "app-key";
+    mocks.handy.connected = true;
+    mocks.playback.loadFunscriptTimeline.mockResolvedValue({ actions: [{ at: 0, pos: 10 }] });
+    mocks.playback.getFunscriptPositionAtMs.mockReturnValue(10);
+    vi.mocked(handyRuntime.createHapticsSession).mockResolvedValue(createAnyHapticsSession());
+    vi.mocked(handyRuntime.sendHapticsSync).mockResolvedValue("sent");
+    const onFinishRound = vi.fn();
+    const base = {
+      activeRound: createActiveRound("round-1"),
+      installedRounds: [createInstalledRound("round-1", "/script.funscript")],
+      currentPlayer: undefined,
+      intermediaryProbability: 0,
+      booruSearchPrompt: "animated gif webm",
+      intermediaryLoadingDurationSec: 10,
+      intermediaryReturnPauseSec: 4,
+      onFinishRound,
+      onRequestCum: vi.fn(),
+      deferManualLossAnnotation: true,
+      roundControl: {
+        pauseCharges: 1,
+        skipCharges: 0,
+        pauseDurationMs: 1000,
+        onUsePause: vi.fn(),
+        onUseSkip: vi.fn(),
+      },
+    };
+    let signals = { cumRequestSignal: 0, resumeAfterReportSignal: 0 };
+    const view = render(<RoundVideoOverlay {...base} {...signals} />);
+    const video = view.container.querySelector("video")!;
+    primeVideoElement(video, { duration: 30, currentTime: 2 });
+    fireEvent.loadedMetadata(video);
+    await waitFor(() => expect(handyRuntime.sendHapticsSync).toHaveBeenCalled());
+    const rerender = () => view.rerender(<RoundVideoOverlay {...base} {...signals} />);
+    return {
+      onFinishRound,
+      pause: () => fireEvent.click(screen.getByRole("button", { name: "Pause 1" })),
+      report: () => {
+        signals = { ...signals, cumRequestSignal: signals.cumRequestSignal + 1 };
+        rerender();
+      },
+      cancel: () => {
+        signals = { ...signals, resumeAfterReportSignal: signals.resumeAfterReportSignal + 1 };
+        rerender();
+      },
+    };
+  }
+
+  it("does not cut a paid pause short when a report is cancelled before it expires", async () => {
+    const dock = await renderSyncedNormalRoundWithPause();
+    dock.pause();
+    const playSpy = vi.mocked(HTMLMediaElement.prototype.play);
+    playSpy.mockClear();
+
+    dock.report();
+    dock.cancel();
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 300));
+    });
+    // Still inside the 1s pause: the video must not have been restarted.
+    expect(playSpy).not.toHaveBeenCalled();
+
+    // The pause timer expires and playback continues with the current state.
+    await waitFor(() => expect(playSpy).toHaveBeenCalled(), { timeout: 2000 });
+  });
+
+  it("keeps the pause until expiry while a report stays open, without recording an outcome", async () => {
+    const dock = await renderSyncedNormalRoundWithPause();
+    dock.pause();
+    const playSpy = vi.mocked(HTMLMediaElement.prototype.play);
+    playSpy.mockClear();
+    const syncCount = vi.mocked(handyRuntime.sendHapticsSync).mock.calls.length;
+
+    dock.report();
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 300));
+    });
+    expect(playSpy).not.toHaveBeenCalled();
+
+    await waitFor(() => expect(playSpy).toHaveBeenCalled(), { timeout: 2000 });
+    // The report is still pending: the device stays suspended and nothing is recorded.
+    expect(vi.mocked(handyRuntime.sendHapticsSync).mock.calls.length).toBe(syncCount);
+    expect(dock.onFinishRound).not.toHaveBeenCalled();
+  });
+
+  it("discards a device sync that was in flight when the report was made", async () => {
+    mocks.handy.connectionKey = "conn-key";
+    mocks.handy.appApiKey = "app-key";
+    mocks.handy.connected = true;
+    mocks.playback.loadFunscriptTimeline.mockResolvedValue({ actions: [{ at: 0, pos: 10 }] });
+    mocks.playback.getFunscriptPositionAtMs.mockReturnValue(10);
+    let resolveSession: (session: handyRuntime.AnyHapticsSession) => void = () => undefined;
+    vi.mocked(handyRuntime.createHapticsSession).mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveSession = resolve;
+        })
+    );
+    vi.mocked(handyRuntime.sendHapticsSync).mockResolvedValue("sent");
+    const props = cumPointProps("round-1", vi.fn(), "/script.funscript");
+    const view = render(<RoundVideoOverlay {...props} cumRequestSignal={0} />);
+    const video = view.container.querySelector("video")!;
+    primeVideoElement(video, { duration: 30, currentTime: 0 });
+    fireEvent.loadedMetadata(video);
+    await waitFor(() => expect(handyRuntime.createHapticsSession).toHaveBeenCalled());
+
+    // Report while the session/sync is still pending, then let it complete.
+    view.rerender(<RoundVideoOverlay {...props} cumRequestSignal={1} />);
+    await screen.findByRole("button", { name: "Cancel" });
+    await act(async () => {
+      resolveSession(createAnyHapticsSession());
+      await new Promise((resolve) => setTimeout(resolve, 300));
+    });
+
+    expect(handyRuntime.sendHapticsSync).not.toHaveBeenCalled();
+    expect(mocks.handy.setSyncStatus).not.toHaveBeenCalledWith({ synced: true, error: null });
+  });
+
+  it("keeps the device suspended when the next round starts under an open report", async () => {
+    mocks.handy.connectionKey = "conn-key";
+    mocks.handy.appApiKey = "app-key";
+    mocks.handy.connected = true;
+    mocks.playback.loadFunscriptTimeline.mockResolvedValue({ actions: [{ at: 0, pos: 10 }] });
+    mocks.playback.getFunscriptPositionAtMs.mockReturnValue(10);
+    vi.mocked(handyRuntime.createHapticsSession).mockResolvedValue(createAnyHapticsSession());
+    vi.mocked(handyRuntime.sendHapticsSync).mockResolvedValue("sent");
+    const base = (roundId: string) => ({
+      activeRound: { ...createActiveRound(roundId), fieldId: `field-${roundId}` },
+      installedRounds: [createInstalledRound(roundId, "/script.funscript")],
+      currentPlayer: undefined,
+      intermediaryProbability: 0,
+      booruSearchPrompt: "animated gif webm",
+      intermediaryLoadingDurationSec: 10,
+      intermediaryReturnPauseSec: 4,
+      onFinishRound: vi.fn(),
+      onRequestCum: vi.fn(),
+      deferManualLossAnnotation: true,
+    });
+    const view = render(
+      <RoundVideoOverlay {...base("round-1")} cumRequestSignal={0} resumeAfterReportSignal={0} />
+    );
+    let video = view.container.querySelector("video")!;
+    primeVideoElement(video, { duration: 30, currentTime: 0 });
+    fireEvent.loadedMetadata(video);
+    await waitFor(() => expect(handyRuntime.sendHapticsSync).toHaveBeenCalled());
+
+    // Report (board confirmation stays open), then the round ends and the next one starts.
+    view.rerender(
+      <RoundVideoOverlay {...base("round-1")} cumRequestSignal={1} resumeAfterReportSignal={0} />
+    );
+    const syncCount = vi.mocked(handyRuntime.sendHapticsSync).mock.calls.length;
+    view.rerender(
+      <RoundVideoOverlay {...base("round-2")} cumRequestSignal={1} resumeAfterReportSignal={0} />
+    );
+    video = view.container.querySelector("video")!;
+    primeVideoElement(video, { duration: 30, currentTime: 0 });
+    fireEvent.loadedMetadata(video);
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 500));
+    });
+    expect(vi.mocked(handyRuntime.sendHapticsSync).mock.calls.length).toBe(syncCount);
+
+    // Only Cancel lifts the suspension.
+    view.rerender(
+      <RoundVideoOverlay {...base("round-2")} cumRequestSignal={1} resumeAfterReportSignal={1} />
+    );
+    await waitFor(() =>
+      expect(vi.mocked(handyRuntime.sendHapticsSync).mock.calls.length).toBeGreaterThan(syncCount)
+    );
+  });
+
+  it("does not let Resync bypass a paid pause", async () => {
+    const dock = await renderSyncedNormalRoundWithPause();
+    dock.pause();
+    const resync = screen.getByRole("button", { name: "Resync (R)" }) as HTMLButtonElement;
+    expect(resync.disabled).toBe(true);
+
+    const syncCount = vi.mocked(handyRuntime.sendHapticsSync).mock.calls.length;
+    fireEvent.keyDown(window, { key: "r" });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 200));
+    });
+    expect(vi.mocked(handyRuntime.sendHapticsSync).mock.calls.length).toBe(syncCount);
+    expect(screen.getAllByText("Resync is available when the pause ends.").length).toBeGreaterThan(
+      0
+    );
+  });
+
+  it("only reveals the faded toolbar on the first click instead of spending a skip", async () => {
+    vi.useFakeTimers();
+    const onUseSkip = vi.fn();
+    renderOverlay({
+      roundControl: { pauseCharges: 0, skipCharges: 2, onUsePause: vi.fn(), onUseSkip },
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(6000);
+    });
+    const skip = screen.getByRole("button", { name: "Skip 2", hidden: true });
+    expect(skip.closest("[inert]")).not.toBeNull();
+
+    // Click where the Skip button used to be: the toolbar comes back, nothing is spent.
+    fireEvent.click(skip);
+    expect(onUseSkip).not.toHaveBeenCalled();
+    expect(skip.closest("[inert]")).toBeNull();
+
+    // A deliberate click on the now-visible toolbar works as usual.
+    fireEvent.click(screen.getByRole("button", { name: "Skip 2" }));
+    expect(onUseSkip).toHaveBeenCalledTimes(1);
+    vi.useRealTimers();
+  });
+
+  it("ignores a second Pause press during a running paid pause", async () => {
+    const onUsePause = vi.fn();
+    renderOverlay({
+      roundControl: {
+        pauseCharges: 2,
+        skipCharges: 0,
+        pauseDurationMs: 2000,
+        onUsePause,
+        onUseSkip: vi.fn(),
+      },
+    });
+    const pause = await screen.findByRole("button", { name: "Pause 2" });
+    fireEvent.click(pause);
+    expect(onUsePause).toHaveBeenCalledTimes(1);
+
+    // Disabled, showing the remaining time; pressing again spends nothing.
+    const running = await screen.findByRole("button", { name: /Paused · [12]s/ });
+    expect((running as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(running);
+    expect(onUsePause).toHaveBeenCalledTimes(1);
+    expect(screen.getAllByText(/Manual pause active \(2s\)/).length).toBeGreaterThan(0);
+  });
+
+  function renderPausableRound(onUsePause = vi.fn()) {
+    return render(
+      <ControllerProvider>
+        <RoundVideoOverlay
+          activeRound={createActiveRound()}
+          installedRounds={[createInstalledRound()]}
+          currentPlayer={undefined}
+          intermediaryProbability={0}
+          booruSearchPrompt="animated gif webm"
+          intermediaryLoadingDurationSec={10}
+          intermediaryReturnPauseSec={4}
+          onFinishRound={vi.fn()}
+          roundControl={{
+            pauseCharges: 2,
+            skipCharges: 0,
+            pauseDurationMs: 30_000,
+            onUsePause,
+            onUseSkip: vi.fn(),
+          }}
+        />
+      </ControllerProvider>
+    );
+  }
+
+  it("wakes the hidden toolbar on controller Y without spending a pause", async () => {
+    vi.useFakeTimers();
+    const onUsePause = vi.fn();
+    renderPausableRound(onUsePause);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(6000);
+    });
+    const pause = screen.getByRole("button", { name: "Pause 2", hidden: true });
+    expect(pause.closest("[inert]")).not.toBeNull();
+
+    // Keyboard C maps to the controller's Y here (no board): first press only wakes.
+    fireEvent.keyDown(window, { key: "c" });
+    expect(onUsePause).not.toHaveBeenCalled();
+    expect(pause.closest("[inert]")).toBeNull();
+
+    fireEvent.keyDown(window, { key: "c" });
+    expect(onUsePause).toHaveBeenCalledTimes(1);
+    vi.useRealTimers();
+  });
+
+  it("wakes the toolbar with Tab from outside the overlay and focuses its first control", async () => {
+    vi.useFakeTimers();
+    renderPausableRound();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(6000);
+    });
+    const pause = screen.getByRole("button", { name: "Pause 2", hidden: true });
+    const toolbar = pause.closest("[data-fades-with-ui]") as HTMLElement;
+    expect(toolbar.hasAttribute("inert")).toBe(true);
+
+    document.body.focus();
+    fireEvent.keyDown(document.body, { key: "Tab" });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10);
+    });
+    expect(toolbar.hasAttribute("inert")).toBe(false);
+    expect(toolbar.contains(document.activeElement)).toBe(true);
+
+    // Keyboard focus inside the toolbar keeps it visible.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10_000);
+    });
+    expect(toolbar.hasAttribute("inert")).toBe(false);
+    vi.useRealTimers();
+  });
+
+  it("keeps the toolbar (and its pause countdown) visible during a paid pause", async () => {
+    vi.useFakeTimers();
+    renderPausableRound();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(100);
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Pause 2" }));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10_000);
+    });
+    const running = screen.getByRole("button", { name: /Paused · \d+s/ });
+    expect(running.closest("[inert]")).toBeNull();
+    vi.useRealTimers();
+  });
+
+  it("does not route Tab to the toolbar behind an open Haptics Controls dialog", async () => {
+    vi.useFakeTimers();
+    renderPausableRound();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(6000);
+    });
+    const toolbar = screen
+      .getByRole("button", { name: "Pause 2", hidden: true })
+      .closest("[data-fades-with-ui]") as HTMLElement;
+    const hapticsDialog = document.createElement("section");
+    hapticsDialog.setAttribute("aria-modal", "true");
+    document.body.appendChild(hapticsDialog);
+    document.body.dataset.hapticsControlsOpen = "true";
+    try {
+      const event = new KeyboardEvent("keydown", { key: "Tab", cancelable: true, bubbles: true });
+      document.body.dispatchEvent(event);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(10);
+      });
+      expect(event.defaultPrevented).toBe(false);
+      expect(toolbar.hasAttribute("inert")).toBe(true);
+      expect(toolbar.contains(document.activeElement)).toBe(false);
+    } finally {
+      hapticsDialog.remove();
+      delete document.body.dataset.hapticsControlsOpen;
+      vi.useRealTimers();
+    }
+  });
+
+  it("does not pin the toolbar when a button merely holds mouse focus", async () => {
+    vi.useFakeTimers();
+    renderPausableRound();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(100);
+    });
+    const toolbar = screen
+      .getByRole("button", { name: "Pause 2" })
+      .closest("[data-fades-with-ui]") as HTMLElement;
+    const button = toolbar.querySelector("button:not([disabled])") as HTMLButtonElement;
+    // Mouse click: pointer modality, focus stays on the button.
+    fireEvent.pointerDown(button);
+    fireEvent.mouseDown(button);
+    button.focus();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10_000);
+    });
+    expect(toolbar.hasAttribute("inert")).toBe(true);
+    vi.useRealTimers();
   });
 
   it("allows gameplay video audio to play through the round player", async () => {
@@ -1573,8 +2105,8 @@ describe("RoundVideoOverlay", () => {
       if (pending) {
         vi.mocked(handyRuntime.sendHapticsSync).mockImplementationOnce(
           () =>
-            new Promise<void>((resolve) => {
-              finishRequest = resolve;
+            new Promise<handyRuntime.HapticsSyncResult>((resolve) => {
+              finishRequest = () => resolve("sent");
             })
         );
       }
@@ -1853,7 +2385,7 @@ describe("RoundVideoOverlay", () => {
     vi.mocked(handyRuntime.createHapticsSession).mockResolvedValue(createAnyHapticsSession());
     vi.mocked(handyRuntime.sendHapticsSync)
       .mockRejectedValueOnce(new Error("sync failed"))
-      .mockResolvedValue(undefined);
+      .mockResolvedValue("sent");
 
     const { container } = renderOverlay({
       installedRounds: [createInstalledRound("round-1", "/script.funscript")],
@@ -1896,7 +2428,7 @@ describe("RoundVideoOverlay", () => {
       ],
     });
     vi.mocked(handyRuntime.createHapticsSession).mockResolvedValue(createAnyHapticsSession());
-    vi.mocked(handyRuntime.sendHapticsSync).mockResolvedValue(undefined);
+    vi.mocked(handyRuntime.sendHapticsSync).mockResolvedValue("sent");
     const { container } = renderOverlay({
       installedRounds: [createInstalledRound("round-1", "/script.funscript")],
     });
@@ -1939,7 +2471,7 @@ describe("RoundVideoOverlay", () => {
     });
     mocks.playback.getFunscriptPositionAtMs.mockReturnValue(10);
     vi.mocked(handyRuntime.createHapticsSession).mockResolvedValue(createAnyHapticsSession());
-    vi.mocked(handyRuntime.sendHapticsSync).mockResolvedValue(undefined);
+    vi.mocked(handyRuntime.sendHapticsSync).mockResolvedValue("sent");
     const { container } = renderOverlay({
       installedRounds: [
         createInstalledRound("round-1", "/script.funscript", { name: "Edge Practice" }),
@@ -1973,7 +2505,7 @@ describe("RoundVideoOverlay", () => {
     });
     mocks.playback.getFunscriptPositionAtMs.mockReturnValue(10);
     vi.mocked(handyRuntime.createHapticsSession).mockResolvedValue(createAnyHapticsSession());
-    vi.mocked(handyRuntime.sendHapticsSync).mockResolvedValue(undefined);
+    vi.mocked(handyRuntime.sendHapticsSync).mockResolvedValue("sent");
     const props: RoundVideoOverlayProps = {
       activeRound: createActiveRound("round-1"),
       installedRounds: [
@@ -2034,7 +2566,7 @@ describe("RoundVideoOverlay", () => {
     vi.mocked(handyRuntime.createHapticsSession)
       .mockResolvedValueOnce(expiring)
       .mockReturnValueOnce(new Promise(() => undefined));
-    vi.mocked(handyRuntime.sendHapticsSync).mockResolvedValue(undefined);
+    vi.mocked(handyRuntime.sendHapticsSync).mockResolvedValue("sent");
     const { container } = renderOverlay({
       installedRounds: [createInstalledRound("round-1", "/script.funscript")],
     });
@@ -2071,8 +2603,8 @@ describe("RoundVideoOverlay", () => {
     let resolveSync: (() => void) | null = null;
     vi.mocked(handyRuntime.sendHapticsSync).mockImplementation(
       () =>
-        new Promise<void>((resolve) => {
-          resolveSync = resolve;
+        new Promise<handyRuntime.HapticsSyncResult>((resolve) => {
+          resolveSync = () => resolve("sent");
         })
     );
 
@@ -2186,7 +2718,7 @@ describe("RoundVideoOverlay", () => {
     });
     mocks.playback.getFunscriptPositionAtMs.mockReturnValue(10);
     vi.mocked(handyRuntime.createHapticsSession).mockResolvedValue(createAnyHapticsSession());
-    vi.mocked(handyRuntime.sendHapticsSync).mockResolvedValue(undefined);
+    vi.mocked(handyRuntime.sendHapticsSync).mockResolvedValue("sent");
     mocks.handy.toggleManualStop.mockImplementation(async () => {
       mocks.handy.manuallyStopped = true;
       return "stopped";

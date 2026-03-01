@@ -211,6 +211,36 @@ describe("thehandyAdapter", () => {
     }
   });
 
+  it("drops a sync queued behind a Stop once it is no longer current", async () => {
+    let finishStop: (() => void) | undefined;
+    mocks.stopHandyPlayback.mockImplementationOnce(
+      () =>
+        new Promise<undefined>((resolve) => {
+          finishStop = () => resolve(undefined);
+        })
+    );
+    const session = await thehandyAdapter.createSession(config);
+    let reportPending = false;
+    const stopping = thehandyAdapter.stopPlayback(config, session);
+    await vi.waitFor(() => expect(finishStop).toBeDefined());
+    // A sync started before the report waits in the device queue behind the Stop...
+    const syncing = thehandyAdapter.sendSync(
+      config,
+      session,
+      20_000,
+      1,
+      "round",
+      [{ at: 0, pos: 50 }],
+      { isCurrent: () => !reportPending } as never
+    );
+    // ...the report makes it stale, then the Stop completes.
+    reportPending = true;
+    finishStop!();
+    await Promise.all([stopping, syncing]);
+
+    expect(mocks.sendHspSync).not.toHaveBeenCalled();
+  });
+
   it("keeps the configured movement limit at faster playback rates", async () => {
     const session = await thehandyAdapter.createSession(config);
     const actions = [

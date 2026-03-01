@@ -17,6 +17,8 @@ export function GameDropdown<T extends string>({
   onSelectSfx,
   className,
   menuPlacement = "bottom",
+  ariaLabelledBy,
+  busy,
 }: {
   label?: string;
   value: T;
@@ -27,6 +29,10 @@ export function GameDropdown<T extends string>({
   onSelectSfx?: () => void;
   className?: string;
   menuPlacement?: "top" | "bottom";
+  /** Id of an external visible label; the trigger is announced as "<label>, <value>". */
+  ariaLabelledBy?: string;
+  /** Marks the trigger as busy (e.g. saving) without disabling it, so focus is kept. */
+  busy?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [highlightedIndex, setHighlightedIndex] = useState<number>(-1);
@@ -34,6 +40,8 @@ export function GameDropdown<T extends string>({
   const triggerRef = useRef<HTMLButtonElement>(null);
   const optionRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const listboxId = useId();
+  const valueId = useId();
+  const labelledByIds = ariaLabelledBy ? `${ariaLabelledBy} ${valueId}` : undefined;
 
   const selectedIndex = options.findIndex((opt) => opt.value === value);
 
@@ -132,6 +140,8 @@ export function GameDropdown<T extends string>({
         onMouseEnter={hover}
         onFocus={hover}
         aria-haspopup="listbox"
+        aria-labelledby={labelledByIds}
+        aria-busy={busy || undefined}
         aria-expanded={open}
         aria-controls={open ? listboxId : undefined}
         onClick={() => {
@@ -192,7 +202,7 @@ export function GameDropdown<T extends string>({
         }}
         className={`flex w-full items-center justify-between rounded-xl border bg-black/45 px-4 py-3 text-sm text-zinc-100 outline-none transition-all duration-200 hover:border-violet-200/60 focus:border-violet-200/70 focus:ring-2 focus:ring-violet-400/30 ${disabled ? "cursor-not-allowed border-zinc-600 opacity-50" : "border-violet-300/30"}`}
       >
-        <span>{selected?.label ?? ""}</span>
+        <span id={valueId}>{selected?.label ?? ""}</span>
         <span
           className={`text-xs text-violet-200 transition-transform duration-200 ${open ? "rotate-180" : ""}`}
         >

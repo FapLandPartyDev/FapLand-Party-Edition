@@ -59,6 +59,7 @@ export function ProgressionRoute() {
 
   const branchNames = useBranchNames();
   const levelProgress = getLevelProgress(profile.totalXp);
+  const totalXpLabel = profile.totalXp.toLocaleString();
   const levelRatio = levelProgress.currentLevelXp / Math.max(1, levelProgress.xpToNextLevel);
   const disabledSkillIds = useMemo(
     () => new Set(profile.disabledSkillIds),
@@ -198,7 +199,7 @@ export function ProgressionRoute() {
     <div className="relative h-screen overflow-hidden text-zinc-100">
       <AnimatedBackground />
       <main className="relative z-10 flex h-screen flex-col gap-3 p-3 sm:p-4">
-        <header className="flex flex-wrap items-center gap-3 rounded-3xl border border-violet-300/25 bg-zinc-950/80 px-4 py-3 backdrop-blur-xl">
+        <header className="flex flex-wrap items-center gap-3 rounded-3xl border border-violet-300/25 bg-zinc-950/80 px-4 py-3">
           <button
             type="button"
             className="rounded-xl border border-white/15 bg-white/5 px-3 py-2 text-sm hover:bg-white/10"
@@ -240,11 +241,14 @@ export function ProgressionRoute() {
           <div className="min-w-[14rem] flex-1">
             <div className="flex justify-between font-mono text-[11px] text-zinc-400">
               <span>
-                {levelProgress.currentLevelXp} / {levelProgress.xpToNextLevel} XP
+                {levelProgress.currentLevelXp.toLocaleString()} /{" "}
+                {levelProgress.xpToNextLevel.toLocaleString()} XP
               </span>
-              <span className="text-zinc-500">
-                <Trans>{profile.totalXp} total</Trans>
-              </span>
+              {profile.totalXp !== levelProgress.currentLevelXp && (
+                <span className="text-zinc-500">
+                  <Trans>Total XP {totalXpLabel}</Trans>
+                </span>
+              )}
               <span className="text-violet-300">
                 <Trans>→ Lv. {profile.level + 1}</Trans>
               </span>
@@ -460,7 +464,11 @@ function LevelSigil({ level, ratio, cheated }: { level: number; ratio: number; c
       <span className="absolute inset-0 flex items-center justify-center text-lg font-black">
         {level}
       </span>
-      {cheated && <span className="absolute -right-1 -top-1 text-xs">🎭</span>}
+      {cheated && (
+        <span className="absolute -bottom-1.5 left-1/2 -translate-x-1/2 whitespace-nowrap rounded border border-amber-400/40 bg-zinc-950 px-1.5 py-px text-[9px] font-medium text-amber-200">
+          {t`Cheated`}
+        </span>
+      )}
     </div>
   );
 }

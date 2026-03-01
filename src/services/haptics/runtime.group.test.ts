@@ -166,7 +166,7 @@ describe("multi-device haptics runtime", () => {
 
     await expect(
       sendHapticsSync(group, session, 500, 1, "script", [{ at: 0, pos: 50 }])
-    ).resolves.toBeUndefined();
+    ).resolves.toBe("sent");
     expect(mocks.intiface.sendSync).toHaveBeenCalledTimes(1);
   });
 
@@ -185,16 +185,32 @@ describe("multi-device haptics runtime", () => {
     mocks.handy.sendSync.mockReturnValue(new Promise(() => undefined));
     const actions = [{ at: 0, pos: 50 }];
 
-    await expect(sendHapticsSync(group, session, 500, 1, "script", actions)).resolves.toBe(
-      undefined
-    );
-    await expect(sendHapticsSync(group, session, 750, 1, "script", actions)).resolves.toBe(
-      undefined
-    );
+    await expect(sendHapticsSync(group, session, 500, 1, "script", actions)).resolves.toBe("sent");
+    await expect(sendHapticsSync(group, session, 750, 1, "script", actions)).resolves.toBe("sent");
 
     // The unreachable device is not sent more commands while it still owes an answer.
     expect(mocks.handy.sendSync).toHaveBeenCalledTimes(1);
     expect(mocks.intiface.sendSync).toHaveBeenCalledTimes(2);
+  });
+
+  it("resolves sent on the first device that actually sent", async () => {
+    const session = await createHapticsSession(group);
+    mocks.handy.sendSync.mockResolvedValueOnce("cancelled" as never);
+    mocks.intiface.sendSync.mockResolvedValueOnce(undefined);
+
+    await expect(
+      sendHapticsSync(group, session, 500, 1, "script", [{ at: 0, pos: 50 }])
+    ).resolves.toBe("sent");
+  });
+
+  it("resolves cancelled when no device sent and not all failed", async () => {
+    const session = await createHapticsSession(group);
+    mocks.handy.sendSync.mockResolvedValueOnce("cancelled" as never);
+    mocks.intiface.sendSync.mockRejectedValueOnce(new Error("Intiface offline"));
+
+    await expect(
+      sendHapticsSync(group, session, 500, 1, "script", [{ at: 0, pos: 50 }])
+    ).resolves.toBe("cancelled");
   });
 
   it("starts with the first ready device and lets a slow device join later", async () => {

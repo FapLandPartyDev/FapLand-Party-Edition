@@ -74,4 +74,86 @@ describe("AnimatedBackground", () => {
     expect(screen.queryByTestId("animated-background-grid")).toBeNull();
     expect(screen.queryByTestId("animated-background-scanlines")).toBeNull();
   });
+
+  it("keeps blur off the animated orb layers and filters off the video", async () => {
+    const { container } = render(<AnimatedBackground videoUris={["/video-1.mp4"]} />);
+    await waitFor(() => expect(container.querySelectorAll("video")).toHaveLength(1));
+
+    const video = container.querySelector("video") as HTMLVideoElement;
+    expect(video.style.filter).toBe("");
+
+    const orbs = screen.getAllByTestId("animated-background-orb");
+    expect(orbs).toHaveLength(2);
+    for (const orb of orbs) {
+      // The animated wrapper only animates transform/opacity keyframes and has no filter...
+      expect(orb.style.filter).toBe("");
+      expect(orb.style.animation).not.toMatch(/pulse-glow/);
+      // ...while the static inner disc carries the blur.
+      const disc = orb.firstElementChild as HTMLElement;
+      expect(disc.style.filter).toMatch(/^blur\(\d+px\)$/);
+      expect(disc.style.animation).toBe("");
+    }
+  });
+
+  it("pauses the background video while the document is hidden and resumes afterwards", async () => {
+    const { container } = render(<AnimatedBackground videoUris={["/video-1.mp4"]} />);
+    await waitFor(() => expect(container.querySelectorAll("video")).toHaveLength(1));
+    const video = container.querySelector("video") as HTMLVideoElement;
+
+    let paused = false;
+    Object.defineProperty(video, "paused", { configurable: true, get: () => paused });
+    const pause = vi.fn(() => {
+      paused = true;
+    });
+    const play = vi.fn(() => {
+      paused = false;
+      return Promise.resolve();
+    });
+    video.pause = pause;
+    video.play = play;
+
+    const hiddenDescriptor = Object.getOwnPropertyDescriptor(document, "hidden");
+    let hidden = true;
+    Object.defineProperty(document, "hidden", { configurable: true, get: () => hidden });
+    try {
+      document.dispatchEvent(new Event("visibilitychange"));
+      expect(pause).toHaveBeenCalledTimes(1);
+      expect(play).not.toHaveBeenCalled();
+
+      hidden = false;
+      document.dispatchEvent(new Event("visibilitychange"));
+      expect(play).toHaveBeenCalledTimes(1);
+    } finally {
+      if (hiddenDescriptor) {
+        Object.defineProperty(document, "hidden", hiddenDescriptor);
+      } else {
+        delete (document as { hidden?: boolean }).hidden;
+      }
+    }
+  });
+
+  it("pauses a video that starts playing while the document is hidden", async () => {
+    const { container } = render(<AnimatedBackground videoUris={["/video-1.mp4"]} />);
+    await waitFor(() => expect(container.querySelectorAll("video")).toHaveLength(1));
+    const video = container.querySelector("video") as HTMLVideoElement;
+    const pause = vi.fn();
+    video.pause = pause;
+
+    const hiddenDescriptor = Object.getOwnPropertyDescriptor(document, "hidden");
+    let hidden = true;
+    Object.defineProperty(document, "hidden", { configurable: true, get: () => hidden });
+    try {
+      video.dispatchEvent(new Event("play"));
+      expect(pause).toHaveBeenCalledTimes(1);
+      hidden = false;
+      video.dispatchEvent(new Event("play"));
+      expect(pause).toHaveBeenCalledTimes(1);
+    } finally {
+      if (hiddenDescriptor) {
+        Object.defineProperty(document, "hidden", hiddenDescriptor);
+      } else {
+        delete (document as { hidden?: boolean }).hidden;
+      }
+    }
+  });
 });

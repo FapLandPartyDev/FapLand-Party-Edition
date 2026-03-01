@@ -2316,4 +2316,56 @@ describe("useConverterState", () => {
     expect(result.current.detectedSegments).toBe(previousSuggestions);
     expect(result.current.error).toContain("Could not detect exactly 3 segments");
   });
+
+  it("ignores a superseded round lookup and scopes errors to the source tab", async () => {
+    let resolveSlow: (rounds: unknown[]) => void = () => {};
+    mocks.db.round.findInstalled.mockImplementationOnce(
+      () => new Promise((resolve) => (resolveSlow = resolve))
+    );
+    const { result } = renderHook(() => useConverterState({ sourceRoundId: "", heroName: "" }));
+
+    // Slow lookup for a missing round, then a newer hero selection fails fast.
+    let slow: Promise<void> = Promise.resolve();
+    act(() => {
+      slow = result.current.selectRoundAndEdit("missing-round");
+    });
+    await act(async () => {
+      await result.current.selectHeroAndEdit("missing-hero");
+    });
+    expect(result.current.error).toBe("Hero not found.");
+
+    // The stale round result arrives late and must not replace the newer error.
+    await act(async () => {
+      resolveSlow([]);
+      await slow;
+    });
+    expect(result.current.error).toBe("Hero not found.");
+
+    // Switching source tabs clears the error.
+    act(() => {
+      result.current.resetSourceSelection();
+    });
+    expect(result.current.error).toBeNull();
+  });
+
+  it("drops a pending lookup's error after the source tab changes", async () => {
+    let resolveSlow: (rounds: unknown[]) => void = () => {};
+    mocks.db.round.findInstalled.mockImplementationOnce(
+      () => new Promise((resolve) => (resolveSlow = resolve))
+    );
+    const { result } = renderHook(() => useConverterState({ sourceRoundId: "", heroName: "" }));
+
+    let slow: Promise<void> = Promise.resolve();
+    act(() => {
+      slow = result.current.selectRoundAndEdit("missing-round");
+    });
+    act(() => {
+      result.current.resetSourceSelection();
+    });
+    await act(async () => {
+      resolveSlow([]);
+      await slow;
+    });
+    expect(result.current.error).toBeNull();
+  });
 });

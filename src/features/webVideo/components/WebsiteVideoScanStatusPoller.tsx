@@ -1,4 +1,5 @@
 import React, { memo, useEffect, useRef, useState } from "react";
+import { Trans, useLingui } from "@lingui/react/macro";
 import { db, type WebsiteVideoScanStatus } from "../../../services/db";
 
 const WebsiteVideoScanStatusBadge = memo(function WebsiteVideoScanStatusBadge({
@@ -10,6 +11,9 @@ const WebsiteVideoScanStatusBadge = memo(function WebsiteVideoScanStatusBadge({
   const isDone = status.state === "done";
   const isAborted = status.state === "aborted";
   const isError = status.state === "error";
+  // A finished run that could not cache some videos is a partial result, not a clean success.
+  const hasFailures = isDone && status.failedCount > 0;
+  const { t } = useLingui();
 
   const progress = status.totalCount > 0 ? (status.completedCount / status.totalCount) * 100 : 0;
   const hasLongName = status.currentRoundName && status.currentRoundName.length > 28;
@@ -23,9 +27,9 @@ const WebsiteVideoScanStatusBadge = memo(function WebsiteVideoScanStatusBadge({
       className={`relative overflow-hidden rounded-lg border px-3 py-1.5 backdrop-blur-sm transition-all duration-300 ${
         isRunning
           ? "border-sky-400/30 bg-sky-950/8"
-          : isDone
+          : isDone && !hasFailures
             ? "border-emerald-400/30 bg-emerald-950/8"
-            : isAborted
+            : isAborted || hasFailures
               ? "border-amber-400/30 bg-amber-950/8"
               : "border-rose-400/30 bg-rose-950/8"
       }`}
@@ -38,9 +42,9 @@ const WebsiteVideoScanStatusBadge = memo(function WebsiteVideoScanStatusBadge({
             className={`text-[8px] ${
               isRunning
                 ? "text-sky-300/80 animate-pulse"
-                : isDone
+                : isDone && !hasFailures
                   ? "text-emerald-300/80"
-                  : isAborted
+                  : isAborted || hasFailures
                     ? "text-amber-300/80"
                     : "text-rose-300/80"
             }`}
@@ -51,14 +55,14 @@ const WebsiteVideoScanStatusBadge = memo(function WebsiteVideoScanStatusBadge({
             className={`font-[family-name:var(--font-jetbrains-mono)] text-[9px] font-medium uppercase tracking-[0.14em] ${
               isRunning
                 ? "text-sky-200/70"
-                : isDone
+                : isDone && !hasFailures
                   ? "text-emerald-200/70"
-                  : isAborted
+                  : isAborted || hasFailures
                     ? "text-amber-200/70"
                     : "text-rose-200/70"
             }`}
           >
-            Web Rounds
+            <Trans>Web Rounds</Trans>
           </p>
         </div>
 
@@ -67,20 +71,22 @@ const WebsiteVideoScanStatusBadge = memo(function WebsiteVideoScanStatusBadge({
             className={`font-[family-name:var(--font-jetbrains-mono)] text-[10px] tracking-wide ${
               isRunning
                 ? "text-sky-100/90"
-                : isDone
+                : isDone && !hasFailures
                   ? "text-emerald-100/90"
-                  : isAborted
+                  : isAborted || hasFailures
                     ? "text-amber-100/90"
                     : "text-rose-100/90"
             }`}
           >
             {isRunning
-              ? "Caching Installed Videos"
-              : isDone
-                ? "Cache Complete"
-                : isAborted
-                  ? "Cache Aborted"
-                  : "Cache Error"}
+              ? t`Caching Installed Videos`
+              : hasFailures
+                ? t`Finished with failures`
+                : isDone
+                  ? t`Cache Complete`
+                  : isAborted
+                    ? t`Cache Aborted`
+                    : t`Cache Error`}
           </div>
 
           {isRunning && (
@@ -97,7 +103,7 @@ const WebsiteVideoScanStatusBadge = memo(function WebsiteVideoScanStatusBadge({
               {status.currentRoundName && (
                 <div className="mt-1 overflow-hidden">
                   <div className="font-[family-name:var(--font-jetbrains-mono)] text-[8px] tracking-[0.08em] text-sky-400/70">
-                    PROCESSING
+                    <Trans>PROCESSING</Trans>
                   </div>
                   <div
                     className={`mt-0.5 font-[family-name:var(--font-jetbrains-mono)] text-[9px] text-sky-100/90 ${hasLongName ? "animate-phash-text-scroll" : "truncate"}`}
@@ -114,7 +120,9 @@ const WebsiteVideoScanStatusBadge = memo(function WebsiteVideoScanStatusBadge({
 
               <div className="mt-1 flex items-center justify-between font-[family-name:var(--font-jetbrains-mono)] text-[8px]">
                 <span className="text-sky-400/60">
-                  {status.completedCount} / {status.totalCount} videos
+                  <Trans>
+                    {status.completedCount} / {status.totalCount} videos
+                  </Trans>
                 </span>
                 <span className="text-sky-300/80">{Math.round(progress)}%</span>
               </div>
@@ -124,16 +132,24 @@ const WebsiteVideoScanStatusBadge = memo(function WebsiteVideoScanStatusBadge({
           {(isDone || isAborted || isError) && (
             <div
               className={`mt-0.5 font-[family-name:var(--font-jetbrains-mono)] text-[9px] tracking-wide ${
-                isDone
+                isDone && !hasFailures
                   ? "text-emerald-200/60"
-                  : isAborted
+                  : isAborted || hasFailures
                     ? "text-amber-200/60"
                     : "text-rose-200/60"
               }`}
             >
-              {status.completedCount} cached
-              {status.skippedCount > 0 && <span>, {status.skippedCount} skipped</span>}
-              {status.failedCount > 0 && <span>, {status.failedCount} failed</span>}
+              <Trans>{status.completedCount} cached</Trans>
+              {status.skippedCount > 0 && (
+                <span>
+                  , <Trans>{status.skippedCount} skipped</Trans>
+                </span>
+              )}
+              {status.failedCount > 0 && (
+                <span>
+                  , <Trans>{status.failedCount} failed</Trans>
+                </span>
+              )}
             </div>
           )}
         </div>

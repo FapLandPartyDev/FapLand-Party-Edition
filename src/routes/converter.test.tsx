@@ -466,7 +466,7 @@ describe("ConverterPage", () => {
       });
 
       await waitFor(() => {
-        expect(screen.getByText("Safe Mode Enabled")).toBeDefined();
+        expect(screen.getByText("Preview hidden")).toBeDefined();
         expect(screen.queryByAltText("Preview Source preview")).toBeNull();
       });
     });

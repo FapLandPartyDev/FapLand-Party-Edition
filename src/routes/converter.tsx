@@ -20,6 +20,7 @@ import { StatusBar } from "../features/converter/StatusBar";
 import { HotkeyOverlay } from "../features/converter/HotkeyOverlay";
 import { ConverterSourcePicker } from "../features/converter/ConverterSourcePicker";
 import { Trans, useLingui } from "@lingui/react/macro";
+import { useIsDesktopLayout } from "../hooks/useIsDesktopLayout";
 import { EroScriptsFunscriptSearchDialog } from "../components/EroScriptsFunscriptSearchDialog";
 import {
   CONVERTER_MINIMUM_VIDEO_LENGTH_KEY,
@@ -42,6 +43,7 @@ function ConverterPage() {
   const navigate = useNavigate();
   const { sourceRoundId, heroName } = Route.useSearch();
   const { t } = useLingui();
+  const isDesktopLayout = useIsDesktopLayout();
   const sourceSections: { id: SourceSection; icon: string; title: string; description: string }[] =
     [
       {
@@ -117,44 +119,84 @@ function ConverterPage() {
         <AnimatedBackground />
 
         <div className="relative z-10 flex h-screen flex-col overflow-hidden lg:flex-row">
-          <nav className="animate-entrance flex shrink-0 flex-row gap-1 overflow-x-auto border-b border-purple-400/20 bg-zinc-950/70 px-3 py-2 backdrop-blur-xl lg:w-60 lg:flex-col lg:gap-0.5 lg:overflow-x-visible lg:overflow-y-auto lg:border-b-0 lg:border-r lg:px-3 lg:py-6">
-            <div className="hidden lg:mb-5 lg:block lg:px-3">
-              <p className="font-[family-name:var(--font-jetbrains-mono)] text-[0.6rem] uppercase tracking-[0.45em] text-purple-200/70">
-                <Trans>Conversion Lab</Trans>
-              </p>
-              <h1 className="mt-1.5 text-xl font-black tracking-tight text-transparent bg-clip-text bg-gradient-to-r from-violet-200 via-purple-100 to-indigo-200 drop-shadow-[0_0_20px_rgba(139,92,246,0.45)]">
-                <Trans>Round Converter</Trans>
-              </h1>
+          <nav className="animate-entrance flex shrink-0 flex-row overflow-hidden border-b border-purple-400/20 bg-zinc-950/70 backdrop-blur-xl lg:w-60 lg:flex-col lg:gap-0.5 lg:overflow-x-visible lg:overflow-y-auto lg:border-b-0 lg:border-r lg:px-3 lg:py-6">
+            {/* Narrow layout: Back lives in the top bar so it's always reachable. */}
+            {/* The breakpoint utility sits on a wrapper: .settings-sidebar-item sets
+                display:flex in unlayered CSS, which beats Tailwind's layered lg:hidden. */}
+            {/* Fixed beside the tab scroller (not inside it) so focused tabs can always be revealed. */}
+            <div className="flex shrink-0 items-center self-stretch border-r border-zinc-700/60 px-3 py-2 lg:hidden">
+              <button
+                type="button"
+                data-controller-focus-id="converter-back-compact"
+                onMouseEnter={playHoverSound}
+                onClick={() => {
+                  playSelectSound();
+                  goBack();
+                }}
+                className="settings-sidebar-item whitespace-nowrap"
+              >
+                <span aria-hidden="true">←</span>
+                <span>
+                  <Trans>Back</Trans>
+                </span>
+              </button>
             </div>
+            {/* Section tabs: the only horizontally scrolling part below lg; lg:contents keeps the
+                sidebar layout unchanged. */}
+            <div className="flex min-w-0 flex-1 flex-row items-center gap-1 overflow-x-auto py-2 pl-2 pr-8 [scroll-padding-inline:0.5rem_2.75rem] [scrollbar-width:thin] [scrollbar-color:rgba(161,161,170,0.35)_transparent] [mask-image:linear-gradient(to_right,black_calc(100%-2rem),transparent)] lg:contents">
+              <div className="hidden lg:mb-5 lg:block lg:px-3">
+                <p className="font-[family-name:var(--font-jetbrains-mono)] text-[0.6rem] uppercase tracking-[0.45em] text-purple-200/70">
+                  <Trans>Conversion Lab</Trans>
+                </p>
+                <h1 className="mt-1.5 text-xl font-black tracking-tight text-transparent bg-clip-text bg-gradient-to-r from-violet-200 via-purple-100 to-indigo-200 drop-shadow-[0_0_20px_rgba(139,92,246,0.45)]">
+                  <Trans>Round Converter</Trans>
+                </h1>
+              </div>
 
-            {sourceSections.map((section, index) => {
-              const active = section.id === activeSectionId;
-              return (
-                <button
-                  key={section.id}
-                  type="button"
-                  data-controller-focus-id={`converter-sidebar-${section.id}`}
-                  data-controller-down={
-                    index < sourceSections.length - 1
-                      ? `converter-sidebar-${sourceSections[index + 1].id}`
-                      : undefined
-                  }
-                  data-controller-up={
-                    index > 0 ? `converter-sidebar-${sourceSections[index - 1].id}` : undefined
-                  }
-                  onMouseEnter={playHoverSound}
-                  onFocus={playHoverSound}
-                  onClick={() => {
-                    playSelectSound();
-                    setActiveSectionId(section.id);
-                  }}
-                  className={`settings-sidebar-item whitespace-nowrap ${active ? "is-active" : ""}`}
-                >
-                  <span className="settings-sidebar-icon">{section.icon}</span>
-                  <span>{section.title}</span>
-                </button>
-              );
-            })}
+              {sourceSections.map((section, index) => {
+                const active = section.id === activeSectionId;
+                return (
+                  <button
+                    key={section.id}
+                    type="button"
+                    data-controller-focus-id={`converter-sidebar-${section.id}`}
+                    {...(isDesktopLayout
+                      ? {
+                          "data-controller-down":
+                            index < sourceSections.length - 1
+                              ? `converter-sidebar-${sourceSections[index + 1].id}`
+                              : undefined,
+                          "data-controller-up":
+                            index > 0
+                              ? `converter-sidebar-${sourceSections[index - 1].id}`
+                              : undefined,
+                        }
+                      : {
+                          // Horizontal strip below lg: left/right walk the tabs, Down goes to content.
+                          "data-controller-left":
+                            index > 0
+                              ? `converter-sidebar-${sourceSections[index - 1].id}`
+                              : "converter-back-compact",
+                          "data-controller-right":
+                            index < sourceSections.length - 1
+                              ? `converter-sidebar-${sourceSections[index + 1].id}`
+                              : undefined,
+                        })}
+                    onMouseEnter={playHoverSound}
+                    onFocus={playHoverSound}
+                    onClick={() => {
+                      playSelectSound();
+                      if (section.id !== activeSectionId) state.resetSourceSelection();
+                      setActiveSectionId(section.id);
+                    }}
+                    className={`settings-sidebar-item whitespace-nowrap ${active ? "is-active" : ""}`}
+                  >
+                    <span className="settings-sidebar-icon">{section.icon}</span>
+                    <span>{section.title}</span>
+                  </button>
+                );
+              })}
+            </div>
 
             <div className="hidden lg:mt-auto lg:block lg:px-1 lg:pt-4">
               <MenuButton
@@ -192,17 +234,7 @@ function ConverterPage() {
                   onSearchEroScripts={() => setEroScriptsDialogMode("source")}
                   minimumVideoLengthMinutes={minimumVideoLengthMinutes}
                   onMinimumVideoLengthChange={updateMinimumVideoLength}
-                />
-              </div>
-
-              <div className="mx-auto grid w-full max-w-md grid-cols-1 gap-2 pb-6 lg:hidden">
-                <MenuButton
-                  label={t`Back to Main Menu`}
-                  onHover={playHoverSound}
-                  onClick={() => {
-                    playSelectSound();
-                    goBack();
-                  }}
+                  selectionError={state.error}
                 />
               </div>
             </main>

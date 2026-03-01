@@ -14,6 +14,11 @@ const mocks = vi.hoisted(() => ({
     manuallyStopped: false,
     toggleManualStop: vi.fn(async () => "stopped" as const),
   },
+  sfwModeEnabled: false,
+}));
+
+vi.mock("../hooks/useSfwMode", () => ({
+  useSfwMode: () => mocks.sfwModeEnabled,
 }));
 
 vi.mock("@tanstack/react-router", () => ({
@@ -42,11 +47,65 @@ describe("CommandPalette", () => {
     cleanup();
     vi.clearAllMocks();
     mocks.handy.manuallyStopped = false;
+    mocks.sfwModeEnabled = false;
     mocks.handy.toggleManualStop.mockResolvedValue("stopped");
   });
 
   afterEach(() => {
     cleanup();
+  });
+
+  it("shows multiplayer as unavailable in safe mode instead of navigating", async () => {
+    mocks.sfwModeEnabled = true;
+    render(
+      <CommandPaletteGuardProvider>
+        <CommandPalette />
+      </CommandPaletteGuardProvider>
+    );
+
+    fireEvent.keyDown(window, { key: "k", ctrlKey: true });
+
+    const input = await screen.findByPlaceholderText("Search pages, settings, actions...");
+    fireEvent.change(input, { target: { value: "multiplayer" } });
+    const option = screen.getByRole("option", { name: /Multiplayer/i });
+    expect(option.getAttribute("aria-disabled")).toBe("true");
+    fireEvent.click(option);
+    expect(screen.getByText("Unavailable in Safe Mode")).toBeTruthy();
+
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(mocks.navigate).not.toHaveBeenCalled();
+  });
+
+  it("keeps focus in the search input and closes on Escape from anywhere in the dialog", async () => {
+    render(
+      <CommandPaletteGuardProvider>
+        <CommandPalette />
+      </CommandPaletteGuardProvider>
+    );
+
+    fireEvent.keyDown(window, { key: "k", ctrlKey: true });
+
+    const input = await screen.findByPlaceholderText("Search pages, settings, actions...");
+    expect(screen.queryAllByRole("button").filter((el) => el.tabIndex >= 0)).toHaveLength(0);
+
+    expect(input.getAttribute("role")).toBe("combobox");
+    expect(input.getAttribute("aria-expanded")).toBe("true");
+    expect(input.getAttribute("aria-autocomplete")).toBe("list");
+    expect(input.getAttribute("aria-controls")).toBe("command-palette-results");
+
+    fireEvent.keyDown(input, { key: "ArrowDown" });
+    const activeId = input.getAttribute("aria-activedescendant");
+    expect(activeId).toBeTruthy();
+    expect(document.getElementById(activeId!)?.getAttribute("aria-selected")).toBe("true");
+
+    const dialog = screen.getByRole("dialog");
+    fireEvent.keyDown(dialog, { key: "Tab" });
+    expect(document.activeElement).toBe(input);
+
+    fireEvent.keyDown(screen.getByRole("listbox"), { key: "Escape" });
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
   });
 
   it("opens the music menu from the command palette", async () => {
@@ -60,7 +119,7 @@ describe("CommandPalette", () => {
 
     const input = await screen.findByPlaceholderText("Search pages, settings, actions...");
     fireEvent.change(input, { target: { value: "music" } });
-    fireEvent.click(screen.getByRole("button", { name: /Music Menu/i }));
+    fireEvent.click(screen.getByRole("option", { name: /Music Menu/i }));
 
     await waitFor(() => {
       expect(mocks.openGlobalMusicOverlay).toHaveBeenCalledTimes(1);
@@ -79,7 +138,7 @@ describe("CommandPalette", () => {
 
     const input = await screen.findByPlaceholderText("Search pages, settings, actions...");
     fireEvent.change(input, { target: { value: "handy menu" } });
-    fireEvent.click(screen.getByRole("button", { name: /TheHandy Menu/i }));
+    fireEvent.click(screen.getByRole("option", { name: /TheHandy Menu/i }));
 
     await waitFor(() => {
       expect(mocks.openGlobalHandyOverlay).toHaveBeenCalledTimes(1);
@@ -98,7 +157,7 @@ describe("CommandPalette", () => {
 
     const input = await screen.findByPlaceholderText("Search pages, settings, actions...");
     fireEvent.change(input, { target: { value: "thehandy" } });
-    fireEvent.click(screen.getByRole("button", { name: /Stop TheHandy/i }));
+    fireEvent.click(screen.getByRole("option", { name: /Stop TheHandy/i }));
 
     await waitFor(() => {
       expect(mocks.handy.toggleManualStop).toHaveBeenCalledTimes(1);
@@ -117,7 +176,7 @@ describe("CommandPalette", () => {
 
     const input = await screen.findByPlaceholderText("Search pages, settings, actions...");
     fireEvent.change(input, { target: { value: "install from web" } });
-    fireEvent.click(screen.getByRole("button", { name: /Install From Web/i }));
+    fireEvent.click(screen.getByRole("option", { name: /Install From Web/i }));
 
     await waitFor(() => {
       expect(mocks.navigate).toHaveBeenCalledWith({
@@ -138,7 +197,7 @@ describe("CommandPalette", () => {
 
     const input = await screen.findByPlaceholderText("Search pages, settings, actions...");
     fireEvent.change(input, { target: { value: "install rounds" } });
-    fireEvent.click(screen.getByRole("button", { name: /Install Rounds/i }));
+    fireEvent.click(screen.getByRole("option", { name: /Install Rounds/i }));
 
     await waitFor(() => {
       expect(mocks.navigate).toHaveBeenCalledWith({

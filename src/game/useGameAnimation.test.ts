@@ -274,10 +274,11 @@ describe("useGameAnimation", () => {
     });
 
     expect(result.current.animPhase.kind).toBe("roundCountdown");
-    if (result.current.animPhase.kind !== "roundCountdown") {
+    const livePhase = result.current.getAnimPhase();
+    if (livePhase.kind !== "roundCountdown") {
       throw new Error("Expected round countdown phase after partial tick.");
     }
-    expect(result.current.animPhase.remaining).toBeCloseTo(1, 5);
+    expect(livePhase.remaining).toBeCloseTo(1, 5);
     expect(result.current.state.activeRound).toBeNull();
 
     act(() => {
@@ -422,5 +423,60 @@ describe("useGameAnimation", () => {
     });
 
     expect(result.current.animPhase.kind).not.toBe("perkReveal");
+  });
+});
+
+describe("useGameAnimation per-frame publishing", () => {
+  it("does not re-render while only the automation clock and auto-roll timer advance", () => {
+    const initialState = createInitialGameState(makeConfig());
+    let renders = 0;
+    const { result } = renderHook(() => {
+      renders += 1;
+      return useGameAnimation(initialState, []);
+    });
+
+    act(() => {
+      result.current.tickAnim(1 / 60);
+    });
+    // The countdown starting is published once (null -> number).
+    expect(result.current.nextAutoRollInSec).not.toBeNull();
+    const rendersAfterStart = renders;
+    const remainingAfterStart = result.current.nextAutoRollInSecRef.current;
+
+    act(() => {
+      for (let frame = 0; frame < 30; frame += 1) result.current.tickAnim(1 / 60);
+    });
+
+    expect(renders).toBe(rendersAfterStart);
+    expect(result.current.stateRef.current.automationState.nowMs).toBeGreaterThan(
+      result.current.state.automationState.nowMs
+    );
+    expect(result.current.nextAutoRollInSecRef.current).toBeLessThan(remainingAfterStart ?? 0);
+    expect(result.current.animPhase.kind).toBe("idle");
+  });
+
+  it("publishes phase kind changes and notifies live subscribers every frame", () => {
+    const initialState = withQueuedRound(createInitialGameState(makeConfig()), "normal");
+    const { result } = renderHook(() => useGameAnimation(initialState, []));
+    const listener = vi.fn();
+    const unsubscribe = result.current.subscribeAnimPhase(listener);
+
+    act(() => {
+      result.current.handleStartQueuedRound();
+    });
+    expect(result.current.animPhase.kind).toBe("roundCountdown");
+    const publishedPhase = result.current.animPhase;
+
+    act(() => {
+      result.current.tickAnim(0.5);
+      result.current.tickAnim(0.5);
+    });
+
+    // Same kind: the React value is not replaced, the live store is.
+    expect(result.current.animPhase).toBe(publishedPhase);
+    const livePhase = result.current.getAnimPhase();
+    expect(livePhase.kind === "roundCountdown" && livePhase.elapsed).toBeCloseTo(1, 5);
+    expect(listener).toHaveBeenCalledTimes(3);
+    unsubscribe();
   });
 });

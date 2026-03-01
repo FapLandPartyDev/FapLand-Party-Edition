@@ -7,7 +7,8 @@ import { AnimatedBackground } from "../components/AnimatedBackground";
 import { MenuButton } from "../components/MenuButton";
 import { InlineMetrics } from "../components/ui";
 import { useControllerSurface } from "../controller";
-import { getAssistedTooltip, getSaveModeEmoji } from "../game/saveMode";
+import { getAssistedTooltip } from "../game/saveMode";
+import { ScoreFlagChips } from "../components/ScoreFlagChips";
 import { useSfwMode } from "../hooks/useSfwMode";
 import { db, type SinglePlayerRunHistoryRow } from "../services/db";
 import { playHoverSound, playSelectSound } from "../utils/audio";
@@ -15,6 +16,8 @@ import { formatDurationLabel } from "../utils/duration";
 import { abbreviateNsfwText } from "../utils/sfwText";
 import {
   getMatchHistoryByLobby,
+  getOptionalActiveMultiplayerServerProfile,
+  isLikelyConfiguredSupabaseServer,
   listMatchHistory,
   parseHistoryStandings,
   parseStandingsJson,
@@ -52,7 +55,7 @@ function getHighscoreSections(): HighscoreSection[] {
       }),
       description: msg({
         id: "highscores.section.overview.description",
-        message: "Top-level score health, sync status, and quick actions.",
+        message: "Your best scores and recent activity at a glance.",
       }),
     },
     {
@@ -290,6 +293,15 @@ function HighscoresPage() {
   const [deletingRunId, setDeletingRunId] = useState<string | null>(null);
   const [pendingDeleteRunId, setPendingDeleteRunId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // Online refresh failures are expected (offline, server down) and are shown as a calm notice
+  // with a retry, separately from real local errors.
+  const [syncFailed, setSyncFailed] = useState(false);
+  const [onlineUnconfigured, setOnlineUnconfigured] = useState(false);
+  const onlineUnconfiguredRef = useRef(false);
+  useEffect(() => {
+    onlineUnconfiguredRef.current = onlineUnconfigured;
+  }, [onlineUnconfigured]);
+  const showSyncFailedNotice = syncFailed && !error;
   const [activeSectionId, setActiveSectionId] = useState<HighscoreSectionId>("overview");
   const [statisticsMode, setStatisticsMode] = useState<StatisticsMode>("combined");
   const [statisticsRoundType, setStatisticsRoundType] = useState<StatisticsRoundType>("all");
@@ -386,6 +398,22 @@ function HighscoresPage() {
       setSingleRuns(freshSingleRuns);
       await refreshGameplayStats(statisticsMode).catch(() => undefined);
 
+      // Without a configured multiplayer server there is nothing to fetch: show saved results
+      // with a calm note instead of reporting (and retrying) a connection failure.
+      const serverProfile = await getOptionalActiveMultiplayerServerProfile().catch(() => null);
+      if (!serverProfile || !isLikelyConfiguredSupabaseServer(serverProfile)) {
+        setOnlineUnconfigured(true);
+        setSyncFailed(false);
+        const [nextCachedViews, nextQueue] = await Promise.all([
+          buildCachedViews().catch(() => []),
+          db.multiplayer.listResultSyncLobbies().catch(() => []),
+        ]);
+        setMatches(nextCachedViews);
+        setSyncQueueCount(nextQueue.length);
+        return;
+      }
+      setOnlineUnconfigured(false);
+
       const remoteHistory = await listMatchHistory();
       for (const history of remoteHistory) {
         const rows = parseHistoryStandings(history);
@@ -425,12 +453,10 @@ function HighscoresPage() {
       ]);
       setMatches(nextCachedViews);
       setSyncQueueCount(nextQueue.length);
+      setSyncFailed(false);
     } catch (syncError) {
-      setError(
-        syncError instanceof Error
-          ? syncError.message
-          : t`Could not sync remote results. Showing cached data.`
-      );
+      console.warn("Could not refresh online highscore results", syncError);
+      setSyncFailed(true);
       const [nextCachedViews, nextQueue] = await Promise.all([
         buildCachedViews().catch(() => []),
         db.multiplayer.listResultSyncLobbies().catch(() => []),
@@ -440,11 +466,13 @@ function HighscoresPage() {
     } finally {
       setSyncing(false);
     }
-  }, [refreshGameplayStats, statisticsMode, t]);
+  }, [refreshGameplayStats, statisticsMode]);
 
   useEffect(() => {
     void syncNow();
     const interval = window.setInterval(() => {
+      // No background polling when no server is configured; "Sync now" still works manually.
+      if (onlineUnconfiguredRef.current) return;
       void syncNow();
     }, 15000);
     return () => {
@@ -538,42 +566,64 @@ function HighscoresPage() {
       <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_12%_18%,rgba(34,211,238,0.18),transparent_40%),radial-gradient(circle_at_82%_16%,rgba(236,72,153,0.18),transparent_35%),radial-gradient(circle_at_55%_95%,rgba(244,114,182,0.12),transparent_45%)]" />
 
       <div className="relative z-10 flex h-screen flex-col overflow-hidden lg:flex-row">
-        <nav className="animate-entrance flex shrink-0 flex-row gap-1 overflow-x-auto border-b border-purple-400/20 bg-zinc-950/70 px-3 py-2 backdrop-blur-xl lg:w-64 lg:flex-col lg:gap-0.5 lg:overflow-x-visible lg:overflow-y-auto lg:border-b-0 lg:border-r lg:px-3 lg:py-6">
-          <div className="hidden lg:mb-5 lg:block lg:px-3">
-            <p className="font-[family-name:var(--font-jetbrains-mono)] text-[0.6rem] uppercase tracking-[0.45em] text-purple-200/70">
-              <Trans>Result Nexus</Trans>
-            </p>
-            <h1 className="mt-1.5 text-xl font-black tracking-tight text-transparent bg-clip-text bg-gradient-to-r from-violet-200 via-purple-100 to-indigo-200 drop-shadow-[0_0_20px_rgba(139,92,246,0.45)]">
-              <Trans>Highscore Hub</Trans>
-            </h1>
-            <p className="mt-2 text-sm text-zinc-400">
-              <Trans>
-                Track local runs, compare multiplayer standings, and keep cached results in sync.
-              </Trans>
-            </p>
+        <nav className="animate-entrance flex shrink-0 flex-row overflow-hidden border-b border-purple-400/20 bg-zinc-950/70 backdrop-blur-xl lg:w-64 lg:flex-col lg:gap-0.5 lg:overflow-x-visible lg:overflow-y-auto lg:border-b-0 lg:border-r lg:px-3 lg:py-6">
+          {/* Compact Back below lg: fixed beside the tab scroller (not inside it), so controller
+              scrollIntoView can always show the focused tab. The wrapper carries lg:hidden because
+              .settings-sidebar-item sets display:flex on the button. */}
+          <div className="flex shrink-0 items-center self-stretch border-r border-zinc-700/60 px-3 py-2 lg:hidden">
+            <button
+              type="button"
+              data-controller-focus-id="highscores-back-compact"
+              data-controller-back="true"
+              onMouseEnter={playHover}
+              onFocus={playHover}
+              onClick={() => {
+                playClick();
+                void navigate({ to: "/" });
+              }}
+              className="settings-sidebar-item whitespace-nowrap"
+            >
+              <span aria-hidden="true">←</span>
+              <span>
+                <Trans>Back</Trans>
+              </span>
+            </button>
           </div>
 
-          {highscoreSections.map((section) => {
-            const active = section.id === activeSectionId;
-            return (
-              <button
-                key={section.id}
-                type="button"
-                onMouseEnter={playHover}
-                onFocus={playHover}
-                onClick={() => {
-                  playClick();
-                  setActiveSectionId(section.id);
-                }}
-                className={`settings-sidebar-item whitespace-nowrap ${active ? "is-active" : ""}`}
-              >
-                <span aria-hidden="true" className="settings-sidebar-icon">
-                  {section.icon}
-                </span>
-                <span>{abbreviateNsfwText(i18n._(section.title), sfwMode)}</span>
-              </button>
-            );
-          })}
+          {/* Section tabs: the only horizontally scrolling part below lg (right-edge fade hints at
+              more). On lg+ it is display:contents, so the sidebar layout is unchanged. */}
+          <div className="flex min-w-0 flex-1 flex-row items-center gap-1 overflow-x-auto py-2 pl-2 pr-8 [scroll-padding-inline:0.5rem_2.75rem] [scrollbar-width:thin] [scrollbar-color:rgba(161,161,170,0.35)_transparent] [mask-image:linear-gradient(to_right,black_calc(100%-2rem),transparent)] lg:contents">
+            <div className="hidden lg:mb-5 lg:block lg:px-3">
+              <h1 className="text-xl font-black tracking-tight text-transparent bg-clip-text bg-gradient-to-r from-violet-200 via-purple-100 to-indigo-200 drop-shadow-[0_0_20px_rgba(139,92,246,0.45)]">
+                <Trans>Highscores</Trans>
+              </h1>
+              <p className="mt-2 text-sm text-zinc-400">
+                <Trans>Your runs, stats, and multiplayer standings.</Trans>
+              </p>
+            </div>
+
+            {highscoreSections.map((section) => {
+              const active = section.id === activeSectionId;
+              return (
+                <button
+                  key={section.id}
+                  type="button"
+                  onMouseEnter={playHover}
+                  onFocus={playHover}
+                  onClick={() => {
+                    playClick();
+                    setActiveSectionId(section.id);
+                  }}
+                  className={`settings-sidebar-item whitespace-nowrap ${active ? "is-active" : ""}`}
+                >
+                  <span aria-hidden="true" className="settings-sidebar-icon">
+                    {section.icon}
+                  </span>
+                  <span>{abbreviateNsfwText(i18n._(section.title), sfwMode)}</span>
+                </button>
+              );
+            })}
+          </div>
 
           <div className="hidden lg:mt-auto lg:block lg:px-1 lg:pt-4">
             <MenuButton
@@ -594,8 +644,8 @@ function HighscoresPage() {
             <header className="settings-panel-enter mb-1">
               <div className="flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
                 <div>
-                  <p className="font-[family-name:var(--font-jetbrains-mono)] text-[10px] uppercase tracking-[0.34em] text-violet-200/75">
-                    <Trans>Highscore Hub</Trans>
+                  <p className="font-[family-name:var(--font-jetbrains-mono)] text-[10px] uppercase tracking-[0.2em] text-violet-200/75">
+                    <Trans>Highscores</Trans>
                   </p>
                   <h2 className="mt-2 text-3xl font-black tracking-tight text-transparent bg-clip-text bg-gradient-to-r from-violet-200 via-purple-100 to-indigo-200 drop-shadow-[0_0_20px_rgba(139,92,246,0.4)] sm:text-4xl">
                     {abbreviateNsfwText(i18n._(activeSection.title), sfwMode)}
@@ -605,16 +655,59 @@ function HighscoresPage() {
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <div className="rounded-xl border border-violet-200/30 bg-violet-400/10 px-4 py-2 font-[family-name:var(--font-jetbrains-mono)] text-xs uppercase tracking-[0.24em] text-violet-100">
-                    {t`Local Best`} {localHighscore}
-                    {localHighscoreCheatMode ? " 🎭" : ""}
-                    {localHighscoreAssisted && localHighscoreAssistedSaveMode
-                      ? ` ${getSaveModeEmoji(localHighscoreAssistedSaveMode)}`
-                      : ""}
-                  </div>
-                  <div className="rounded-xl border border-cyan-300/30 bg-cyan-500/10 px-4 py-2 font-[family-name:var(--font-jetbrains-mono)] text-xs uppercase tracking-[0.24em] text-cyan-100">
-                    {t`Queue`} {syncQueueCount}
-                  </div>
+                  {syncQueueCount > 0 && (
+                    <div className="rounded-xl border border-cyan-300/30 bg-cyan-500/10 px-4 py-2 font-[family-name:var(--font-jetbrains-mono)] text-xs uppercase tracking-[0.1em] text-cyan-100">
+                      {t`${syncQueueCount} queued`}
+                    </div>
+                  )}
+                  {/* While the offline notice is shown, its Retry is the single sync control. */}
+                  {/* One sync control at a time: hidden while the failure notice (with Retry) or the
+                      no-server note (with its setup link) is shown. */}
+                  {!showSyncFailedNotice && !onlineUnconfigured && (
+                    <button
+                      type="button"
+                      onMouseEnter={playHover}
+                      onClick={() => {
+                        playClick();
+                        void syncNow();
+                      }}
+                      disabled={syncing}
+                      className="rounded-xl border border-cyan-300/55 bg-cyan-500/16 px-4 py-2 font-[family-name:var(--font-jetbrains-mono)] text-xs uppercase tracking-[0.1em] text-cyan-100 transition-all duration-200 hover:border-cyan-200/80 hover:bg-cyan-500/30 disabled:cursor-wait disabled:opacity-70"
+                      data-controller-focus-id="highscores-sync"
+                      data-controller-initial="true"
+                    >
+                      {syncing ? t`Syncing…` : t`Sync now`}
+                    </button>
+                  )}
+                </div>
+              </div>
+              {onlineUnconfigured && !error && (
+                <div
+                  className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-zinc-600/50 bg-zinc-900/60 px-4 py-2.5 text-sm text-zinc-300"
+                  role="status"
+                >
+                  <span>{t`Showing saved results. Online results need a configured server.`}</span>
+                  <button
+                    type="button"
+                    onMouseEnter={playHover}
+                    onClick={() => {
+                      playClick();
+                      void navigate({ to: "/multiplayer", search: { tab: "server" } });
+                    }}
+                    className="rounded-xl border border-cyan-300/55 bg-cyan-500/16 px-4 py-2 text-sm font-semibold text-cyan-100 transition-all duration-200 hover:border-cyan-200/80 hover:bg-cyan-500/30"
+                    data-controller-focus-id="highscores-open-multiplayer-server"
+                    data-controller-initial="true"
+                  >
+                    {t`Set up a server`} →
+                  </button>
+                </div>
+              )}
+              {showSyncFailedNotice && (
+                <div
+                  className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-zinc-600/50 bg-zinc-900/60 px-4 py-2.5 text-sm text-zinc-200"
+                  role="status"
+                >
+                  <span>{t`Couldn't refresh online results — showing saved results.`}</span>
                   <button
                     type="button"
                     onMouseEnter={playHover}
@@ -622,14 +715,14 @@ function HighscoresPage() {
                       playClick();
                       void syncNow();
                     }}
-                    className="rounded-xl border border-cyan-300/55 bg-cyan-500/16 px-4 py-2 font-[family-name:var(--font-jetbrains-mono)] text-xs uppercase tracking-[0.2em] text-cyan-100 transition-all duration-200 hover:border-cyan-200/80 hover:bg-cyan-500/30"
+                    disabled={syncing}
+                    className="rounded-lg border border-cyan-300/55 bg-cyan-500/16 px-3 py-1.5 text-xs font-semibold text-cyan-100 transition-colors hover:border-cyan-200/80 hover:bg-cyan-500/30 disabled:cursor-wait disabled:opacity-70"
                     data-controller-focus-id="highscores-sync"
-                    data-controller-initial="true"
                   >
-                    {syncing ? t`Syncing...` : t`Sync Now`}
+                    {syncing ? t`Syncing…` : t`Retry sync`}
                   </button>
                 </div>
-              </div>
+              )}
               {error && (
                 <p className="mt-4 rounded-xl border border-amber-300/35 bg-amber-500/15 px-4 py-3 text-sm text-amber-100">
                   {error}
@@ -651,134 +744,71 @@ function HighscoresPage() {
                       <h3 className="text-lg font-extrabold tracking-tight text-violet-100">
                         <Trans>Score Snapshot</Trans>
                       </h3>
-                      <p className="mt-1 text-sm text-zinc-300">
-                        <Trans>
-                          The fastest read on current local progress and multiplayer cache health.
-                        </Trans>
-                      </p>
                     </div>
                     <InlineMetrics
                       className="mb-5"
                       metrics={[
-                        { label: t`Local Best`, value: localHighscore, tone: "violet" },
+                        {
+                          label: t`Local Best`,
+                          value: localHighscore,
+                          tone: "violet",
+                        },
                         {
                           label: t`Sessions`,
                           value: overviewGameplayStats.summary.sessionCount,
                           tone: "cyan",
                         },
-                        { label: t`Final Matches`, value: finalMatchCount, tone: "emerald" },
+                        { label: t`Multiplayer finals`, value: finalMatchCount, tone: "emerald" },
                         {
                           label: t`Round Plays`,
                           value: overviewGameplayStats.summary.roundPlayCount,
-                          tone: "amber",
+                          tone: "cyan",
                         },
                       ]}
                     />
-                  </section>
-
-                  <section className="grid gap-5 xl:grid-cols-[1.05fr_0.95fr]">
-                    <div
-                      className="animate-entrance rounded-3xl border border-purple-400/25 bg-zinc-950/55 p-5 backdrop-blur-xl"
-                      style={{ animationDelay: "0.08s" }}
-                    >
-                      <div className="mb-4">
-                        <h3 className="text-lg font-extrabold tracking-tight text-violet-100">
-                          <Trans>Sync & Cache</Trans>
-                        </h3>
-                        <p className="mt-1 text-sm text-zinc-300">
-                          <Trans>
-                            Pull remote match history into the local cache, then browse it instantly
-                            from the multiplayer section.
-                          </Trans>
-                        </p>
-                      </div>
-                      <div className="space-y-3">
-                        <HighscoreActionButton
-                          label={syncing ? t`Syncing...` : t`Sync Now`}
-                          description={t`Refresh local highscore data and attempt multiplayer result cache updates.`}
-                          tone="cyan"
-                          onHover={playHover}
-                          onClick={() => {
-                            playClick();
-                            void syncNow();
-                          }}
+                    {(localHighscoreCheatMode ||
+                      (localHighscoreAssisted && localHighscoreAssistedSaveMode)) && (
+                      <p className="-mt-2 flex items-center gap-2 text-xs text-zinc-400">
+                        <Trans>Local best:</Trans>
+                        <ScoreFlagChips
+                          cheatMode={localHighscoreCheatMode}
+                          assisted={localHighscoreAssisted}
+                          assistedSaveMode={localHighscoreAssistedSaveMode}
                         />
-                        <div className="rounded-2xl border border-zinc-700/70 bg-black/25 p-4">
-                          <p className="font-[family-name:var(--font-jetbrains-mono)] text-[10px] uppercase tracking-[0.22em] text-zinc-400">
-                            <Trans>Current Status</Trans>
-                          </p>
-                          <p className="mt-2 text-sm text-zinc-100">
-                            {syncing
-                              ? t`Refreshing local and remote result history.`
-                              : t`Idle. Cached history is ready to browse.`}
-                          </p>
-                          <p className="mt-2 text-sm text-zinc-400">
-                            {syncQueueCount > 0
-                              ? syncQueueCount === 1
-                                ? t`1 multiplayer result entry is still queued.`
-                                : t`${syncQueueCount} multiplayer result entries are still queued.`
-                              : t`No queued multiplayer results remain.`}
-                          </p>
-                        </div>
-                      </div>
-                    </div>
-
-                    <div
-                      className="animate-entrance rounded-3xl border border-purple-400/25 bg-zinc-950/55 p-5 backdrop-blur-xl"
-                      style={{ animationDelay: "0.11s" }}
-                    >
-                      <div className="mb-4">
-                        <h3 className="text-lg font-extrabold tracking-tight text-violet-100">
-                          <Trans>Quick Jumps</Trans>
-                        </h3>
-                        <p className="mt-1 text-sm text-zinc-300">
-                          <Trans>
-                            Move straight to the detailed score views when you know what you want to
-                            inspect.
-                          </Trans>
-                        </p>
-                      </div>
-                      <div className="space-y-3">
-                        <button
-                          type="button"
-                          onMouseEnter={playHover}
-                          onClick={() => {
-                            playClick();
-                            setActiveSectionId("single");
-                          }}
-                          className="w-full rounded-2xl border border-violet-300/25 bg-black/30 px-4 py-4 text-left transition-all duration-200 hover:border-violet-200/60 hover:bg-violet-500/10"
-                        >
-                          <div className="font-semibold text-zinc-100">
-                            <Trans>Open single-player history</Trans>
-                          </div>
-                          <div className="mt-1 text-sm text-zinc-400">
-                            <Trans>
-                              Review {singleRunCount} stored runs, including survival time and
-                              playlist provenance.
-                            </Trans>
-                          </div>
-                        </button>
-                        <button
-                          type="button"
-                          onMouseEnter={playHover}
-                          onClick={() => {
-                            playClick();
-                            setActiveSectionId("multiplayer");
-                          }}
-                          className="w-full rounded-2xl border border-cyan-300/25 bg-black/30 px-4 py-4 text-left transition-all duration-200 hover:border-cyan-200/60 hover:bg-cyan-500/10"
-                        >
-                          <div className="font-semibold text-zinc-100">
-                            <Trans>Open multiplayer standings</Trans>
-                          </div>
-                          <div className="mt-1 text-sm text-zinc-400">
-                            {matches.length === 1
-                              ? t`Browse 1 cached match result and expand individual player standings.`
-                              : t`Browse ${matches.length} cached match results and expand individual player standings.`}
-                          </div>
-                        </button>
-                      </div>
-                    </div>
+                      </p>
+                    )}
                   </section>
+
+                  <nav
+                    className="flex flex-wrap gap-2 animate-entrance"
+                    style={{ animationDelay: "0.08s" }}
+                    aria-label={t`Highscore sections`}
+                  >
+                    <button
+                      type="button"
+                      onMouseEnter={playHover}
+                      onClick={() => {
+                        playClick();
+                        setActiveSectionId("single");
+                      }}
+                      className="inline-flex items-center gap-2 rounded-xl border border-zinc-600/50 bg-black/30 px-4 py-2 text-sm text-zinc-200 transition-colors hover:border-violet-300/60 hover:bg-violet-500/10 hover:text-white"
+                    >
+                      <Trans>Single-player history ({singleRunCount})</Trans>
+                      <span aria-hidden="true">→</span>
+                    </button>
+                    <button
+                      type="button"
+                      onMouseEnter={playHover}
+                      onClick={() => {
+                        playClick();
+                        setActiveSectionId("multiplayer");
+                      }}
+                      className="inline-flex items-center gap-2 rounded-xl border border-zinc-600/50 bg-black/30 px-4 py-2 text-sm text-zinc-200 transition-colors hover:border-violet-300/60 hover:bg-violet-500/10 hover:text-white"
+                    >
+                      <Trans>Multiplayer standings ({matches.length})</Trans>
+                      <span aria-hidden="true">→</span>
+                    </button>
+                  </nav>
                 </>
               )}
 
@@ -1195,13 +1225,13 @@ function HighscoresPage() {
                           >
                             <div className="flex flex-wrap items-center justify-between gap-2">
                               <div className="flex items-center gap-3">
-                                <span className="font-bold text-zinc-100">
-                                  {run.score}
-                                  {run.cheatModeActive ? " 🎭" : ""}
-                                  {run.assistedActive && run.assistedSaveMode
-                                    ? ` ${getSaveModeEmoji(run.assistedSaveMode)}`
-                                    : ""}
-                                </span>
+                                <span className="font-bold text-zinc-100">{run.score}</span>
+                                <ScoreFlagChips
+                                  context="run"
+                                  cheatMode={run.cheatModeActive}
+                                  assisted={run.assistedActive}
+                                  assistedSaveMode={run.assistedSaveMode ?? null}
+                                />
                                 <span className="text-xs text-zinc-400">
                                   {abbreviateNsfwText(
                                     getSinglePlayerReasonLabel(t, run.completionReason ?? ""),
@@ -1300,15 +1330,6 @@ function HighscoresPage() {
                           </Trans>
                         </p>
                       </div>
-                      <HighscoreActionButton
-                        label={syncing ? t`Syncing...` : t`Refresh Multiplayer`}
-                        tone="cyan"
-                        onHover={playHover}
-                        onClick={() => {
-                          playClick();
-                          void syncNow();
-                        }}
-                      />
                     </div>
                     {matches.length === 0 && (
                       <div className="rounded-xl border border-zinc-700/70 bg-zinc-900/75 px-4 py-3 text-sm text-zinc-300">
@@ -1376,19 +1397,6 @@ function HighscoresPage() {
                 </>
               )}
             </div>
-
-            <div className="mx-auto grid w-full max-w-md grid-cols-1 gap-2 pb-6 lg:hidden">
-              <MenuButton
-                label={t`Back to Main Menu`}
-                onHover={playHover}
-                onClick={() => {
-                  playClick();
-                  void navigate({ to: "/" });
-                }}
-                controllerFocusId="highscores-main-menu"
-                controllerBack
-              />
-            </div>
           </main>
         </div>
       </div>
@@ -1452,49 +1460,15 @@ export function HighscoreStatCard({
       </p>
       <p className="mt-2 text-2xl font-black tracking-tight text-zinc-50">
         {value}
-        {cheatMode && <span className="ml-1.5 text-lg cursor-help">🎭</span>}
-        {assisted && assistedSaveMode && (
-          <span className="ml-1.5 text-lg cursor-help" title={getAssistedTooltip(assistedSaveMode)}>
-            {getSaveModeEmoji(assistedSaveMode)}
-          </span>
-        )}
+        <ScoreFlagChips
+          className="ml-2"
+          cheatMode={cheatMode}
+          assisted={assisted}
+          assistedSaveMode={assistedSaveMode}
+        />
       </p>
       <p className="mt-2 text-sm text-zinc-400">{description}</p>
     </div>
-  );
-}
-
-function HighscoreActionButton({
-  label,
-  onClick,
-  onHover,
-  description,
-  tone = "cyan",
-}: {
-  label: string;
-  onClick: () => void;
-  onHover: () => void;
-  description?: string;
-  tone?: "cyan" | "violet";
-}) {
-  const toneClass =
-    tone === "violet"
-      ? "border-violet-300/55 bg-violet-500/18 text-violet-100 hover:border-violet-200/80 hover:bg-violet-500/30"
-      : "border-cyan-300/55 bg-cyan-500/18 text-cyan-100 hover:border-cyan-200/80 hover:bg-cyan-500/30";
-
-  return (
-    <button
-      type="button"
-      onMouseEnter={onHover}
-      onFocus={onHover}
-      onClick={onClick}
-      className={`rounded-2xl border px-4 py-3 text-left font-[family-name:var(--font-jetbrains-mono)] text-xs uppercase tracking-[0.18em] transition-all duration-200 ${toneClass}`}
-    >
-      <div>{label}</div>
-      {description && (
-        <div className="mt-2 text-[11px] normal-case tracking-normal opacity-80">{description}</div>
-      )}
-    </button>
   );
 }
 

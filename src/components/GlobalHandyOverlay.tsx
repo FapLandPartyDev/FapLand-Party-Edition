@@ -2,6 +2,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useControllerSubscription, useControllerSurface } from "../controller";
+import { useModalFocusScope } from "./game/useModalFocusScope";
 import {
   THEHANDY_OFFSET_MAX_MS,
   THEHANDY_OFFSET_MIN_MS,
@@ -39,6 +40,20 @@ function isEditableElement(target: Element | null): boolean {
 function isEditableTarget(target: EventTarget | null): boolean {
   if (isEditableElement(target instanceof Element ? target : null)) return true;
   return isEditableElement(document.activeElement);
+}
+
+// Ctrl+R should still reconnect when a non-text control (e.g. the offset slider, which is
+// focused by default when the panel opens) has focus; only real text entry blocks it.
+const NON_TEXT_INPUT_TYPES = new Set(["range", "checkbox", "radio", "button", "submit", "reset", "color"]);
+function isTextEntryTarget(target: EventTarget | null): boolean {
+  const element =
+    target instanceof HTMLInputElement
+      ? target
+      : document.activeElement instanceof HTMLInputElement
+        ? document.activeElement
+        : null;
+  if (element && NON_TEXT_INPUT_TYPES.has(element.type)) return false;
+  return isEditableTarget(target);
 }
 
 export function GlobalHandyOverlay() {
@@ -220,13 +235,34 @@ export function GlobalHandyOverlay() {
         !event.altKey
       ) {
         event.preventDefault();
-        if (isEditableTarget(event.target)) return;
+        if (isTextEntryTarget(event.target)) return;
         reconnectTheHandy(open);
         return;
       }
 
       if (event.key === "Escape") {
         setOpen(false);
+        return;
+      }
+
+      // While Haptics Controls is open it owns the keyboard (the board stands down), so it
+      // handles its own listed shortcuts — also when the offset slider has focus.
+      if (!open || event.repeat) return;
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "w") {
+        event.preventDefault();
+        handleManualToggle();
+        return;
+      }
+      if (event.ctrlKey || event.metaKey || event.altKey) return;
+      if (event.code === "BracketLeft" || event.code === "BracketRight") {
+        event.preventDefault();
+        const step = event.shiftKey ? THEHANDY_OFFSET_FINE_STEP_MS : THEHANDY_OFFSET_STEP_MS;
+        handleAdjust(event.code === "BracketLeft" ? -step : step);
+        return;
+      }
+      if (event.code === "Backslash") {
+        event.preventDefault();
+        handleReset();
       }
     };
 
@@ -234,7 +270,7 @@ export function GlobalHandyOverlay() {
     return () => {
       window.removeEventListener("keydown", handleKeyDown);
     };
-  }, [open, reconnectTheHandy]);
+  }, [handleAdjust, handleManualToggle, handleReset, open, reconnectTheHandy]);
 
   const statusLabel = !connected
     ? t`Disconnected`
@@ -246,6 +282,8 @@ export function GlobalHandyOverlay() {
           : t`Synced`
         : t`Syncing`;
 
+  // Start toggles Haptics Controls only when the active surface (round overlay, game board,
+  // dialogs) did not use it — ControllerProvider offers Start to the surface first.
   useControllerSubscription(
     useCallback((action) => {
       if (action === "START") {
@@ -253,6 +291,21 @@ export function GlobalHandyOverlay() {
       }
     }, [])
   );
+
+  // Modal: focus is trapped inside while open, and background playback shortcuts see the
+  // signal below and stand down.
+  useModalFocusScope({
+    open,
+    containerRef: overlayRef,
+    initialFocusSelector: '[data-controller-focus-id="handy-offset-slider"]',
+  });
+  useEffect(() => {
+    if (!open) return;
+    document.body.dataset.hapticsControlsOpen = "true";
+    return () => {
+      delete document.body.dataset.hapticsControlsOpen;
+    };
+  }, [open]);
 
   useControllerSurface({
     id: "global-handy-overlay",
@@ -290,7 +343,7 @@ export function GlobalHandyOverlay() {
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          className="fixed inset-0 z-[241] flex items-center justify-center overflow-hidden bg-black/5 px-3 py-3 sm:px-4 sm:py-4 backdrop-blur-[2px]"
+          className="fixed inset-0 z-[241] flex items-center justify-center overflow-hidden bg-black/40 px-3 py-3 sm:px-4 sm:py-4 backdrop-blur-[2px]"
           onClick={() => setOpen(false)}
         >
           <motion.section
