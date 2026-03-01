@@ -1,6 +1,6 @@
 # What's New
 
-## v0.6.34-beta.2
+## v0.6.34
 
 ### Changed
 
@@ -10,6 +10,7 @@
 
 ### Fixed
 
+- **Broken streams** — a Stash or other streamed video that fails or stops loading partway through no longer leaves the round stuck. After 30 seconds without progress (or right away on a playback error) the round shows "Stream playback failed" with a Close button and ends on its own after 10 seconds.
 - **Finish reports** — reporting a finish at a cum point no longer loops, cancelling a finish report no longer freezes the round with a device connected, and Escape on the finish dialog no longer records a result.
 - **Paid pause** — clicking the faded toolbar or pressing pause twice no longer spends a charge.
 

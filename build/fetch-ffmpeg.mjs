@@ -53,6 +53,11 @@ async function fetchJson(url) {
     headers: {
       Accept: "application/vnd.github+json",
       "User-Agent": "f-land-build-fetch-ffmpeg",
+      // Unauthenticated API calls share a 60/hour limit per runner IP and fail often in CI.
+      // Only sent to the GitHub API, never to download hosts.
+      ...(process.env.GITHUB_TOKEN && new URL(url).hostname === "api.github.com"
+        ? { Authorization: `Bearer ${process.env.GITHUB_TOKEN}` }
+        : {}),
     },
   });
   if (!response.ok) {

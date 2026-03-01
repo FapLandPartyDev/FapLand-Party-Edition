@@ -1,5 +1,8 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import { createLiveTextStore, createPlaybackTimeLabelFormatter } from "./roundVideoOverlayLiveStore";
+import {
+  createLiveTextStore,
+  createPlaybackTimeLabelFormatter,
+} from "./roundVideoOverlayLiveStore";
 import { LiveText, ManualPauseCountdownLabel } from "./RoundVideoOverlayLiveText";
 import { useStableOverlayProps } from "./useStableOverlayProps";
 import { useModalFocusScope } from "./useModalFocusScope";
@@ -271,6 +274,10 @@ const INTERMEDIARY_WINDOW_SEEK_EPSILON_SEC = 0.05;
 const MANUAL_PAUSE_DURATION_MS = 15_000;
 const BOARD_VIDEO_VOLUME = 1;
 const MEDIA_NOT_FOUND_AUTO_CLOSE_MS = 10_000;
+// A remote stream (e.g. Stash) that keeps buffering without any progress for this long is
+// treated as broken, so the player shows the "playback failed" panel and can end the round.
+const REMOTE_STREAM_STALL_TIMEOUT_MS = 30_000;
+const REMOTE_STREAM_STALL_POLL_MS = 1_000;
 
 function getHapticsSessionTopologyKey(config: HapticsTargetConfig): string {
   if (config.provider === "group") {
@@ -344,6 +351,10 @@ function isIgnorableVideoPlayError(error: unknown): boolean {
     message.includes("interrupted by a call to pause") ||
     message.includes("interrupted by a new load request")
   );
+}
+
+function isStreamVideoSrc(uri: string): boolean {
+  return /^https?:\/\//i.test(uri) || uri.startsWith("app://external/") || uri === "remote-stream";
 }
 
 function isWebsiteVideoProxySrc(uri: string | null | undefined): boolean {
@@ -1513,14 +1524,18 @@ function RoundVideoOverlayBody({
   const handlePlayableVideoError = useCallback(
     async (originalUri: string | null | undefined, failedSrc: string | null | undefined) => {
       if (!originalUri) return;
+      const srcBeforeFallback = getVideoSrc(originalUri);
       const fallback = await handleVideoError(originalUri);
-      if (fallback) {
+      // Only retry when the fallback is a different source. Stash and other stream URIs
+      // resolve to themselves, so treating that as a fix left a stream that broke mid-video
+      // stuck forever with no way to end the round.
+      if (fallback && fallback !== srcBeforeFallback && fallback !== failedSrc) {
         setFailedVideoUri(null);
         return;
       }
-      setFailedVideoUri(failedSrc || originalUri);
+      setFailedVideoUri(failedSrc || srcBeforeFallback || originalUri);
     },
-    [handleVideoError]
+    [getVideoSrc, handleVideoError]
   );
 
   const hasUsableActiveTimeline =
@@ -4932,6 +4947,47 @@ function RoundVideoOverlayBody({
     !isWaitingForHandyStart;
 
   useEffect(() => {
+    if (!showRemoteLoadingIndicator || failedVideoUri) return;
+    const role = segment.kind === "main" ? "main" : "intermediary";
+    const video = role === "main" ? mainVideoRef.current : intermediaryVideoRef.current;
+    if (!video) return;
+
+    const readProgress = () => {
+      const { buffered } = video;
+      const bufferedEnd = buffered.length > 0 ? buffered.end(buffered.length - 1) : 0;
+      return `${video.currentTime.toFixed(2)}:${bufferedEnd.toFixed(2)}`;
+    };
+    let lastProgress = readProgress();
+    let lastProgressAtMs = Date.now();
+
+    const intervalId = window.setInterval(() => {
+      const progress = readProgress();
+      if (progress !== lastProgress) {
+        lastProgress = progress;
+        lastProgressAtMs = Date.now();
+        return;
+      }
+      if (Date.now() - lastProgressAtMs < REMOTE_STREAM_STALL_TIMEOUT_MS) return;
+      window.clearInterval(intervalId);
+      const stalledSrc = video.currentSrc || activeResolvedVideoSrc;
+      recordVideoDiagnosticEvent("stall-timeout", { role, src: stalledSrc });
+      finishPlaybackTelemetry(role, "abandoned");
+      video.pause();
+      setIsRemoteVideoLoading(false);
+      setFailedVideoUri(stalledSrc || "remote-stream");
+    }, REMOTE_STREAM_STALL_POLL_MS);
+
+    return () => window.clearInterval(intervalId);
+  }, [
+    activeResolvedVideoSrc,
+    failedVideoUri,
+    finishPlaybackTelemetry,
+    recordVideoDiagnosticEvent,
+    segment.kind,
+    showRemoteLoadingIndicator,
+  ]);
+
+  useEffect(() => {
     const nextPreviewState = {
       active: Boolean(activeRound),
       loading: Boolean(
@@ -6120,9 +6176,11 @@ function RoundVideoOverlayBody({
                 <p className="text-center text-sm text-red-200">
                   {isWebsiteVideoProxySrc(failedVideoUri)
                     ? t`Website stream playback failed`
-                    : isLocalVideoUriForFallback(failedVideoUri)
-                      ? t`Local media file not found`
-                      : t`Remote media file not found`}
+                    : isStreamVideoSrc(failedVideoUri)
+                      ? t`Stream playback failed`
+                      : isLocalVideoUriForFallback(failedVideoUri)
+                        ? t`Local media file not found`
+                        : t`Remote media file not found`}
                 </p>
                 <button
                   className="mt-4 rounded-md border border-red-300/60 bg-red-700/80 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-red-600"

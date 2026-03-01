@@ -66,6 +66,8 @@ jobs:
 
       - name: Prepare FFmpeg
         run: npm run prepare:ffmpeg
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Verify and compile translations
         run: |

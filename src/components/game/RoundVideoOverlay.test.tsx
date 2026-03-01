@@ -1426,6 +1426,63 @@ describe("RoundVideoOverlay", () => {
     expect(screen.queryByText("Local media file not found")).toBeNull();
   });
 
+  it("shows the failure panel when a stream errors and the fallback is the same source", async () => {
+    const STASH_URI = "https://stash.example.test/scene/42/stream";
+    mocks.playableVideo.handleVideoError.mockResolvedValue(STASH_URI);
+
+    const { container } = render(
+      <RoundVideoOverlay
+        activeRound={createActiveRound()}
+        installedRounds={[createInstalledRound("round-1", null, { videoUri: STASH_URI })]}
+        currentPlayer={undefined}
+        intermediaryProbability={0}
+        booruSearchPrompt="animated gif webm"
+        intermediaryLoadingDurationSec={10}
+        intermediaryReturnPauseSec={4}
+        onFinishRound={vi.fn()}
+      />
+    );
+    const video = container.querySelector("video");
+    expect(video).not.toBeNull();
+
+    fireEvent.error(video as HTMLVideoElement);
+
+    expect(await screen.findByText("Stream playback failed")).not.toBeNull();
+    expect(screen.getByRole("button", { name: /Close/ })).not.toBeNull();
+  });
+
+  it("ends a remote stream that keeps buffering without progress", async () => {
+    vi.useFakeTimers();
+    disableAnimationFrameLoop();
+    const STASH_URI = "https://stash.example.test/scene/42/stream";
+
+    const { container } = render(
+      <RoundVideoOverlay
+        activeRound={createActiveRound()}
+        installedRounds={[createInstalledRound("round-1", null, { videoUri: STASH_URI })]}
+        currentPlayer={undefined}
+        intermediaryProbability={0}
+        booruSearchPrompt="animated gif webm"
+        intermediaryLoadingDurationSec={10}
+        intermediaryReturnPauseSec={4}
+        onFinishRound={vi.fn()}
+      />
+    );
+    const video = container.querySelector("video");
+    expect(video).not.toBeNull();
+
+    fireEvent.waiting(video as HTMLVideoElement);
+    act(() => {
+      vi.advanceTimersByTime(29_000);
+    });
+    expect(screen.queryByText("Stream playback failed")).toBeNull();
+
+    act(() => {
+      vi.advanceTimersByTime(2_000);
+    });
+    expect(screen.getByText("Stream playback failed")).not.toBeNull();
+  });
+
   it("fades menu shade overlays when the HUD hides", async () => {
     vi.useFakeTimers();
     disableAnimationFrameLoop();
