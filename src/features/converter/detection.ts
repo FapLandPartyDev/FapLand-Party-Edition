@@ -267,6 +267,13 @@ export function getActionTrimRange(input: ActionTrimRangeInput): {
 }
 
 export function buildDetectedSegments(input: BuildDetectedSegmentsInput): DetectedSegment[] {
+  return splitNormalized(input, normalizeActions(input.actions));
+}
+
+function splitNormalized(
+  input: BuildDetectedSegmentsInput,
+  actions: DetectionAction[]
+): DetectedSegment[] {
   const durationMs = Math.max(0, Math.floor(input.durationMs));
   if (durationMs <= 0) return [];
 
@@ -275,7 +282,6 @@ export function buildDetectedSegments(input: BuildDetectedSegmentsInput): Detect
   const trimAllowanceMs = Math.max(0, Math.floor(input.trimAllowanceMs ?? 1_000));
   const defaultType = input.defaultType ?? "Normal";
 
-  const actions = normalizeActions(input.actions);
   const { startBoundary, endBoundary } = getDetectionBounds(actions, durationMs, pauseGapMs);
   if (endBoundary <= startBoundary) return [];
 
@@ -300,6 +306,7 @@ export function buildDetectedSegments(input: BuildDetectedSegmentsInput): Detect
 
   const sorted = [...boundaries].sort((a, b) => a - b);
   const segments: DetectedSegment[] = [];
+  let cursor = 0;
   for (let index = 1; index < sorted.length; index += 1) {
     const windowStart = sorted[index - 1];
     const windowEnd = sorted[index];
@@ -308,8 +315,12 @@ export function buildDetectedSegments(input: BuildDetectedSegmentsInput): Detect
     let start = windowStart;
     let end = windowEnd;
     if (input.autoTrimRounds) {
+      // Keep shared boundary points in both windows.
+      while (cursor < actions.length && actions[cursor].at < windowStart) cursor++;
+      let limit = cursor;
+      while (limit < actions.length && actions[limit].at <= windowEnd) limit++;
       const trimmedRange = getActionTrimRange({
-        actions,
+        actions: actions.slice(cursor, limit),
         startTimeMs: windowStart,
         endTimeMs: windowEnd,
         allowanceMs: trimAllowanceMs,
@@ -478,17 +489,21 @@ export function findAdaptiveDetectionSettings(
       })
     | null = null;
 
+  const splits = new Map<number, DetectedSegment[]>();
   for (const targetCount of targetCounts) {
-    const result = findDetectionSettingsForTargetCount({
-      ...input,
-      actions: normalizedActions,
-      durationMs,
-      targetCount,
-      minRoundRangeMs: input.minRoundRangeMs ?? {
-        min: 60_000,
-        max: Math.max(60_000, Math.min(preferredRoundMs, Math.floor(durationMs / 2))),
+    const result = searchTarget(
+      {
+        ...input,
+        actions: normalizedActions,
+        durationMs,
+        targetCount,
+        minRoundRangeMs: input.minRoundRangeMs ?? {
+          min: 60_000,
+          max: Math.max(60_000, Math.min(preferredRoundMs, Math.floor(durationMs / 2))),
+        },
       },
-    });
+      splits
+    );
     evaluations += result.evaluations;
     if (result.status !== "success" || result.segments.length < 2) continue;
 
@@ -537,6 +552,13 @@ export function findAdaptiveDetectionSettings(
 export function findDetectionSettingsForTargetCount(
   input: TargetDetectionInput
 ): TargetDetectionResult {
+  return searchTarget({ ...input, actions: normalizeActions(input.actions) }, new Map());
+}
+
+function searchTarget(
+  input: TargetDetectionInput,
+  splits: Map<number, DetectedSegment[]>
+): TargetDetectionResult {
   const durationMs = Math.max(0, Math.floor(input.durationMs));
   const targetCount = Math.floor(input.targetCount);
   const maxEvaluations = Math.max(1, Math.floor(input.maxEvaluations ?? 2_500));
@@ -555,7 +577,7 @@ export function findDetectionSettingsForTargetCount(
     Math.floor(input.minRoundRangeMs?.max ?? defaultMinRoundMax)
   );
 
-  const normalizedActions = normalizeActions(input.actions);
+  const normalizedActions = input.actions;
   const currentPauseGapMs = clamp(Math.floor(input.currentPauseGapMs), pauseMin, pauseMax);
   const currentMinRoundMs = clamp(Math.floor(input.currentMinRoundMs), minRoundMin, minRoundMax);
 
@@ -570,19 +592,10 @@ export function findDetectionSettingsForTargetCount(
   let bestSuccess: BestTargetDetection | null = null;
   let closest: ClosestTargetDetection | null = null;
 
-  const evaluate = (pauseGapMs: number, minRoundMs: number) => {
-    if (evaluations >= maxEvaluations) return;
+  const evaluate = (pauseGapMs: number, minRoundMs: number, raw: DetectedSegment[]) => {
     evaluations += 1;
-
-    const segments = buildDetectedSegments({
-      actions: normalizedActions,
-      durationMs,
-      pauseGapMs,
-      minRoundMs,
-      autoTrimRounds: input.autoTrimRounds,
-      trimAllowanceMs: input.trimAllowanceMs,
-      defaultType,
-    });
+    // Minimum duration only filters completed windows.
+    const segments = raw.filter((segment) => segment.endTimeMs - segment.startTimeMs >= minRoundMs);
     const minRoundDistance = Math.abs(minRoundMs - currentMinRoundMs);
     const countDistance = Math.abs(segments.length - targetCount);
 
@@ -639,15 +652,21 @@ export function findDetectionSettingsForTargetCount(
   for (const pauseGapMs of pauseCandidates) {
     if (evaluations >= maxEvaluations) break;
 
-    const rawSegments = buildDetectedSegments({
-      actions: normalizedActions,
-      durationMs,
-      pauseGapMs,
-      minRoundMs: MIN_RAW_ROUND_MS,
-      autoTrimRounds: input.autoTrimRounds,
-      trimAllowanceMs: input.trimAllowanceMs,
-      defaultType,
-    });
+    const rawSegments =
+      splits.get(pauseGapMs) ??
+      splitNormalized(
+        {
+          actions: normalizedActions,
+          durationMs,
+          pauseGapMs,
+          minRoundMs: MIN_RAW_ROUND_MS,
+          autoTrimRounds: input.autoTrimRounds,
+          trimAllowanceMs: input.trimAllowanceMs,
+          defaultType,
+        },
+        normalizedActions
+      );
+    splits.set(pauseGapMs, rawSegments);
     const minRoundCandidates = buildMinRoundCandidates(
       rawSegments,
       currentMinRoundMs,
@@ -656,9 +675,11 @@ export function findDetectionSettingsForTargetCount(
     );
 
     for (const minRoundMs of minRoundCandidates) {
-      evaluate(pauseGapMs, minRoundMs);
+      evaluate(pauseGapMs, minRoundMs, rawSegments);
       if (evaluations >= maxEvaluations) break;
     }
+    // Pause candidates descend, and larger gaps always win the first tie-break.
+    if (bestSuccess) break;
   }
 
   const resolvedBest = bestSuccess as BestTargetDetection | null;

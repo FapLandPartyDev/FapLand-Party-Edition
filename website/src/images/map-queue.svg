@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="241" viewBox="0 0 720 241" font-family="system-ui, sans-serif">
+<title>One round tile can play several clips</title>
+<desc>One Round tile holds an intro, Dawn and an outro. All three play in order on the same tile.</desc>
+<rect x="0" y="0" width="720" height="241" rx="15" fill="#19172b" stroke="none" stroke-width="2"/>
+<text x="24" y="36" fill="#f6f3ff" font-size="21" text-anchor="start" font-weight="700">One round tile can play several clips</text>
+<rect x="32" y="59" width="132" height="42" rx="9" fill="#2b2744" stroke="#c8c3de" stroke-width="2"/>
+<text x="98" y="87" fill="#c8c3de" font-size="17" text-anchor="middle" font-weight="700">Path</text>
+<path d="M171 80H265" stroke="#c8c3de" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-dasharray="none"/>
+<path d="M257 74l8 6 -8 6" stroke="#c8c3de" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-dasharray="none"/>
+<rect x="272" y="59" width="176" height="42" rx="9" fill="#2b2744" stroke="#c8adff" stroke-width="2"/>
+<text x="360" y="87" fill="#c8adff" font-size="17" text-anchor="middle" font-weight="700">Round tile</text>
+<path d="M455 80H549" stroke="#c8c3de" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-dasharray="none"/>
+<path d="M541 74l8 6 -8 6" stroke="#c8c3de" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-dasharray="none"/>
+<rect x="556" y="59" width="132" height="42" rx="9" fill="#2b2744" stroke="#c8c3de" stroke-width="2"/>
+<text x="622" y="87" fill="#c8c3de" font-size="17" text-anchor="middle" font-weight="700">End</text>
+<path d="M274 104L34 151M446 104L686 151" stroke="#9986d7" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-dasharray="4 5"/>
+<rect x="24" y="151" width="672" height="72" rx="9" fill="#30284d" stroke="none" stroke-width="2"/>
+<rect x="40" y="166" width="163" height="42" rx="9" fill="#2b2744" stroke="#c8c3de" stroke-width="2"/>
+<text x="121.5" y="194" fill="#c8c3de" font-size="17" text-anchor="middle" font-weight="700">1   Intro</text>
+<path d="M211 187H269" stroke="#c8c3de" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-dasharray="none"/>
+<path d="M261 181l8 6 -8 6" stroke="#c8c3de" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-dasharray="none"/>
+<rect x="277" y="166" width="166" height="42" rx="9" fill="#2b2744" stroke="#88ead6" stroke-width="2"/>
+<text x="360" y="194" fill="#88ead6" font-size="17" text-anchor="middle" font-weight="700">2   Dawn</text>
+<path d="M451 187H509" stroke="#c8c3de" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-dasharray="none"/>
+<path d="M501 181l8 6 -8 6" stroke="#c8c3de" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-dasharray="none"/>
+<rect x="517" y="166" width="163" height="42" rx="9" fill="#2b2744" stroke="#ffd08a" stroke-width="2"/>
+<text x="598.5" y="194" fill="#ffd08a" font-size="17" text-anchor="middle" font-weight="700">3   Outro</text>
+</svg>

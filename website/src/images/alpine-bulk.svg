@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="254" viewBox="0 0 800 254" font-family="system-ui,sans-serif" font-size="16" fill="#eef1f5">
+  <title>Alpine Echo with Dawn and Lake selected and a source offset of 120 ms</title>
+  <rect width="800" height="254" rx="14" fill="#17191d"/>
+  <rect x="14" y="14" width="460" height="226" rx="10" fill="#24262a"/>
+  <rect x="488" y="14" width="298" height="226" rx="10" fill="#24262a"/>
+  <text x="34" y="47" font-weight="bold">Alpine Echo · 2 selected</text>
+  <g stroke="#ffaf69" fill="#352c25" stroke-width="2">
+    <rect x="34" y="67" width="130" height="46" rx="5"/>
+    <rect x="176" y="67" width="130" height="46" rx="5"/>
+  </g>
+  <rect x="318" y="67" width="134" height="46" rx="5" fill="#393c43"/>
+  <text x="48" y="96">01   Dawn</text><text x="190" y="96">02   Lake</text><text x="332" y="96">03   Ridge</text>
+  <text x="34" y="149" fill="#ffbf82">M   Merge selected</text>
+  <path fill="#558cc1" d="M34 168h272v32H34z"/><path fill="#fe969c" d="M79 168h12v32H79z"/>
+  <text x="164" y="190" text-anchor="middle" font-weight="bold">Dawn</text>
+  <text x="34" y="223" fill="#c6ced7">The red cut stays in Dawn.</text>
+  <text x="508" y="47" font-weight="bold">Source</text>
+  <text x="508" y="88">Script offset (ms)</text>
+  <rect x="682" y="63" width="84" height="36" rx="5" fill="#101214"/>
+  <text x="724" y="87" text-anchor="middle">120</text>
+  <rect x="508" y="115" width="258" height="38" rx="5" fill="#393c43"/>
+  <text x="637" y="140" text-anchor="middle">Detect offset</text>
+  <rect x="508" y="163" width="258" height="38" rx="5" fill="#352c25" stroke="#ffaf69"/>
+  <text x="637" y="188" text-anchor="middle" fill="#ffbf82">Invert script</text>
+  <text x="508" y="223" fill="#c6ced7">Position 20 becomes 80.</text>
+</svg>

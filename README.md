@@ -1,6 +1,6 @@
 # Fapland Party Edition
 
-**[Illustrated user guide](website/src/index.md)** · [Build a playlist](website/src/first.md) · [Use an AI client](website/src/ai.md) · [Connect other software](website/src/compatibility.md)
+**[Illustrated user guide](website/src/index.md)** · [Build a playlist](website/src/first.md) · [Troubleshooting](website/src/troubleshooting.md) · [Recovery Mode](website/src/recovery.md) · [Use an AI client](website/src/ai.md) · [Connect other software](website/src/compatibility.md)
 
 Desktop board-game app built with React, Vite, and Electron. The project combines local round playback, TheHandy integration, playlist authoring, and Supabase-backed multiplayer in one package.
 
@@ -8,7 +8,7 @@ Desktop board-game app built with React, Vite, and Electron. The project combine
 
 Fapland is an adult-oriented party/board-game app with both solo and multiplayer flows. The current app includes:
 
-- Single-player setup and results
+- Single-player setup, [two-hour crash recovery](website/src/play.md#recover-an-interrupted-round) and results
 - Experimental Supabase multiplayer lobbies and matches
 - Local round library management
 - [Cut and trim overlapping rounds](website/src/cut-workflow.md)

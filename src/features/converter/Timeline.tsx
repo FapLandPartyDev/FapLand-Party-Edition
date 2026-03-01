@@ -374,7 +374,7 @@ export function pickTimelineProps(state: {
   onTimelineWheel: (event: React.WheelEvent<HTMLDivElement>) => void;
   onTimelinePointerDown: (event: React.PointerEvent<HTMLDivElement>) => void;
   setSelectedSegmentId: (id: string) => void;
-  setZoomWithSfx: (next: number) => void;
+  setTimelineZoom: (next: number) => void;
 }): TimelineProps {
   return {
     timelineScrollRef: state.timelineScrollRef,
@@ -391,6 +391,6 @@ export function pickTimelineProps(state: {
     onTimelineWheel: state.onTimelineWheel,
     onTimelinePointerDown: state.onTimelinePointerDown,
     onSelectSegment: state.setSelectedSegmentId,
-    onZoomChange: state.setZoomWithSfx,
+    onZoomChange: state.setTimelineZoom,
   };
 }

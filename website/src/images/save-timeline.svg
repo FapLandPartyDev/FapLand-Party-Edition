@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="264" viewBox="0 0 720 264" font-family="system-ui, sans-serif" fill="#f6f3ff" font-size="17">
+  <title>Summit after Ridge</title>
+  <desc>A checkpoint saves at space 3. In Everywhere mode a manual save on the board after Ridge replaces it with space 4.</desc>
+  <rect width="720" height="264" rx="15" fill="#19172b"/>
+  <text x="24" y="36" font-weight="700" font-size="21">Summit  /  Leave after Ridge</text>
+  <g text-anchor="middle">
+    <text x="242" y="79">1  Dawn</text><text x="342" y="79">2  Lake</text>
+    <text x="442" y="79" fill="#ffd08a">3  Rest</text><text x="542" y="79">4  Ridge</text><text x="642" y="79" fill="#bcb6d5">5  Peak</text>
+  </g>
+  <path d="M242 118H642M242 183H642" stroke="#51496c" stroke-width="4"/>
+  <path d="M242 118H442M242 183H542" stroke="#88ead6" stroke-width="4"/>
+  <path d="M442 91V212" stroke="#ffd08a" stroke-dasharray="4 4"/>
+  <g fill="#19172b" stroke="#88ead6" stroke-width="3">
+    <circle cx="242" cy="118" r="7"/><circle cx="342" cy="118" r="7"/>
+    <circle cx="242" cy="183" r="7"/><circle cx="342" cy="183" r="7"/><circle cx="442" cy="183" r="7"/>
+  </g>
+  <text x="24" y="113">Only Checkpoint</text><text x="24" y="136" fill="#c8c3de" font-size="15">Automatic save</text>
+  <text x="24" y="178">Everywhere</text><text x="24" y="201" fill="#c8c3de" font-size="15">Saved after Ridge</text>
+  <g fill="#88ead6"><rect x="398" y="100" width="88" height="36" rx="9"/><rect x="498" y="165" width="88" height="36" rx="9"/></g>
+  <g text-anchor="middle" fill="#131225" font-weight="700"><text x="442" y="124">Resume</text><text x="542" y="189">Resume</text></g>
+  <text x="360" y="241" fill="#c8c3de" text-anchor="middle">Without the manual save, both runs resume at the rest.</text>
+</svg>

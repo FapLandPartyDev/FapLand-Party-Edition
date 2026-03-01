@@ -27,4 +27,6 @@ Schema defaults below. Presets, skills, saves and editor values can override the
 | Buffer per local stream | 300 MiB. Range 8–1024 MiB. |
 | Playlist file | `f-land.playlist` wrapper v1 or v2. Playlist config v4. |
 
+![A completed normal round with one intermediary and one active anti-perk adds 155 base points.](images/limits-score.svg)
+
 Workshop shows percentages and seconds. Config stores probabilities as fractions and many times as milliseconds. 35% becomes `0.35`. 20 seconds becomes `20000` ms.

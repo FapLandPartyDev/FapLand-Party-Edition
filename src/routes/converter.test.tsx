@@ -73,7 +73,6 @@ vi.mock("../utils/audio", () => ({
   playConverterSegmentAddSound: vi.fn(),
   playConverterSegmentDeleteSound: vi.fn(),
   playConverterValidationErrorSound: vi.fn(),
-  playConverterZoomSound: vi.fn(),
   playHoverSound: vi.fn(),
   playSelectSound: vi.fn(),
 }));
@@ -547,6 +546,72 @@ describe("ConverterPage", () => {
 
       fireEvent.click(screen.getByRole("button", { name: "Hero" }));
       expect(screen.getByDisplayValue("Standalone Source")).toBeDefined();
+    });
+
+    it("focuses a round until its end, allows frame inspection and replays on Space", async () => {
+      mocks.db.round.findInstalled.mockResolvedValue([
+        makeRound("focus-lake", "Lake Focus", { startTime: 1000, endTime: 9000 }),
+      ]);
+      const Component = (Route as unknown as { component: React.FC }).component;
+      render(<Component />);
+      fireEvent.click(await screen.findByRole("button", { name: /Lake Focus/ }));
+      const focus = await screen.findByRole("button", { name: "Pause at end" });
+      const video = document.querySelector(".cut-screen video") as HTMLVideoElement;
+      let paused = true;
+      Object.defineProperties(video, {
+        duration: { value: 60 },
+        readyState: { value: 4 },
+        videoWidth: { value: 640 },
+        paused: { get: () => paused },
+      });
+      const pause = vi.spyOn(video, "pause").mockImplementation(() => {
+        paused = true;
+      });
+      const play = vi.spyOn(video, "play").mockImplementation(async () => {
+        paused = false;
+      });
+      fireEvent.loadedMetadata(video);
+      expect(focus.getAttribute("aria-pressed")).toBe("false");
+      fireEvent.click(focus);
+      expect(video.currentTime).toBe(1);
+      expect(document.querySelectorAll(".cut-focus-range")).toHaveLength(2);
+      video.currentTime = 8.5;
+      fireEvent.click(screen.getByTitle("Play / pause · Space"));
+      expect(video.currentTime).toBe(8.5);
+      video.currentTime = 9.036;
+      fireEvent.timeUpdate(video);
+      expect(pause).toHaveBeenCalledOnce();
+      expect(video.currentTime).toBe(9);
+      fireEvent.click(screen.getByTitle("Next frame"));
+      fireEvent.seeked(video);
+      expect(video.currentTime).toBeGreaterThan(9);
+      fireEvent.keyDown(document.body, { key: " " });
+      expect(play).toHaveBeenCalledTimes(2);
+      expect(video.currentTime).toBe(1);
+      fireEvent.click(focus);
+      expect(document.querySelector(".cut-focus-range")).toBeNull();
+      video.currentTime = 10;
+      fireEvent.timeUpdate(video);
+      expect(video.currentTime).toBe(10);
+      expect(paused).toBe(false);
+    });
+
+    it("expands the same viewer when native fullscreen is denied and exits with Esc or the button", async () => {
+      const Component = (Route as unknown as { component: React.FC }).component;
+      render(<Component />);
+      fireEvent.click(await screen.findByRole("button", { name: /Installed Round/ }));
+      const button = await screen.findByTitle("Fullscreen");
+      const viewer = button.closest(".cut-viewer") as HTMLElement;
+      const video = viewer.querySelector("video");
+      viewer.requestFullscreen = vi.fn().mockRejectedValue(new Error("Denied"));
+      fireEvent.click(button);
+      expect(viewer.classList.contains("cut-expanded")).toBe(true);
+      fireEvent.keyDown(document.body, { key: "Escape" });
+      expect(viewer.classList.contains("cut-expanded")).toBe(false);
+      fireEvent.keyDown(document.body, { key: "f" });
+      fireEvent.click(screen.getByTitle("Exit fullscreen"));
+      expect(viewer.classList.contains("cut-expanded")).toBe(false);
+      expect(viewer.querySelector("video")).toBe(video);
     });
 
     it("owns seek and play keys and requires confirmation for a keyboard replacement", async () => {

@@ -21,7 +21,7 @@ it("compares hits, respects inversion and only stages a correction on request", 
     variable: true,
   });
   const ctx = vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
-  const { container, unmount } = render(
+  const { container, unmount, rerender } = render(
     <BeatSyncDialog
       videoUri="file:///video.mp4"
       uri="file:///script"
@@ -68,6 +68,19 @@ it("compares hits, respects inversion and only stages a correction on request", 
   fireEvent.click(screen.getByText(/Reset Funscript Offset/));
   fireEvent.click(screen.getByText("Use correction in draft"));
   expect(apply).toHaveBeenCalledWith([{ at: 0, shift: 60 }], true);
+  const offset = vi.fn();
+  rerender(
+    <BeatSyncDialog
+      videoUri="file:///video.mp4"
+      uri="file:///script"
+      offset="80"
+      inverted
+      onClose={vi.fn()}
+      onOffset={offset}
+    />
+  );
+  fireEvent.click(screen.getByText("Use offset -60 ms"));
+  expect(offset).toHaveBeenCalledWith(-60);
   unmount();
   ctx.mockRestore();
 });

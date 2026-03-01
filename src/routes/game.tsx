@@ -1,3 +1,10 @@
+import {
+  clearRecovery,
+  readRecovery,
+  createRecoveryWriter,
+  type RecoveryRun,
+  type RoundRecovery,
+} from "../game/crashRecovery";
 import { msg } from "@lingui/core/macro";
 import { i18n } from "../i18n";
 import { drawPlaylistSources } from "../game/heroSources";
@@ -119,6 +126,7 @@ const GameSearchSchema = z.object({
   playlistId: z.string().min(1).optional(),
   workshopTest: z.boolean().optional(),
   launchNonce: z.coerce.number().int().nonnegative().optional(),
+  recoverAt: z.coerce.number().int().positive().optional(),
   resume: z.coerce.boolean().optional(),
   levelBypass: z.coerce.boolean().optional(),
 });
@@ -343,6 +351,7 @@ export const Route = createFileRoute("/game")({
     playlistId: search.playlistId ?? null,
     workshopTest: search.workshopTest,
     launchNonce: search.launchNonce ?? null,
+    recoverAt: search.recoverAt,
     resume: search.resume ?? false,
     levelBypass: search.levelBypass ?? false,
   }),
@@ -381,6 +390,24 @@ export const Route = createFileRoute("/game")({
       progression.getProfile(),
     ]);
 
+    const recovery = deps.recoverAt ? readRecovery() : null;
+    if (
+      deps.recoverAt &&
+      (!recovery ||
+        recovery.savedAtMs !== deps.recoverAt ||
+        recovery.playlistId !== deps.playlistId ||
+        activePlaylist?.id !== recovery.playlistId ||
+        !installedRounds.some((round) => round.id === recovery.position.clipId) ||
+        (recovery.position.interruption &&
+          !installedRounds.some((round) => round.id === recovery.position.interruption?.roundId)))
+    ) {
+      throw redirect({
+        to: "/single-player-setup",
+        search: {
+          notice: i18n._(msg`Recovery expired or the playlist or video is unavailable.`),
+        },
+      });
+    }
     if (!activePlaylist) {
       throw new Error("No playlist available.");
     }
@@ -391,10 +418,10 @@ export const Route = createFileRoute("/game")({
       : activePlaylist;
 
     const playedByPool = await playlists.getDistinctPlayedByPool(effectivePlaylist.id);
-    let savedSnapshot: SinglePlayerRunSaveSnapshot | null = null;
+    let savedSnapshot: SinglePlayerRunSaveSnapshot | typeof recovery = recovery;
     let resumeRedirectNotice: string | null = null;
 
-    if (deps.resume && deps.playlistId) {
+    if (!recovery && deps.resume && deps.playlistId) {
       const savedRun = await db.singlePlayerSaves.getByPlaylist(deps.playlistId).catch(() => null);
       if (!savedRun) {
         resumeRedirectNotice = "Saved run could not be resumed and was cleared.";
@@ -471,6 +498,7 @@ export const Route = createFileRoute("/game")({
         deps.workshopTest || getMapEditorTestPlaylistId() === effectivePlaylist.id,
       progressionProfile,
       playedByPool,
+      recovery,
       savedSnapshot,
       resumeRequested: deps.resume,
       resumeRedirectNotice,
@@ -501,6 +529,7 @@ function GameRoute() {
     activePlaylist,
     progressionProfile,
     playedByPool,
+    recovery,
     savedSnapshot,
     resumeRequested,
     resumeRedirectNotice,
@@ -550,9 +579,8 @@ function GameRoute() {
   } = useGlobalMusic();
 
   const currentPlaylistSaveMode = activePlaylist.config.saveMode;
-  const scoringSaveMode =
-    savedSnapshot?.saveMode ??
-    (currentPlaylistSaveMode === "none" ? null : currentPlaylistSaveMode);
+  const runSaveMode = savedSnapshot?.saveMode ?? currentPlaylistSaveMode;
+  const scoringSaveMode = runSaveMode === "none" ? null : runSaveMode;
   const effectiveCheatMode = cheatModeEnabled;
   const effectiveAssisted = Boolean(scoringSaveMode) && isAssistedSaveMode(scoringSaveMode);
   const effectiveAssistedSaveMode = scoringSaveMode;
@@ -759,7 +787,54 @@ function GameRoute() {
 
   // True only when this run actually has a save on disk: it was resumed from one,
   // or a snapshot was successfully written during this session.
-  const [hasRunSave, setHasRunSave] = useState(() => Boolean(savedSnapshot) && !isMapEditorTestRun);
+  const [hasRunSave, setHasRunSave] = useState(
+    () => (recovery?.hasRunSave ?? Boolean(savedSnapshot)) && !isMapEditorTestRun
+  );
+
+  const [recoveryWriter] = useState(createRecoveryWriter);
+  const recoveryRun = useMemo<RecoveryRun | null>(
+    () =>
+      isMapEditorTestRun
+        ? null
+        : {
+            playlistId: activePlaylist.id,
+            playlistName: activePlaylist.name,
+            sessionStartedAtMs,
+            saveMode: runSaveMode,
+            hasRunSave,
+            progressionBlockReason: runProgressionBlockReason,
+            disabledSkillRanks: runDisabledSkillRanks,
+          },
+    [
+      activePlaylist.id,
+      activePlaylist.name,
+      sessionStartedAtMs,
+      runSaveMode,
+      hasRunSave,
+      runProgressionBlockReason,
+      runDisabledSkillRanks,
+      isMapEditorTestRun,
+    ]
+  );
+  const roundRecovery = useMemo<RoundRecovery | undefined>(
+    () =>
+      recoveryRun
+        ? {
+            initial: recovery?.position ?? null,
+            record: (position) =>
+              recoveryWriter.record(recoveryRun, latestStateRef.current, position),
+          }
+        : undefined,
+    [recoveryRun, recovery, recoveryWriter]
+  );
+  useEffect(() => {
+    if (isMapEditorTestRun) return;
+    window.addEventListener("pagehide", clearRecovery);
+    return () => {
+      window.removeEventListener("pagehide", clearRecovery);
+      clearRecovery();
+    };
+  }, [isMapEditorTestRun]);
 
   const clearRunSnapshot = useCallback(async () => {
     if (isMapEditorTestRun) return;
@@ -872,6 +947,12 @@ function GameRoute() {
       const previousState = previousStateRef.current;
       previousStateRef.current = nextState;
       latestStateRef.current = nextState;
+      if (
+        recoveryRun &&
+        previousState?.activeRound &&
+        (!nextState.activeRound || nextState.sessionPhase === "completed")
+      )
+        recoveryWriter.endRound();
       setRuntimeMusicState(nextState.runtimeMusicState);
       setHasActiveRound(Boolean(nextState.activeRound));
 
@@ -1020,6 +1101,8 @@ function GameRoute() {
       }
     },
     [
+      recoveryRun,
+      recoveryWriter,
       search.workshopTest,
       activePlaylist.config.saveMode,
       activePlaylist.formatVersion,
@@ -1106,6 +1189,7 @@ function GameRoute() {
         </div>
       )}
       <GameScene
+        roundRecovery={roundRecovery}
         initialState={initialState}
         sessionStartedAtMs={sessionStartedAtMs}
         installedRounds={installedRounds}

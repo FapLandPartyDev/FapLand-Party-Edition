@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="237" viewBox="0 0 720 237" font-family="system-ui, sans-serif">
+<title>Match the whole filename before the extension</title>
+<desc>Lake.funscript lacks the 02 prefix. Rename it to 02 Lake.funscript to match 02 Lake.mp4.</desc>
+<rect x="0" y="0" width="720" height="237" rx="15" fill="#19172b" stroke="none" stroke-width="2"/>
+<text x="24" y="36" fill="#f6f3ff" font-size="21" text-anchor="start" font-weight="700">Match the whole filename before the extension</text>
+<rect x="22" y="58" width="676" height="44" rx="9" fill="#2b2744" stroke="none" stroke-width="2"/>
+<text x="39" y="86" fill="#88ead6" font-size="18" text-anchor="start" font-weight="500">01 Dawn.mp4</text>
+<path d="M204 80h64" stroke="#88ead6" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-dasharray="none"/>
+<text x="292" y="86" fill="#88ead6" font-size="18" text-anchor="start" font-weight="500">01 Dawn.funscript</text>
+<text x="593" y="86" fill="#88ead6" font-size="16" text-anchor="middle" font-weight="700">Match</text>
+<rect x="22" y="114" width="676" height="44" rx="9" fill="#2b2744" stroke="none" stroke-width="2"/>
+<text x="39" y="142" fill="#ff9da7" font-size="18" text-anchor="start" font-weight="500">02 Lake.mp4</text>
+<path d="M204 136h64" stroke="#ff9da7" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-dasharray="5 5"/>
+<text x="292" y="142" fill="#ff9da7" font-size="18" text-anchor="start" font-weight="500">Lake.funscript</text>
+<text x="593" y="142" fill="#ff9da7" font-size="16" text-anchor="middle" font-weight="700">Missing 02</text>
+<rect x="22" y="170" width="676" height="44" rx="9" fill="#2b2744" stroke="none" stroke-width="2"/>
+<text x="39" y="198" fill="#88ead6" font-size="18" text-anchor="start" font-weight="500">02 Lake.mp4</text>
+<path d="M204 192h64" stroke="#88ead6" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-dasharray="none"/>
+<text x="292" y="198" fill="#88ead6" font-size="18" text-anchor="start" font-weight="500">02 Lake.funscript</text>
+<text x="593" y="198" fill="#88ead6" font-size="16" text-anchor="middle" font-weight="700">Match</text>
+</svg>

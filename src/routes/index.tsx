@@ -1,3 +1,4 @@
+import { CrashRecoveryPrompt } from "../components/game/CrashRecoveryPrompt";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { startTransition, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
@@ -644,6 +645,7 @@ const Home = () => {
       style={mainMenuTheme.cssVars as CSSProperties}
     >
       <AnimatedBackground videoUris={videos} quality="light" />
+      <CrashRecoveryPrompt hideNames={sfwModeEnabled} />
 
       {/* The page scrolls when the window is too short. Below 700px height the score block and
           footer join the normal flow (and the title shrinks) so nothing overlaps or is cut off;

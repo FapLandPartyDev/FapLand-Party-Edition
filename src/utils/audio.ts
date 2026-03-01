@@ -51,7 +51,6 @@ const SOUND_ASSETS = {
   converterMarkOut: "/sounds/converter/mark-out.wav",
   converterSegmentAdd: "/sounds/converter/segment-add.wav",
   converterSegmentDelete: "/sounds/ui-hover.wav",
-  converterZoom: "/sounds/converter/zoom.wav",
   converterAutoDetect: "/sounds/converter/auto-detect.wav",
   converterValidationError: "/sounds/converter/validation-error.wav",
   converterSaveSuccess: "/sounds/converter/save-success.wav",
@@ -384,10 +383,6 @@ export const playConverterSegmentAddSound = () => {
 
 export const playConverterSegmentDeleteSound = () => {
   playSample(SOUND_ASSETS.converterSegmentDelete, 0.4, varyRate(0.98, 0.03), playPerkActionSound);
-};
-
-export const playConverterZoomSound = () => {
-  playSample(SOUND_ASSETS.converterZoom, 0.25, varyRate(1.0, 0.04), playHoverSound);
 };
 
 export const playConverterAutoDetectSound = () => {

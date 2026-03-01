@@ -25,6 +25,22 @@ Click the arrows beside **Find rounds** to move through the filtered list. **Alt
 
 ![One minute segment with five seconds removed and 55 seconds retained](images/cut.svg)
 
+## Edit several rounds and adjust the script
+
+Click **Dawn**, then **Ctrl/Cmd-click** **Lake** in the list or on a timeline lane. Repeat the modified click to remove a round from the selection. A plain click selects one round.
+
+In **Round**, choose **Merge selected** or press **M**. The earliest round keeps its details. The merge includes footage between the rounds and keeps all cut outs. Unselected rounds stay separate. Enable **Overlap** if the result covers another round. You can also set the type or delete the selection. **Ctrl/Cmd+Z** undoes a bulk edit in one step.
+
+![Dawn and Lake selected for a merge. Source shows a 120 ms offset and Invert script enabled.](images/alpine-bulk.svg)
+
+![Merging Dawn and Lake keeps Dawn’s cut from 8 to 10 seconds and includes the footage between the two rounds.](images/cut-merge.svg)
+
+In **Source**, enter a **Script offset** from -2000 to 2000 ms. A value of 120 plays the script 120 ms earlier. Negative values play it later. Clear the field to use global timing during playback. **Invert script** swaps high and low positions. Check the graph before you save. These settings apply to all saved rounds from this edit. The original file stays intact.
+
+For a local video with a visible beat indicator, click **Detect offset**. Place the box where the beat flashes and choose **Analyze timing**. The scan checks up to ±200 ms. Preview the match and choose **Use offset** to replace the current value. If timing drifts, one offset cannot correct the whole video.
+
+![The top script is 80 ms late throughout. The bottom script drifts from 20 to 190 ms late, so one offset cannot align it.](images/script-drift.svg)
+
 ## Edit with the mouse
 
 Hover over the overview to check a source time. On the detailed timeline, the blue line follows the mouse and the red line stays at the playhead. The readout shows the round under the mouse, the time from its start and its full duration. Over a red gap it shows the excluded duration.
@@ -33,10 +49,12 @@ In this fictional **Alpine Echo** example, **Snap** has found point 84 at 00:21.
 
 ![Lake selected with the blue line on script point 84 and gold In and Out handles](images/alpine-pointer.png)
 
-- Click a lane to select that round and open its inspector. Drag across the filmstrip or graph to scrub while paused. Drag the overview to navigate the whole video.
-- Roll the wheel over the graph to zoom around the pointer. Middle-drag or use Shift + wheel to pan. Scroll over stacked lanes to reveal more rounds.
+- Click a lane to select that round and open its inspector. Click the filmstrip or graph to seek without pausing. Drag to pause and scrub. Drag the overview to navigate the whole video.
+- Roll the wheel over the graph to zoom silently around the pointer. The filmstrip samples the visible time range. Middle-drag or use Shift + wheel to pan. Scroll over stacked lanes to reveal more rounds.
 - Drag along the time ruler in either direction to mark a range. Move the gold **IN** and **OUT** flags to adjust it. Choose **Round** to create a round or **Cut out** to exclude that range from the selected round.
 - Click a red gap to open that exact cut in **Trim**. Use **Loop join** to check it, then **Done** to return. Drag a round’s edge to change its boundary. Zoom in if the round is too narrow to show handles.
+
+Select one round and turn on **Pause at end** beside **Skip cuts** to [check its last frames](cut-workflow.md#stop-at-the-end-of-lake). The toggle starts off. Press **F** for a larger viewer and **Esc** to return.
 
 ## Turn a cut into an invasion
 
@@ -47,7 +65,7 @@ Keep **Overlap** enabled for an internal range. An edge range trims the source r
 ![A teal Interjection below Lake matching its red exclusion from 20.5 to 23 seconds](images/alpine-invasion.png)
 
 ## Detect from script
-Attach matching funscript. Open **Detect**. Choose pause gap and minimum duration. Adjust automatic trimming and allowance. **Trim Existing** applies action bounds to existing segments. **A** detects. For known count use Alt+T, enter 4, then **T**. Inspect suggested starts and ends. **Shift+A** applies suggestions. Verify short gaps before saving.
+Attach a matching funscript. Open **Detect**. **Auto Split** finds pauses and applies the cuts in one step. Use **Ctrl/Cmd+Z** to undo. For manual detection, adjust the settings below. Choose pause gap and minimum duration. Adjust automatic trimming and allowance. **Trim Existing** applies action bounds to existing segments. **A** detects. For known count use Alt+T, enter 4, then **T**. Inspect suggested starts and ends. **Shift+A** applies suggestions. Verify short gaps before saving.
 
 ![Four 90-second cuts fill six minutes of video.](images/converter-1.svg)
 
@@ -55,7 +73,7 @@ In the fictional **Alpine Echo** example below, Fapland proposes four rounds for
 
 ![Four proposed ranges in the Detect panel and teal overview strip above the six existing rounds](images/alpine-detect.png)
 
-**K** splits at playhead. **M** merges with next. Use undo/redo for recent edits. **History** restores draft version while retaining current edit in history. **Export backup** saves draft separately. Save converted rounds before [building playlist](first.md). [All keys](keys.md).
+**K** splits at playhead. **M** merges the selection or joins one round to the next. Use undo/redo for recent edits. **History** restores draft version while retaining current edit in history. **Export backup** saves draft separately. Save converted rounds before [building playlist](first.md). [All keys](keys.md).
 
 ## Trim many heroes
 In **Mass Trim Heroes**, search, select visible heroes and set allowance in ms. **Trim Selected Heroes** moves section boundaries toward first and last moving script actions. Skips missing scripts or unusable ranges. Section IDs and hero assignments stay intact. Back up first.

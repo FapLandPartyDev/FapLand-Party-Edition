@@ -43,6 +43,12 @@
 - [Earn XP and read results](progress.md)
 - [Host or join multiplayer](multiplayer.md)
 - [Adjust settings and protect data](maintain.md)
+
+# Help and recovery
+
+- [Find out what went wrong](troubleshooting.md)
+- [Start Fapland in Recovery Mode](recovery.md)
+- [Back up, move or clear data](storage.md)
 - [Fix missing rounds and playback](repair.md)
 
 # Reference
@@ -56,5 +62,6 @@
 
 # Explanation
 
+- [What Fapland saves](saves.md)
 - [Why two runs differ](draws.md)
 - [Why playlists need matching media](content.md)

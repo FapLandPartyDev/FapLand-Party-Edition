@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="284" viewBox="0 0 720 284" font-family="system-ui, sans-serif">
+<title>Which backup still contains Summit?</title>
+<desc>Both backups passed verification. Select the earlier one because Summit was deleted between them.</desc>
+<rect x="0" y="0" width="720" height="284" rx="15" fill="#19172b" stroke="none" stroke-width="2"/>
+<text x="24" y="36" fill="#f6f3ff" font-size="21" text-anchor="start" font-weight="700">Which backup still contains Summit?</text>
+<path d="M90 95H640" stroke="#c8c3de" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-dasharray="none"/>
+<text x="125" y="75" fill="#88ead6" font-size="18" text-anchor="middle" font-weight="700">13:00</text>
+<circle cx="125" cy="95" r="8" fill="#88ead6" stroke="none" stroke-width="2"/>
+<text x="125" y="130" fill="#88ead6" font-size="17" text-anchor="middle" font-weight="700">Summit present</text>
+<text x="360" y="75" fill="#ff9da7" font-size="18" text-anchor="middle" font-weight="700">14:00</text>
+<circle cx="360" cy="95" r="8" fill="#ff9da7" stroke="none" stroke-width="2"/>
+<text x="360" y="130" fill="#ff9da7" font-size="17" text-anchor="middle" font-weight="700">Summit deleted</text>
+<text x="595" y="75" fill="#ffd08a" font-size="18" text-anchor="middle" font-weight="700">15:00</text>
+<circle cx="595" cy="95" r="8" fill="#ffd08a" stroke="none" stroke-width="2"/>
+<text x="595" y="130" fill="#ffd08a" font-size="17" text-anchor="middle" font-weight="700">Summit absent</text>
+<rect x="23" y="152" width="674" height="49" rx="9" fill="#302b47" stroke="none" stroke-width="2"/>
+<text x="39" y="183" fill="#f6f3ff" font-size="18" text-anchor="start" font-weight="500">15:00  ·  7.3 MB</text>
+<text x="238" y="183" fill="#88ead6" font-size="17" text-anchor="start" font-weight="500">Integrity verified</text>
+<text x="575" y="183" fill="#ffd08a" font-size="17" text-anchor="middle" font-weight="700">Too late</text>
+<rect x="23" y="209" width="674" height="49" rx="9" fill="#1e4544" stroke="none" stroke-width="2"/>
+<text x="39" y="240" fill="#f6f3ff" font-size="18" text-anchor="start" font-weight="500">13:00  ·  7.4 MB</text>
+<text x="238" y="240" fill="#88ead6" font-size="17" text-anchor="start" font-weight="500">Integrity verified</text>
+<text x="575" y="240" fill="#88ead6" font-size="17" text-anchor="middle" font-weight="700">Restore this copy</text>
+</svg>

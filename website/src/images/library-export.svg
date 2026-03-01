@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="244" viewBox="0 0 760 244" font-family="system-ui,sans-serif" fill="#edeaff" font-size="17">
+  <title>Export Selected  /  Two standalone rounds</title>
+  <rect width="760" height="244" fill="#19172b" rx="14"/>
+  <text x="24" y="36" font-weight="700" font-size="20">Export Selected  /  Two standalone rounds</text>
+  <g transform="translate(20 54)">
+    <rect width="720" height="53" rx="9" fill="#88e4d3" fill-opacity=".08"/>
+    <text x="16" y="33" fill="#88e4d3" font-weight="700">Dawn</text>
+    <text x="220" y="33">Selected</text>
+    <text x="455" y="33" fill="#88e4d3">Include original video</text>
+  </g>
+  <g transform="translate(20 115)">
+    <rect width="720" height="53" rx="9" fill="#cab6ff" fill-opacity=".08"/>
+    <text x="16" y="33" fill="#cab6ff" font-weight="700">Lake</text>
+    <text x="220" y="33">Selected</text>
+    <text x="455" y="33" fill="#cab6ff">Include original video</text>
+  </g>
+  <g transform="translate(20 176)">
+    <rect width="720" height="53" rx="9" fill="#ffd29b" fill-opacity=".08"/>
+    <text x="16" y="33" fill="#ffd29b" font-weight="700">Ridge</text>
+    <text x="220" y="33">Outside selection</text>
+    <text x="455" y="33" fill="#ffd29b">Stays in the library</text>
+  </g>
+</svg>

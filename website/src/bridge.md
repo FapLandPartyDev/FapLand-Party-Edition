@@ -1,6 +1,6 @@
 # Connect RustyFunPlayer or MultiFunPlayer
 
-Use RustyFunPlayer on Linux or MultiFunPlayer on Windows. External player owns device output. Fapland owns playback.
+Use RustyFunPlayer on Linux or MultiFunPlayer on Windows. Fapland plays the video and sends its timing and scripts to the external player. The player maps that information to your device. If you already use a [direct connection](devices.md), you can play without a bridge.
 
 1. **Settings › Hardware & Sync › MultiFunPlayer › Enable bridge**. Note port.
 2. In RustyFunPlayer accept experimental Funlink offer. To connect manually, add **OFS** media source in player. Connect to `ws://127.0.0.1:8080/ofs`. Substitute configured port.
@@ -9,6 +9,8 @@ Use RustyFunPlayer on Linux or MultiFunPlayer on Windows. External player owns d
 5. Preview scripted round in Installed Rounds. Test pause, seek and resume. Converter preview does not drive bridge.
 
 ![Fapland sends timing and scripts to the OFS player. The player controls device output.](images/bridge-1.svg)
+
+**What does Connected players count?** It counts player connections. A value of 1 means a player reached Fapland. Check that player’s output settings separately to see whether it has connected to your hardware.
 
 ## Add axes
 Keep siblings next to primary local script. Example folder below.

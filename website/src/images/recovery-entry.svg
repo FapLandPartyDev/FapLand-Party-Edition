@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="250" viewBox="0 0 720 250" font-family="system-ui, sans-serif">
+<title>Open Emergency Recovery Mode</title>
+<desc>Press R at launch or select Open Recovery after startup fails. Start Normally leaves recovery for one launch.</desc>
+<rect x="0" y="0" width="720" height="250" rx="15" fill="#19172b" stroke="none" stroke-width="2"/>
+<text x="24" y="36" fill="#f6f3ff" font-size="21" text-anchor="start" font-weight="700">Open Emergency Recovery Mode</text>
+<rect x="25" y="63" width="230" height="42" rx="9" fill="#2b2744" stroke="#c8adff" stroke-width="2"/>
+<text x="140" y="91" fill="#c8adff" font-size="17" text-anchor="middle" font-weight="700">First five seconds</text>
+<rect x="25" y="150" width="230" height="42" rx="9" fill="#2b2744" stroke="#c8adff" stroke-width="2"/>
+<text x="140" y="178" fill="#c8adff" font-size="17" text-anchor="middle" font-weight="700">Startup failed</text>
+<path d="M263 84H310" stroke="#c8c3de" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-dasharray="none"/>
+<path d="M302 78l8 6 -8 6" stroke="#c8c3de" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-dasharray="none"/>
+<path d="M263 171H310" stroke="#c8c3de" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-dasharray="none"/>
+<path d="M302 165l8 6 -8 6" stroke="#c8c3de" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-dasharray="none"/>
+<rect x="317" y="63" width="170" height="42" rx="9" fill="#2b2744" stroke="#ffd08a" stroke-width="2"/>
+<text x="402" y="91" fill="#ffd08a" font-size="17" text-anchor="middle" font-weight="700">Press R</text>
+<rect x="317" y="150" width="170" height="42" rx="9" fill="#2b2744" stroke="#ffd08a" stroke-width="2"/>
+<text x="402" y="178" fill="#ffd08a" font-size="17" text-anchor="middle" font-weight="700">Open Recovery</text>
+<path d="M494 84H519V171H494" stroke="#c8c3de" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-dasharray="none"/>
+<path d="M519 128H547" stroke="#c8c3de" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-dasharray="none"/>
+<path d="M539 122l8 6 -8 6" stroke="#c8c3de" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-dasharray="none"/>
+<rect x="554" y="107" width="142" height="42" rx="9" fill="#2b2744" stroke="#88ead6" stroke-width="2"/>
+<text x="625" y="135" fill="#88ead6" font-size="17" text-anchor="middle" font-weight="700">Recovery</text>
+<text x="360" y="230" fill="#88ead6" font-size="18" text-anchor="middle" font-weight="700">Opened it by mistake? Choose Start Normally.</text>
+</svg>

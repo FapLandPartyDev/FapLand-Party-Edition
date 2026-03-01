@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 322" role="img" aria-labelledby="title">
+  <title id="title">Recover Dawn at 0:42 in Silver Horizon before 16:15. Playback checks run every five seconds. Paused checks run once a minute.</title>
+  <rect width="760" height="322" rx="18" fill="#12131c"/>
+  <rect x="28" y="24" width="704" height="274" rx="24" fill="#09090b" stroke="#52525b"/>
+  <g font-family="system-ui, sans-serif" fill="#fafafa">
+    <text x="60" y="65" font-size="13" letter-spacing="3" fill="#a1a1aa">CONFIRM ACTION</text>
+    <text x="60" y="108" font-weight="800" font-size="29">Recover interrupted round?</text>
+    <text x="60" y="146" font-size="18" fill="#d4d4d8">Resume playback at 0:42? Recovery expires at 16:15:00,</text>
+    <text x="60" y="172" font-size="18" fill="#d4d4d8">two hours after the interruption.</text>
+    <text x="60" y="207" font-size="18">Dawn · Silver Horizon</text>
+    <rect x="306" y="230" width="194" height="46" rx="12" stroke="#52525b" fill="#18181b"/>
+    <rect x="512" y="230" width="186" height="46" rx="12" stroke="#67e8f9" stroke-width="2" fill="#303036"/>
+    <g font-weight="700" font-size="16" text-anchor="middle">
+      <text x="403" y="259">Discard recovery</text>
+      <text x="605" y="259">Recover round</text>
+    </g>
+  </g>
+</svg>

@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="246" viewBox="0 0 720 246" font-family="system-ui, sans-serif">
+<title>Insert a round on a paid road</title>
+<desc>Insert Lake before Dawn. The 50-coin gate moves to the road into Lake. The road from Lake to Dawn is free.</desc>
+<rect x="0" y="0" width="720" height="246" rx="15" fill="#19172b" stroke="none" stroke-width="2"/>
+<text x="24" y="36" fill="#f6f3ff" font-size="21" text-anchor="start" font-weight="700">Insert a round on a paid road</text>
+<text x="22" y="102" fill="#f6f3ff" font-size="18" text-anchor="start" font-weight="500">Before</text>
+<rect x="113" y="74" width="108" height="42" rx="9" fill="#2b2744" stroke="#c8adff" stroke-width="2"/>
+<text x="167" y="102" fill="#c8adff" font-size="17" text-anchor="middle" font-weight="700">Choice</text>
+<rect x="556" y="74" width="136" height="42" rx="9" fill="#2b2744" stroke="#88ead6" stroke-width="2"/>
+<text x="624" y="102" fill="#88ead6" font-size="17" text-anchor="middle" font-weight="700">Dawn</text>
+<path d="M225 95H339" stroke="#c8c3de" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-dasharray="none"/>
+<path d="M331 89l8 6 -8 6" stroke="#c8c3de" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-dasharray="none"/>
+<path d="M280 81v28" stroke="#ffd08a" stroke-width="6" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-dasharray="none"/>
+<text x="280" y="76" fill="#ffd08a" font-size="16" text-anchor="middle" font-weight="700">50</text>
+<text x="22" y="189" fill="#f6f3ff" font-size="18" text-anchor="start" font-weight="500">After</text>
+<rect x="113" y="161" width="108" height="42" rx="9" fill="#2b2744" stroke="#c8adff" stroke-width="2"/>
+<text x="167" y="189" fill="#c8adff" font-size="17" text-anchor="middle" font-weight="700">Choice</text>
+<rect x="556" y="161" width="136" height="42" rx="9" fill="#2b2744" stroke="#88ead6" stroke-width="2"/>
+<text x="624" y="189" fill="#88ead6" font-size="17" text-anchor="middle" font-weight="700">Dawn</text>
+<path d="M225 182H339" stroke="#c8c3de" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-dasharray="none"/>
+<path d="M331 176l8 6 -8 6" stroke="#c8c3de" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-dasharray="none"/>
+<path d="M280 168v28" stroke="#ffd08a" stroke-width="6" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-dasharray="none"/>
+<text x="280" y="163" fill="#ffd08a" font-size="16" text-anchor="middle" font-weight="700">50</text>
+<path d="M344 95H551" stroke="#c8c3de" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-dasharray="none"/>
+<path d="M543 89l8 6 -8 6" stroke="#c8c3de" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-dasharray="none"/>
+<rect x="344" y="161" width="124" height="42" rx="9" fill="#2b2744" stroke="#ffd08a" stroke-width="2"/>
+<text x="406" y="189" fill="#ffd08a" font-size="17" text-anchor="middle" font-weight="700">Lake</text>
+<path d="M472 182H551" stroke="#c8c3de" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-dasharray="none"/>
+<path d="M543 176l8 6 -8 6" stroke="#c8c3de" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-dasharray="none"/>
+<text x="510" y="169" fill="#88ead6" font-size="15" text-anchor="middle" font-weight="700">Free</text>
+<text x="360" y="231" fill="#c8c3de" font-size="17" text-anchor="middle" font-weight="700">Pay 50 once, on the way into Lake.</text>
+</svg>

@@ -9,7 +9,7 @@
 
 ![Install From Web with example URL and local Dawn.funscript attached](images/online.png)
 
-3. Install. Preview video. For offline use open **Website Video Cache** and **Cache Now**. Review failed list. Retry after fixing access.
+3. Install. Preview video. For offline use open **Website Video Cache** and **Cache Now**. [Check failed videos and retry](repair.md#retry-website-videos).
 
 ![Dawn is cached. Retry Lake before testing offline.](images/web-1.svg)
 

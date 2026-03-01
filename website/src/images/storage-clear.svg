@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="352" viewBox="0 0 720 352" font-family="system-ui, sans-serif">
+<title>Clear only downloaded music  /  1 of 11 selected</title>
+<desc>Only Music Cache is selected for deletion. The other ten categories are unchecked.</desc>
+<rect x="0" y="0" width="720" height="352" rx="15" fill="#19172b" stroke="none" stroke-width="2"/>
+<text x="24" y="36" fill="#f6f3ff" font-size="21" text-anchor="start" font-weight="700">Clear only downloaded music  /  1 of 11 selected</text>
+<rect x="24" y="58" width="328" height="35" rx="7" fill="#28243e" stroke="none" stroke-width="2"/>
+<rect x="35" y="67" width="17" height="17" rx="3" fill="#110f20" stroke="#77718f" stroke-width="2"/>
+<text x="65" y="82" fill="#c8c3de" font-size="17" text-anchor="start" font-weight="500">Installed Rounds &amp; Heroes</text>
+<rect x="24" y="98" width="328" height="35" rx="7" fill="#28243e" stroke="none" stroke-width="2"/>
+<rect x="35" y="107" width="17" height="17" rx="3" fill="#110f20" stroke="#77718f" stroke-width="2"/>
+<text x="65" y="122" fill="#c8c3de" font-size="17" text-anchor="start" font-weight="500">Playlists</text>
+<rect x="24" y="138" width="328" height="35" rx="7" fill="#28243e" stroke="none" stroke-width="2"/>
+<rect x="35" y="147" width="17" height="17" rx="3" fill="#110f20" stroke="#77718f" stroke-width="2"/>
+<text x="65" y="162" fill="#c8c3de" font-size="17" text-anchor="start" font-weight="500">Run History</text>
+<rect x="24" y="178" width="328" height="35" rx="7" fill="#28243e" stroke="none" stroke-width="2"/>
+<rect x="35" y="187" width="17" height="17" rx="3" fill="#110f20" stroke="#77718f" stroke-width="2"/>
+<text x="65" y="202" fill="#c8c3de" font-size="17" text-anchor="start" font-weight="500">Global Stats</text>
+<rect x="24" y="218" width="328" height="35" rx="7" fill="#28243e" stroke="none" stroke-width="2"/>
+<rect x="35" y="227" width="17" height="17" rx="3" fill="#110f20" stroke="#77718f" stroke-width="2"/>
+<text x="65" y="242" fill="#c8c3de" font-size="17" text-anchor="start" font-weight="500">Multiplayer Cache</text>
+<rect x="24" y="258" width="328" height="35" rx="7" fill="#28243e" stroke="none" stroke-width="2"/>
+<rect x="35" y="267" width="17" height="17" rx="3" fill="#110f20" stroke="#77718f" stroke-width="2"/>
+<text x="65" y="282" fill="#c8c3de" font-size="17" text-anchor="start" font-weight="500">Video Cache</text>
+<rect x="367" y="58" width="328" height="35" rx="7" fill="#59273d" stroke="none" stroke-width="2"/>
+<rect x="378" y="67" width="17" height="17" rx="3" fill="#db4265" stroke="#ff9da7" stroke-width="2"/>
+<path d="M381 75l4 4 7 -8" stroke="#f6f3ff" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-dasharray="none"/>
+<text x="408" y="82" fill="#f6f3ff" font-size="17" text-anchor="start" font-weight="500">Music Cache</text>
+<rect x="367" y="98" width="328" height="35" rx="7" fill="#28243e" stroke="none" stroke-width="2"/>
+<rect x="378" y="107" width="17" height="17" rx="3" fill="#110f20" stroke="#77718f" stroke-width="2"/>
+<text x="408" y="122" fill="#c8c3de" font-size="17" text-anchor="start" font-weight="500">.fpack Extractions</text>
+<rect x="367" y="138" width="328" height="35" rx="7" fill="#28243e" stroke="none" stroke-width="2"/>
+<rect x="378" y="147" width="17" height="17" rx="3" fill="#110f20" stroke="#77718f" stroke-width="2"/>
+<text x="408" y="162" fill="#c8c3de" font-size="17" text-anchor="start" font-weight="500">EroScripts Cache</text>
+<rect x="367" y="178" width="328" height="35" rx="7" fill="#28243e" stroke="none" stroke-width="2"/>
+<rect x="378" y="187" width="17" height="17" rx="3" fill="#110f20" stroke="#77718f" stroke-width="2"/>
+<text x="408" y="202" fill="#c8c3de" font-size="17" text-anchor="start" font-weight="500">Acquisition Downloads</text>
+<rect x="367" y="218" width="328" height="35" rx="7" fill="#28243e" stroke="none" stroke-width="2"/>
+<rect x="378" y="227" width="17" height="17" rx="3" fill="#110f20" stroke="#77718f" stroke-width="2"/>
+<text x="408" y="242" fill="#c8c3de" font-size="17" text-anchor="start" font-weight="500">App Settings &amp; Preferences</text>
+<text x="360" y="328" fill="#ff9da7" font-size="17" text-anchor="middle" font-weight="700">Checked items will be deleted. Cancel if any other box is checked.</text>
+</svg>

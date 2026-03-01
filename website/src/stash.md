@@ -7,6 +7,14 @@
 
 ![Choose Missing or Stash-Origin Only to keep a custom local script.](images/stash-1.svg)
 
+## Assign round types by tag
+
+Open the source under **Settings › Sources & Library**. Under **Tags**, search for a tag from that server and add it. Choose **Normal**, **Interjection** or **Cum** for each tag. For new rounds, the first matching tag in the source list sets the type. If Lake has both trail and bell, putting trail first imports Lake once as Normal.
+
+![Summit maps trail to Normal, bell to Interjection and peak to Cum.](images/stash-types.svg)
+
+Choose **Save**, then **Test**. Enable the source and choose **Sync Now**. Read the new, updated and linked counts. If one source fails, check its name and error before changing the others. In **Installed Rounds**, filter by type and check one example from each group.
+
 ## Keep local copies ready
 Leave Stash source enabled. Open **Local fallbacks**. Search by round or scene ID. Attach local video and script individually or **Match multiple files**. Matching uses scene ID, round name or original download filename.
 

@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="259" viewBox="0 0 720 259" font-family="system-ui, sans-serif">
+<title>Reset one script or all scripts?</title>
+<desc>Resetting Lake leaves Dawn’s custom settings intact. Applying defaults to all three scripts removes both overrides.</desc>
+<rect x="0" y="0" width="720" height="259" rx="15" fill="#19172b" stroke="none" stroke-width="2"/>
+<text x="24" y="36" fill="#f6f3ff" font-size="21" text-anchor="start" font-weight="700">Reset one script or all scripts?</text>
+<text x="344" y="75" fill="#c8c3de" font-size="18" text-anchor="middle" font-weight="700">Dawn</text>
+<text x="484" y="75" fill="#c8c3de" font-size="18" text-anchor="middle" font-weight="700">Lake</text>
+<text x="624" y="75" fill="#c8c3de" font-size="18" text-anchor="middle" font-weight="700">Ridge</text>
+<text x="20" y="115" fill="#c8c3de" font-size="16" text-anchor="start" font-weight="500">Before</text>
+<rect x="281" y="89" width="125" height="39" rx="9" fill="#523b77" stroke="none" stroke-width="2"/>
+<text x="343" y="115" fill="#c8adff" font-size="16" text-anchor="middle" font-weight="700">Custom</text>
+<rect x="421" y="89" width="125" height="39" rx="9" fill="#523b77" stroke="none" stroke-width="2"/>
+<text x="483" y="115" fill="#c8adff" font-size="16" text-anchor="middle" font-weight="700">Custom</text>
+<rect x="561" y="89" width="125" height="39" rx="9" fill="#204c49" stroke="none" stroke-width="2"/>
+<text x="623" y="115" fill="#88ead6" font-size="16" text-anchor="middle" font-weight="700">Default</text>
+<text x="20" y="170" fill="#c8c3de" font-size="16" text-anchor="start" font-weight="500">Use script defaults on Lake</text>
+<rect x="281" y="144" width="125" height="39" rx="9" fill="#523b77" stroke="none" stroke-width="2"/>
+<text x="343" y="170" fill="#c8adff" font-size="16" text-anchor="middle" font-weight="700">Custom</text>
+<rect x="421" y="144" width="125" height="39" rx="9" fill="#204c49" stroke="none" stroke-width="2"/>
+<text x="483" y="170" fill="#88ead6" font-size="16" text-anchor="middle" font-weight="700">Default</text>
+<rect x="561" y="144" width="125" height="39" rx="9" fill="#204c49" stroke="none" stroke-width="2"/>
+<text x="623" y="170" fill="#88ead6" font-size="16" text-anchor="middle" font-weight="700">Default</text>
+<text x="20" y="225" fill="#c8c3de" font-size="16" text-anchor="start" font-weight="500">Apply defaults to all scripts</text>
+<rect x="281" y="199" width="125" height="39" rx="9" fill="#204c49" stroke="none" stroke-width="2"/>
+<text x="343" y="225" fill="#88ead6" font-size="16" text-anchor="middle" font-weight="700">Default</text>
+<rect x="421" y="199" width="125" height="39" rx="9" fill="#204c49" stroke="none" stroke-width="2"/>
+<text x="483" y="225" fill="#88ead6" font-size="16" text-anchor="middle" font-weight="700">Default</text>
+<rect x="561" y="199" width="125" height="39" rx="9" fill="#204c49" stroke="none" stroke-width="2"/>
+<text x="623" y="225" fill="#88ead6" font-size="16" text-anchor="middle" font-weight="700">Default</text>
+</svg>

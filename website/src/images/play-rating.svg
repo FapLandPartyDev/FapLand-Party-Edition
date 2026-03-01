@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="244" viewBox="0 0 760 244" font-family="system-ui,sans-serif" fill="#edeaff" font-size="17">
+  <title>Lake  /  Update a rating from Options</title>
+  <rect width="760" height="244" fill="#19172b" rx="14"/>
+  <text x="24" y="36" font-weight="700" font-size="20">Lake  /  Update a rating from Options</text>
+  <g transform="translate(20 54)">
+    <rect width="720" height="53" rx="9" fill="#88e4d3" fill-opacity=".08"/>
+    <text x="16" y="33" fill="#88e4d3" font-weight="700">Before</text>
+    <text x="220" y="33">Difficulty 2</text>
+    <text x="455" y="33" fill="#88e4d3">Matches D1–2</text>
+  </g>
+  <g transform="translate(20 115)">
+    <rect width="720" height="53" rx="9" fill="#cab6ff" fill-opacity=".08"/>
+    <text x="16" y="33" fill="#cab6ff" font-weight="700">During Lake</text>
+    <text x="220" y="33">Choose 3</text>
+    <text x="455" y="33" fill="#cab6ff">Wait for saving to finish</text>
+  </g>
+  <g transform="translate(20 176)">
+    <rect width="720" height="53" rx="9" fill="#ffd29b" fill-opacity=".08"/>
+    <text x="16" y="33" fill="#ffd29b" font-weight="700">Next search</text>
+    <text x="220" y="33">Difficulty 3</text>
+    <text x="455" y="33" fill="#ffd29b">Matches D3–4</text>
+  </g>
+</svg>

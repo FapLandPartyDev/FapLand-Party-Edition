@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="263" viewBox="0 0 720 263" font-family="system-ui, sans-serif">
+<title>Travel fund  /  A 10-second cooldown</title>
+<desc>A second visit five seconds after Travel fund fires gives no reward. At 12 seconds the same balance qualifies again.</desc>
+<rect x="0" y="0" width="720" height="263" rx="15" fill="#19172b" stroke="none" stroke-width="2"/>
+<text x="24" y="36" fill="#f6f3ff" font-size="21" text-anchor="start" font-weight="700">Travel fund  /  A 10-second cooldown</text>
+<rect x="88" y="94" width="434" height="54" rx="9" fill="#543c29" stroke="none" stroke-width="2"/>
+<text x="305" y="127" fill="#ffd08a" font-size="18" text-anchor="middle" font-weight="700">Cooldown active</text>
+<path d="M55 150H674" stroke="#c8c3de" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-dasharray="none"/>
+<text x="88" y="76" fill="#88ead6" font-size="18" text-anchor="middle" font-weight="700">0 s</text>
+<circle cx="88" cy="150" r="8" fill="#88ead6" stroke="none" stroke-width="2"/>
+<text x="88" y="188" fill="#c8c3de" font-size="16" text-anchor="middle" font-weight="700">Enter with 20</text>
+<text x="88" y="217" fill="#88ead6" font-size="18" text-anchor="middle" font-weight="700">20 + 50 = 70</text>
+<text x="305" y="76" fill="#ffd08a" font-size="18" text-anchor="middle" font-weight="700">5 s</text>
+<circle cx="305" cy="150" r="8" fill="#ffd08a" stroke="none" stroke-width="2"/>
+<text x="305" y="188" fill="#c8c3de" font-size="16" text-anchor="middle" font-weight="700">Enter with 10</text>
+<text x="305" y="217" fill="#ffd08a" font-size="18" text-anchor="middle" font-weight="700">Stays at 10</text>
+<text x="609" y="76" fill="#88ead6" font-size="18" text-anchor="middle" font-weight="700">12 s</text>
+<circle cx="609" cy="150" r="8" fill="#88ead6" stroke="none" stroke-width="2"/>
+<text x="609" y="188" fill="#c8c3de" font-size="16" text-anchor="middle" font-weight="700">Enter with 10</text>
+<text x="609" y="217" fill="#88ead6" font-size="18" text-anchor="middle" font-weight="700">10 + 50 = 60</text>
+<path d="M522 83V165" stroke="#ffd08a" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-dasharray="5 4"/>
+<text x="512" y="72" fill="#ffd08a" font-size="15" text-anchor="middle" font-weight="700">10 s</text>
+<text x="360" y="248" fill="#c8c3de" font-size="15" text-anchor="middle" font-weight="700">Example assumes the player spends 60 before the second visit.</text>
+</svg>

@@ -20,6 +20,16 @@ Right-click the graph at 21 seconds. The menu lists both rounds covering that in
 
 ![Timeline menu at 21 seconds offering Ridge and Lake in the Alpine Echo example](images/alpine-timeline-menu.png)
 
+## Stop at the end of Lake
+
+Select **Lake** and switch on **Pause at end** beside **Skip cuts**. It starts off for each source. The amber range shows Lake from 18 to 32 seconds. If the playhead is outside Lake, it moves to the start. Your In and Out marks stay in place.
+
+![Lake highlighted from 18 to 32 seconds with Pause at end on and the playhead stopped at 32 seconds](images/alpine-focus.svg)
+
+Play from 31 seconds. Fapland stops at 32 seconds. Press **J** and **L** to inspect frames on either side. Press **Space** at the end to replay Lake. Select another round to follow it instead. Focus needs one selected round and pauses during a join preview. Turn off **Pause at end** for continuous playback.
+
+Click **Fullscreen** above the video or press **F** to enlarge the viewer. If fullscreen is unavailable, the viewer fills the app window. Use **Esc**, **F** or **Exit fullscreen** to return.
+
 ## Skip the pause
 
 Mark **00:20.500** with **I** and **00:23.000** with **O**. Press **C** or choose **Cut out**. A brief outline shows which lane changed. The red gap stays on Lake alone. Lake now keeps 11.5 seconds. Ridge still keeps 17 seconds.
@@ -47,6 +57,8 @@ Open **Trim** to inspect the newest cut, or pick a specific cut under **Round â†
 **Script** expands the read-only funscript graph. Zoom in to inspect points near the join. Enable **Snap** to align with nearby points, or hold **Alt** to bypass snapping temporarily.
 
 ![The read-only action points around Lakeâ€™s shaded cut.](images/alpine-script.png)
+
+Click ahead on the filmstrip to keep playing from that point. Drag to pause and scrub. Zooming samples new frames across the visible range.
 
 During zoomed playback, the timeline follows the red playhead as it approaches the right side. The overview shows which part of the source is visible. Hover over the detail timeline to read the time under the pointer as the view moves. With reduced motion enabled, the view advances in steps.
 

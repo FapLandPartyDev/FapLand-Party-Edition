@@ -1,9 +1,23 @@
 # Play, pause and resume
 
 ## Start
-In **Single Player**, pick playlist. Check estimated time, map, required level, round tile count, safe points and cache status. Locked? Earn levels. Missing? [Resolve](repair.md). **Resume** continues save. **Start Fresh replaces saved run for that playlist.**
+In **Single Player**, pick playlist. Check estimated time, map, required level, round tile count, safe points and cache status. Locked? Earn levels. Missing? [Resolve](repair.md). **Resume** continues from your last save. **Start Fresh replaces the saved run for that playlist.**
+
+To stop between clips with **Everywhere** enabled, press **Esc** on the board, choose **Save Game** and wait for confirmation. With **Only Checkpoint**, wait for the safe point to save automatically. [See exactly where you’ll resume](saves.md#saving-a-playlist-and-saving-a-run).
 
 ![Single Player showing a linear playlist and built-in Endless Run.](images/start.png)
+
+Use **Edit playlist** to open the selected board in the appropriate editor. The built-in Endless Run appears in Single Player and is hidden from the Workshop list. To customize your own, [create an Endless playlist](rules.md#pick-run-type).
+
+## Recover an interrupted round
+
+If Fapland crashes during a single-player video, reopen it and choose **Recover round** on the main menu within **two hours**. Check the time shown before you confirm. Fapland restores your board, the current clip and its last recorded position. During playback, Fapland records the position every five seconds. You may replay a few seconds. While paused or stalled, Fapland refreshes the recovery time once a minute.
+
+![At 14:15, Dawn last recorded 0:42 in Silver Horizon. Choose Recover round before 16:15.](images/recover-round.svg)
+
+**Discard recovery** removes this offer. Your regular save stays intact. Recovery works even with **No Saves**. Leaving the round or closing Fapland normally clears it. Multiplayer and editor tests are excluded.
+
+If Fapland cannot start, see [Recovery Mode](recovery.md).
 
 ## Take turn
 - Space rolls or activates main action. At fork hover route to preview. Check gate price. For timeout, weight favors some affordable routes over others. Choose before auto-pick.
@@ -15,6 +29,16 @@ In **Single Player**, pick playlist. Check estimated time, map, required level, 
 - Interjection interrupts main video. Wait through loading and return pause. For timing drift open [beat sync](sync.md).
 
 ![Dawn pauses at 0:35 for an interjection and resumes afterward.](images/play-1.svg)
+
+## Change a round during playback
+
+Move the pointer to show the toolbar. Open **More** to switch the progress bar between **Bar Auto** and **Bar Pinned**. **Haptics Status** controls the disconnected indicator. It does not connect or stop a device.
+
+During the main clip, open **Options** and find **Difficulty**. Check the round name, choose 1 to 5 and wait for **Saving…** to clear. This updates the installed round. Future [difficulty filters](queue.md#rebuild-by-difficulty) can now include or exclude it. The rating control disappears during an intermediary.
+
+![Change Lake from difficulty 2 to 3. It leaves the D1–2 filter and appears under D3–4.](images/play-rating.svg)
+
+For a scripted main clip, check **Options** for **Invert Funscript** or **Uninvert Funscript**. **Convert to Hard Mode** can affect other cuts in the same hero. Check the scope and the difficulty recalculation option before confirming. **Restore Script** brings back the previous script when available. For timing problems, [save a round offset](sync.md#save-an-offset-during-play).
 
 ## Board style and camera
 
@@ -80,6 +104,6 @@ When two routes share a visible destination, clicking that tile focuses a route 
 ## End
 **C** opens finish report. Confirm only intended result. Cancel to continue. At eligible Cum Point choose **Keep playing** or **Cum & save here**. Check save succeeded. At finale choose offered clip and report outcome. Results show finish reason, score, best and eligible XP. **Play Again** starts another attempt.
 
-Endless runs continue until ended. Check survival time in **Highscores**. [Progress and rankings](progress.md).
+To end an Endless run, open **Options › Finish Run**. This ends the run immediately. Check survival time in **Highscores**. [Progress and rankings](progress.md).
 
 ![Campaign completed. Compare score, personal best, time and XP.](images/end.png)

@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="272" viewBox="0 0 720 272" font-family="system-ui, sans-serif">
+<title>Merge selected rounds  /  What stays in Dawn?</title>
+<desc>Merging Dawn and Lake keeps Dawn’s cut from 8 to 10 seconds and includes the footage between the two rounds.</desc>
+<rect x="0" y="0" width="720" height="272" rx="15" fill="#19172b" stroke="none" stroke-width="2"/>
+<text x="24" y="36" fill="#f6f3ff" font-size="21" text-anchor="start" font-weight="700">Merge selected rounds  /  What stays in Dawn?</text>
+<path d="M144 78V213" stroke="#51496c" stroke-width="1" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-dasharray="none"/>
+<text x="144" y="68" fill="#c8c3de" font-size="15" text-anchor="middle" font-weight="700">0 s</text>
+<path d="M324 78V213" stroke="#51496c" stroke-width="1" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-dasharray="none"/>
+<text x="324" y="68" fill="#c8c3de" font-size="15" text-anchor="middle" font-weight="700">10 s</text>
+<path d="M414 78V213" stroke="#51496c" stroke-width="1" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-dasharray="none"/>
+<text x="414" y="68" fill="#c8c3de" font-size="15" text-anchor="middle" font-weight="700">15 s</text>
+<path d="M504 78V213" stroke="#51496c" stroke-width="1" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-dasharray="none"/>
+<text x="504" y="68" fill="#c8c3de" font-size="15" text-anchor="middle" font-weight="700">20 s</text>
+<path d="M684 78V213" stroke="#51496c" stroke-width="1" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-dasharray="none"/>
+<text x="684" y="68" fill="#c8c3de" font-size="15" text-anchor="middle" font-weight="700">30 s</text>
+<text x="21" y="111" fill="#f6f3ff" font-size="18" text-anchor="start" font-weight="500">Selected</text>
+<rect x="144" y="83" width="270" height="43" rx="9" fill="#275150" stroke="none" stroke-width="2"/>
+<rect x="504" y="83" width="180" height="43" rx="9" fill="#543d79" stroke="none" stroke-width="2"/>
+<text x="212" y="111" fill="#88ead6" font-size="18" text-anchor="middle" font-weight="700">Dawn</text>
+<text x="594" y="111" fill="#c8adff" font-size="18" text-anchor="middle" font-weight="700">Lake</text>
+<text x="459" y="111" fill="#ffd08a" font-size="16" text-anchor="middle" font-weight="700">Gap</text>
+<text x="21" y="194" fill="#f6f3ff" font-size="18" text-anchor="start" font-weight="500">Merged</text>
+<rect x="144" y="165" width="540" height="43" rx="9" fill="#275150" stroke="none" stroke-width="2"/>
+<rect x="414" y="165" width="90" height="43" rx="2" fill="#664929" stroke="none" stroke-width="2"/>
+<text x="212" y="193" fill="#88ead6" font-size="18" text-anchor="middle" font-weight="700">Dawn</text>
+<text x="459" y="193" fill="#ffd08a" font-size="16" text-anchor="middle" font-weight="700">Kept</text>
+<rect x="288" y="83" width="36" height="43" rx="1" fill="#643348" stroke="none" stroke-width="2"/>
+<path d="M297 95l18 19m0 -19l-18 19" stroke="#ff9da7" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-dasharray="none"/>
+<rect x="288" y="165" width="36" height="43" rx="1" fill="#643348" stroke="none" stroke-width="2"/>
+<path d="M297 177l18 19m0 -19l-18 19" stroke="#ff9da7" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-dasharray="none"/>
+<text x="360" y="249" fill="#f6f3ff" font-size="17" text-anchor="middle" font-weight="700">The 8–10 s cut stays out. The 15–20 s gap comes back in.</text>
+</svg>

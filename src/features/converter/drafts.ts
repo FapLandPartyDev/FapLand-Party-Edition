@@ -7,6 +7,8 @@ export type CutDraft = {
   sourceRoundIdsToReplace: string[];
   videoUri: string;
   funscriptUri: string | null;
+  funscriptOffsetMs?: number | null;
+  invertFunscript?: boolean;
   heroName: string;
   heroAuthor: string;
   heroDescription: string;
@@ -31,6 +33,10 @@ function content(d: CutDraft) {
     d.heroAuthor,
     d.heroDescription,
     d.funscriptUri,
+    // Preserve baseline comparisons for older drafts with default timing.
+    ...(d.funscriptOffsetMs != null || d.invertFunscript
+      ? [d.funscriptOffsetMs ?? null, d.invertFunscript ?? false]
+      : []),
     d.sourceRoundIdsToReplace,
     d.deleteSourceRound,
     d.markInMs,

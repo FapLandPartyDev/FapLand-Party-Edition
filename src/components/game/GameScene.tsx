@@ -1,3 +1,4 @@
+import type { RoundRecovery } from "../../game/crashRecovery";
 import { buildBoardRenderProjection, visibleBoardProgress } from "./boardProjection";
 /** The Pixi stage owns input, tokens and HUD. Its optional 3D underlay uses the same board transform. */
 import { useBoardAppearance } from "./useBoardAppearance";
@@ -1600,6 +1601,7 @@ function isOpaqueRoundOverlayMounted(): boolean {
 // ─── Props ────────────────────────────────────────────────────────────────────
 
 interface GameSceneProps {
+  roundRecovery?: RoundRecovery;
   initialState: GameState;
   sessionStartedAtMs: number;
   installedRounds: InstalledRound[];
@@ -1678,6 +1680,7 @@ interface GameSceneProps {
 // ─── Component ────────────────────────────────────────────────────────────────
 
 export const GameScene = memo(function GameScene({
+  roundRecovery,
   initialState,
   sessionStartedAtMs,
   installedRounds,
@@ -6294,6 +6297,7 @@ export const GameScene = memo(function GameScene({
         />
       )}
       <RoundVideoOverlay
+        roundRecovery={roundRecovery}
         {...buildGameplayRoundVideoOverlayProps({
           activeRound: state.activeRound,
           booruSearchPrompt: intermediaryLoadingPrompt,

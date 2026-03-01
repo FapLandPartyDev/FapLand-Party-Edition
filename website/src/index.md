@@ -1,12 +1,18 @@
 # Fapland user guide
 
-Adults only. You can play offline without a device. Screenshots use fictional data and English labels. Click a picture to enlarge it. Click again to close.
+Adults only. You can play offline without a device. Screenshots use fictional data and English labels. Select a picture to enlarge it. On small screens, swipe to see the rest. Select it again to close.
 
-[Make your first playlist](first.md) · [Share a web playlist](share.md) · [Fix failed launch](repair.md) · [Connect AI](ai.md) · [Check compatibility](compatibility.md)
+[Make your first playlist](first.md) · [Share a web playlist](share.md) · [Fix startup](recovery.md) · [Troubleshoot a problem](troubleshooting.md) · [Connect AI](ai.md) · [Check compatibility](compatibility.md)
 
 ![Build Summit with four rounds and one checkpoint. Test all five spaces before sharing.](images/index-1.svg)
 
 New to Fapland? Start with [four short clips](setup.md). Already have a pack? [Import it and check the rounds](share.md#receive-and-play).
+
+## How the pieces fit together
+
+[Installed Rounds](library.md) holds your clips. [Playlist Workshop](first.md) decides which clips go where. [Single Player](play.md) starts a run on that board. You can use one clip in several playlists. Learn [how media links work](content.md), [why two runs differ](draws.md) and [what Fapland saves](saves.md).
+
+[Scan a folder at startup](library.md#scan-a-folder-at-startup) · [Play with a controller](keys.md#play-with-a-controller) · [Recover an interrupted round](play.md#recover-an-interrupted-round) · [Check a multiplayer result](progress.md#check-a-multiplayer-result)
 
 ## Try the 0.7.00 beta
 
@@ -68,6 +74,12 @@ Save file with `.fplay` extension. Open **Playlist Workshop › Import**. Exampl
 - [Earn XP and read results](progress.md)
 - [Host or join multiplayer](multiplayer.md)
 - [Adjust settings and protect data](maintain.md)
+
+## Help and recovery
+
+- [Find out what went wrong](troubleshooting.md)
+- [Start Fapland in Recovery Mode](recovery.md)
+- [Back up, move or clear data](storage.md)
 - [Fix missing rounds and playback](repair.md)
 
 ## Reference
@@ -81,5 +93,6 @@ Save file with `.fplay` extension. Open **Playlist Workshop › Import**. Exampl
 
 ## Explanation
 
+- [What Fapland saves](saves.md)
 - [Why two runs differ](draws.md)
 - [Why playlists need matching media](content.md)

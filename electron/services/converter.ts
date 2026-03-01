@@ -35,6 +35,8 @@ export type SaveConvertedRoundsInput = {
   source: {
     videoUri: string;
     funscriptUri?: string | null;
+    funscriptOffsetMs?: number | null;
+    invertFunscript?: boolean;
     sourceRoundId?: string | null;
     sourceRoundIds?: string[] | null;
     removeSourceRound?: boolean;
@@ -459,6 +461,8 @@ export async function saveConvertedRounds(
         roundId: savedRoundId,
         videoUri,
         funscriptUri,
+        funscriptOffsetMs: input.source.funscriptOffsetMs ?? null,
+        invertFunscript: input.source.invertFunscript ?? false,
         phash,
         disabled: false,
       });

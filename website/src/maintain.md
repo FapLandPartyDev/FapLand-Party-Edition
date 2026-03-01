@@ -10,7 +10,9 @@ Pick system language or English, German, Spanish, French, Japanese or Chinese. C
 **Security & Privacy › Safe Mode** covers media and shortens sensitive labels. Hold S during first five seconds of startup if shortcut enabled. One-time reveal exposes selected content. Safe Mode does not anonymize metadata, exports or AI calls.
 
 ## Audio
-Add files, folder or supported single/playlist URL. Check partial failures. Enable global music. Use Ctrl+M for queue, play/pause, previous/next, shuffle, loop and volume. Remove tracks or clear playlist. Adjust effects separately.
+Add files, a folder or a supported URL. If only some tracks appear, check which imports failed before adding the whole folder again. Enable global music and press **Ctrl+M** to see the queue, skip a track or adjust volume.
+
+With **Track** selected, the current song repeats. **Queue** returns to the beginning after the last track. **Off** lets playback end. Sound effects have their own volume, so turning down music can leave alerts audible.
 
 ![Audio page with music queue above voice settings.](images/music.png)
 
@@ -19,20 +21,14 @@ Add files, folder or supported single/playlist URL. Check partial failures. Enab
 ![Muting the quiet tag silences two voices in play. Preview still works.](images/maintain-1.svg)
 
 ## Back up before changes
-1. **Data & Storage**. Create database backup and settings backup separately. Open both folders. Configure automatic local backups, frequency and retention.
-
-![Automatic backups, frequency, retention and manual backup controls.](images/backup.png)
-
-2. Back up original media separately. Keep settings, plaintext exports and backups private.
-3. To move caches, choose target directory. Review data size and path. Leave original deletion off. Start migration. Test playback before deleting anything.
-4. For portable setup select installation directory, validate, then migrate. Recheck paths and settings after restart.
+Before a bulk edit or update, [back up the database, settings and original media](storage.md). To undo a library change, [restore a verified backup](recovery.md#restore-a-verified-backup).
 
 ![Back up the database, settings and original media separately.](images/maintain-2.svg)
 
-**Manage & Clear Data permanently deletes selected categories.** Review installed rounds, playlists, history, global stats, multiplayer queue, video/music caches, pack extractions, EroScripts, downloads and preferences separately. Clearing extractions can break media links.
+Moving drives? [Copy caches](storage.md#move-cache-folders) or [switch to portable](storage.md#switch-to-a-portable-installation). **Manage & Clear Data** starts with [every category selected](storage.md#clear-only-what-you-intend-to-lose).
 
 ## Updates and support
-Choose Release, Prerelease or None where available. Check current version, **What's New**, program versions and notices. Update before **Report Bug**. Review debug file locally. Remove identifying paths, account details, keys, URLs, logs and media before sharing. **Credits & License** lists acknowledgements and licenses.
+Choose Release, Prerelease or None where available. Check current version, **What's New**, program versions and notices. If a problem persists, [collect a log and report it](troubleshooting.md#collect-a-log). **Credits & License** lists acknowledgements and licenses.
 
 ![Data and Storage showing release channel, installed version and Check Again.](images/updates.png)
 

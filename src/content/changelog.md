@@ -1,5 +1,22 @@
 # What's New
 
+## v0.7.00-beta.1
+
+### Recover an interrupted round
+
+- If Fapland crashes during a single-player video, reopen it within two hours and choose **Recover round**. Resume from the last recorded position, even with **No Saves**.
+
+### Edit rounds in Round Converter
+
+- Ctrl/Cmd-click rounds to merge them, change their type or delete them together. Merging keeps your cuts.
+- Press **F** for fullscreen. Turn on **Pause at end** to check the last frames of a round. Press **Space** at the end to replay it.
+- Zoom silently around the pointer. The filmstrip follows the visible range. Use **Auto Split** to cut at script pauses in one step.
+- Invert a source script or adjust its timing for every round in the edit. Use **Detect offset** on a local video with a visible beat indicator.
+
+The illustrated Fapland guide now covers saves, storage, recovery and troubleshooting.
+
+---
+
 ## v0.7.00-beta
 
 ### Try the new boards

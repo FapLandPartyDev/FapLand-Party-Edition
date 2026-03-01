@@ -128,22 +128,20 @@ vi.mock("../../services/booru", () => ({
   isVideoMedia: vi.fn(() => false),
 }));
 
-vi.mock("../../hooks/useForegroundVideoRegistration", () => ({
-  useForegroundVideoRegistration: () => ({
+// Match the stable hook results used as effect dependencies in the player.
+vi.mock("../../hooks/useForegroundVideoRegistration", () => {
+  const registration = {
     markPlaying: vi.fn(),
     handlePlay: vi.fn(),
     handlePause: vi.fn(),
     handleEnded: vi.fn(),
-  }),
-}));
+  };
+  return { useForegroundVideoRegistration: () => registration };
+});
 
 vi.mock("../../hooks/usePlayableVideoFallback", () => ({
   isLocalVideoUriForFallback: (uri: string) => mocks.playableVideo.isLocalVideoUriForFallback(uri),
-  usePlayableVideoFallback: () => ({
-    getVideoSrc: (uri: string) => mocks.playableVideo.getVideoSrc(uri),
-    ensurePlayableVideo: (uri: string) => mocks.playableVideo.ensurePlayableVideo(uri),
-    handleVideoError: (uri: string) => mocks.playableVideo.handleVideoError(uri),
-  }),
+  usePlayableVideoFallback: () => mocks.playableVideo,
 }));
 
 vi.mock("../../contexts/HandyContext", async () => {
@@ -262,8 +260,8 @@ vi.mock("../../hooks/useSfwMode", () => ({
   useSfwMode: () => mocks.sfwMode,
 }));
 
-vi.mock("../../hooks/useGameplayMoaning", () => ({
-  useGameplayMoaning: () => ({
+vi.mock("../../hooks/useGameplayMoaning", () => {
+  const playback = {
     enabled: true,
     queue: [{ id: "m1", filePath: "/moan.mp3", name: "moan.mp3" }],
     volume: 0.3,
@@ -281,8 +279,9 @@ vi.mock("../../hooks/useGameplayMoaning", () => ({
     playRandomOneShot: vi.fn(async () => {}),
     startContinuousLoop: vi.fn(async () => {}),
     stopContinuousLoop: vi.fn(),
-  }),
-}));
+  };
+  return { useGameplayMoaning: () => playback };
+});
 
 import {
   RoundVideoOverlay,
@@ -415,6 +414,7 @@ function disableAnimationFrameLoop() {
 }
 
 function renderOverlay({
+  roundRecovery,
   activeRound = createActiveRound(),
   installedRounds = [createInstalledRound(activeRound?.roundId ?? "round-1")],
   currentPlayer,
@@ -437,6 +437,7 @@ function renderOverlay({
   onDifficultyControlChange,
   onPlaybackTelemetry,
 }: {
+  roundRecovery?: RoundVideoOverlayProps["roundRecovery"];
   activeRound?: ActiveRound | null;
   installedRounds?: InstalledRound[];
   currentPlayer?: PlayerState | undefined;
@@ -461,6 +462,7 @@ function renderOverlay({
 } = {}) {
   return render(
     <RoundVideoOverlay
+      roundRecovery={roundRecovery}
       activeRound={activeRound}
       installedRounds={installedRounds}
       currentPlayer={currentPlayer}
@@ -700,7 +702,8 @@ describe("RoundVideoOverlay", () => {
       },
     ]);
 
-    const view = renderOverlay({ activeRound: null, boardSequence: "milker" });
+    const installedRounds = [createInstalledRound()];
+    const view = renderOverlay({ activeRound: null, boardSequence: "milker", installedRounds });
     await waitFor(() => {
       expect(vi.mocked(booru.getCachedBooruMediaForDisplay)).toHaveBeenCalledTimes(1);
     });
@@ -708,7 +711,7 @@ describe("RoundVideoOverlay", () => {
     view.rerender(
       <RoundVideoOverlay
         activeRound={null}
-        installedRounds={[createInstalledRound()]}
+        installedRounds={installedRounds}
         currentPlayer={undefined}
         intermediaryProbability={0}
         boardSequence="milker"
@@ -3752,6 +3755,74 @@ describe("RoundVideoOverlay", () => {
     expect(await screen.findByText("Segment: Main")).not.toBeNull();
     openMore();
     expect(screen.queryByRole("button", { name: "Next Video" })).toBeNull();
+  });
+
+  it("recovers the second clip and records its position every five seconds", async () => {
+    vi.useFakeTimers();
+    disableAnimationFrameLoop();
+    const record = vi.fn();
+    const { container } = renderOverlay({
+      activeRound: { ...createActiveRound(), playlistRoundIds: ["round-1", "round-2"] },
+      installedRounds: [
+        createInstalledRound(),
+        createInstalledRound("round-2", null, { videoUri: "/dawn.mp4" }),
+      ],
+      roundRecovery: {
+        initial: {
+          clipId: "round-2",
+          timeSec: 12.375,
+          fired: ["early"],
+          queue: [],
+          interruption: null,
+        },
+        record,
+      },
+    });
+    const video = container.querySelector("video")!;
+    expect(video.getAttribute("src")).toBe("/dawn.mp4");
+    primeVideoElement(video);
+    fireEvent.loadedMetadata(video);
+    expect(video.currentTime).toBe(12.375);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    fireEvent.playing(video);
+    expect(record).toHaveBeenCalledTimes(1);
+    video.currentTime = 17.375;
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(4_999);
+    });
+    expect(record).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1);
+    });
+    expect(record).toHaveBeenCalledTimes(2);
+    expect(record).toHaveBeenLastCalledWith(
+      expect.objectContaining({ clipId: "round-2", timeSec: 17.375, fired: ["early"] })
+    );
+  });
+
+  it("recovers an interjection with its main video return point", async () => {
+    disableAnimationFrameLoop();
+    const record = vi.fn();
+    const interruption = { roundId: "break", id: "first", atProgress: 0.4, resumeAtSec: 12.75 };
+    const { container } = renderOverlay({
+      installedRounds: [
+        createInstalledRound(),
+        createInstalledRound("break", null, { type: "Interjection", videoUri: "/break.mp4" }),
+      ],
+      roundRecovery: {
+        initial: { clipId: "round-1", timeSec: 2.375, fired: ["first"], queue: [], interruption },
+        record,
+      },
+    });
+    const video = container.querySelector<HTMLVideoElement>('video[src="/break.mp4"]')!;
+    primeVideoElement(video);
+    fireEvent.loadedMetadata(video);
+    expect(video.currentTime).toBe(2.375);
+    await waitFor(() =>
+      expect(record).toHaveBeenCalledWith(expect.objectContaining({ interruption, timeSec: 2.375 }))
+    );
   });
 
   it("advances to the next playlist video from the dev button without finishing the round", async () => {

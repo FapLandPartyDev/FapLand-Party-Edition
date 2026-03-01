@@ -5,7 +5,9 @@ For six clips and two rests, set **Round Count** to 8. Use safe points `3, 6`. C
 
 In **Session**, set 1–500 spaces. Safe points use comma-separated positions, counted from 1. Preset gives 25, 50, 75. Check list after resizing. Set required solo level. Multiplayer ignores level gate.
 
-**No Saves** disables resume. **Only Checkpoint** saves at checkpoints. **Everywhere** permits saves outside checkpoints. Both save-enabled modes mark runs assisted.
+Choose **No Saves** for a single attempt. **Only Checkpoint** saves automatically at safe points. **Everywhere** adds **Options › Save Game** between rounds. Both save-enabled modes mark runs assisted. [Compare the three modes on Summit](saves.md).
+
+![On Summit, Only Checkpoint allows a save at the rest on space 3. Everywhere also allows saves outside checkpoints.](images/save-modes.svg)
 
 **New › Endless** generates more board as you play. Roll fixed at 1. Dice perks excluded. Toggle anti-perks as needed. For branches use [Map Editor](maps.md).
 
@@ -19,12 +21,14 @@ In **Timing & Probabilities**, set roll limits, dice animation, starting money a
 - **Perk Trigger Chance** rolls after completed round. Anti-perk rolls independently. Both can fire.
 - **Intermediary** controls interruptions. Set minimum and maximum interjections per trigger. Use 1 and 1 for single clip.
 - For each rising chance, set initial value, increase per round and maximum. Enable reset after trigger to restart climb.
-- Start at 10%. Add 5 percentage points per miss. Cap at 20%. Reset after a hit.
+- For example, start at 10%, add 5 percentage points per miss and cap the chance at 20%. After two misses the next check has a 20% chance. A cap of 20% still allows another miss. With reset on, a hit returns the next check to 10%.
 
 ![Two misses raise the chance from 10% to 20%. A hit resets it to 10%.](images/rules-1.svg)
 
 ## Pick rewards
 In **Perks & Anti-Perks**, activate or deactivate pools, then toggle individual effects. Check [costs and effects](perks.md). **Pause overflow** replaces direct skip rewards. Set both caps. Extra pauses become skips one for one. Excess beyond both caps disappears.
+
+For example, set the pause cap to 2 and the skip cap to 1. If you already have two pauses and no skips, the next pause reward gives you one skip. Another pause reward is lost until you spend a charge.
 
 ![At the two-pause cap, one extra pause becomes a skip.](images/rules-2.svg)
 

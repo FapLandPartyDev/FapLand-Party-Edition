@@ -1,48 +1,38 @@
-import { useEffect, useState } from "react";
-import { useSfwModeState } from "../../hooks/useSfwMode";
-const empty: HTMLCanvasElement[] = [];
-export function useFilm(src: string | undefined, duration: number) {
-  const { enabled, resolved } = useSfwModeState();
-  const [result, set] = useState<{ src: string; frames: HTMLCanvasElement[] }>();
-  const allowed =
-    resolved &&
-    !enabled &&
-    src &&
-    /^(app:\/\/media\/|file:|blob:)/.test(src) &&
-    !src.includes("transcode=");
+import { useEffect, useRef } from "react";
+
+// One decoder per track. Only draw into a canvas that still represents the requested time.
+export function useFilm(src: string | undefined) {
+  const strip = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (!allowed || !duration || !src) return;
+    const root = strip.current!;
+    if (!src || !root) return;
     const video = document.createElement("video");
-    const frames: HTMLCanvasElement[] = [];
     video.muted = true;
-    video.preload = "metadata";
-    let timer: number;
+    video.preload = "auto";
+    let seeking: HTMLCanvasElement | null = null;
     function next() {
-      video.currentTime = ((frames.length + 0.5) * duration) / 24000;
+      if (seeking || !video.readyState) return;
+      seeking = root.querySelector("canvas[data-at]:not([data-ready])");
+      if (seeking) video.currentTime = Number(seeking.dataset.at) / 1000;
     }
     video.onloadedmetadata = next;
     video.onseeked = () => {
-      try {
-        // Draw directly between canvases. app://media is a separate origin from the renderer.
-        const canvas = document.createElement("canvas");
-        canvas.width = 160;
-        canvas.height = 90;
-        canvas.getContext("2d")?.drawImage(video, 0, 0, 160, 90);
-        frames.push(canvas);
-        if (frames.length === 24) set({ src: src!, frames });
-        else timer = window.setTimeout(next, 60);
-      } catch {
-        video.onseeked = null;
+      if (seeking && root.contains(seeking)) {
+        seeking.getContext("2d")?.drawImage(video, 0, 0, 160, 90);
+        seeking.dataset.ready = "true";
       }
+      seeking = null;
+      next();
     };
+    const observer = new MutationObserver(next);
+    observer.observe(root, { childList: true, subtree: true });
     video.src = src;
     return () => {
-      clearTimeout(timer);
-      video.onloadedmetadata = null;
-      video.onseeked = null;
+      observer.disconnect();
+      video.onloadedmetadata = video.onseeked = null;
       video.removeAttribute("src");
       video.load();
     };
-  }, [allowed, duration, src]);
-  return allowed && result?.src === src ? result.frames : empty;
+  }, [src]);
+  return strip;
 }

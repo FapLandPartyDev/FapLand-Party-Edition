@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { filmTiles } from "./cutTiming";
 import { CutTimeline } from "./CutTimeline";
 import type { ConverterState } from "./useConverterState";
 
@@ -35,6 +36,8 @@ function timeline() {
     markInMs: 0,
     markOutMs: 60000,
     selectedSegmentId: "lake",
+    selectedIds: new Set(["lake"]),
+    toggleRound: vi.fn(),
     selectedSegment: lake,
     selectedCutId: "second",
     funscriptActions: [],
@@ -48,9 +51,9 @@ function timeline() {
     <CutTimeline
       s={s}
       onRound={onRound}
+      onToggleRound={s.toggleRound}
       onRange={vi.fn()}
       onScrub={vi.fn()}
-      film={[]}
       sfw={false}
       previewDetection={false}
     />
@@ -62,6 +65,37 @@ function timeline() {
 }
 
 describe("timeline pointer editing", () => {
+  it("samples tile centers at the current zoom and reuses them while panning", () => {
+    const samples = (start: number, span: number) =>
+      filmTiles(start, span, 340, 60000).map((t) => t.at);
+    expect(samples(0, 60000)).toEqual([7500, 22500, 37500, 52500]);
+    expect(samples(20000, 400)).toEqual([20050, 20150, 20250, 20350, 20450]);
+    expect(samples(20020, 400)).toEqual(samples(20000, 400));
+  });
+  it("keeps playback running on a seek and pauses for a drag", () => {
+    const { area, s } = timeline();
+    const pause = vi.fn();
+    s.videoRef.current = { paused: false, pause } as unknown as HTMLVideoElement;
+    fireEvent.pointerDown(area, { button: 0, clientX: 800, pointerId: 1 });
+    fireEvent.pointerUp(area, { clientX: 800, pointerId: 1 });
+    expect(s.seekToMs).toHaveBeenCalledWith(23000);
+    expect(pause).not.toHaveBeenCalled();
+    fireEvent.pointerDown(area, { button: 0, clientX: 800, pointerId: 2 });
+    fireEvent.pointerMove(area, { clientX: 820, pointerId: 2 });
+    expect(pause).toHaveBeenCalled();
+  });
+  it("toggles a lane without seeking on Ctrl-click", () => {
+    const { area, s, onRound } = timeline();
+    fireEvent.pointerDown(area.querySelector("[data-round]")!, {
+      button: 0,
+      clientX: 400,
+      pointerId: 1,
+      ctrlKey: true,
+    });
+    expect(s.toggleRound).toHaveBeenCalledWith("lake");
+    expect(onRound).not.toHaveBeenCalled();
+    expect(s.seekToMs).not.toHaveBeenCalled();
+  });
   it("opens the clicked exclusion even when a later cut is selected", () => {
     const { area, onRound, lake } = timeline();
     fireEvent.pointerDown(area.querySelector('[data-gap="first"]')!, {

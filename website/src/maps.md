@@ -12,6 +12,8 @@ Choose **＋** between any two steps, including inside a branch. Check the desti
 
 ![Two Dawn results with different pictures and authors. Rowan’s round is selected on the shortcut.](images/build-outline.svg)
 
+![Insert Lake before Dawn. The 50-coin gate moves to the road into Lake. The road from Lake to Dawn is free.](images/map-insert.svg)
+
 Choose **Other steps** for tiles and choices. With no installed rounds, these tools open first. For a stretch of road, set **Path length** to 5 and choose **Path × 5**. Expand a grouped run to edit individual tiles. Drag a step or a choice by its handle to another **＋**, or use **Move** and choose a destination. **Remove step** reconnects the road when safe. Removing a choice asks for confirmation because it also removes its routes and merge.
 
 **Auto-arrange** starts on for a new playlist. It moves tiles when you change the route. It switches off when you reposition tiles in Design or reopen a map, preserving your layout. Drag the preview background to pan, scroll to zoom and choose **Fit map** to see the route again. Use **Design** for loops, disconnected tiles or independent endings.
@@ -26,7 +28,11 @@ Choose **Other steps** for tiles and choices. With no installed rounds, these to
 ![Fork with free Campfire route above and paid Dawn route below](images/fork.svg)
 
 5. In **Design → Settings**, set dice to 1–1. Open **Test** and select any blocking issue to edit it. Resolve missing rounds and check warnings. Use **Test Map** to try the draft, or select an intermediate tile and test from there. During Dawn, click [Skip round](play.md#take-turn) or press **K** to return to the board. Try starting balances above and below 50. **Save** the playable version.
-6. For linear export, duplicate before **Convert to Linear** in **Design**. Check resulting order. Branch rules may not survive conversion.
+6. For linear export, duplicate before **Convert to Linear** in **Design**. Check the resulting order. A linear board has no branch choice, so keep the original map if both routes matter.
+
+**Why did the fork disappear?** At a balance of 49, only the free road is available. At 50, you can choose either road. If the choice still never appears, check the direction of both roads and test from just before the fork. [See how the gate affects your balance](draws.md#routes-and-landings).
+
+**What does a successful test prove?** Look for a **Test mode** notice about skipped unreachable nodes or temporary exits. These changes let you try part of an unfinished map. Return to Design and connect the missing roads before testing the full route from Start.
 
 ## Edit canvas
 Open **Design**. In **Rounds**, search by title or author and page through the previews. Drag a result to the exact spot you want on the canvas. Press **P** to place, **V** to move or **C** to connect a source to a target. Show grid. Enable snap. Hold Space to pan. Reset view with 0. Select several items for movement or deletion. Add **Text** labels. Adjust position, color and size. Try layered layouts, Snake or Grid tidy. Undo unwanted changes. **Reset Graph** changes content. **Reset View** changes camera.
@@ -46,6 +52,8 @@ Select a step in **Build** for inline controls. Choose **Details** for all tile 
 | Campfire | Extra pause in milliseconds. No checkpoint. |
 | Perk | Random or guaranteed effect. Gift to inventory or apply directly. |
 | Catapult | Forward step count. Landing-only switch prevents boost while passing. |
+
+![One Round tile holds an intro, Dawn and an outro. All three play in order on the same tile.](images/map-queue.svg)
 
 ![Both stops add five seconds. Only the Safe Point saves a checkpoint.](images/stops.svg)
 

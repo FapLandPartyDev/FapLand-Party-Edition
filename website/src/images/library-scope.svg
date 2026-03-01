@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="244" viewBox="0 0 760 244" font-family="system-ui,sans-serif" fill="#edeaff" font-size="17">
+  <title>Search for Summit  /  Three results in All</title>
+  <rect width="760" height="244" fill="#19172b" rx="14"/>
+  <text x="24" y="36" font-weight="700" font-size="20">Search for Summit  /  Three results in All</text>
+  <g transform="translate(20 54)">
+    <rect width="720" height="53" rx="9" fill="#88e4d3" fill-opacity=".08"/>
+    <text x="16" y="33" fill="#88e4d3" font-weight="700">Heroes</text>
+    <text x="220" y="33">Summit</text>
+    <text x="455" y="33" fill="#88e4d3">Dawn and Ridge</text>
+  </g>
+  <g transform="translate(20 115)">
+    <rect width="720" height="53" rx="9" fill="#cab6ff" fill-opacity=".08"/>
+    <text x="16" y="33" fill="#cab6ff" font-weight="700">Rounds</text>
+    <text x="220" y="33">Summit Lake</text>
+    <text x="455" y="33" fill="#cab6ff">Standalone only</text>
+  </g>
+  <g transform="translate(20 176)">
+    <rect width="720" height="53" rx="9" fill="#ffd29b" fill-opacity=".08"/>
+    <text x="16" y="33" fill="#ffd29b" font-weight="700">All</text>
+    <text x="220" y="33">Both matches</text>
+    <text x="455" y="33" fill="#ffd29b">Three rounds</text>
+  </g>
+</svg>

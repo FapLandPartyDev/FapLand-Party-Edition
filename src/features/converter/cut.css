@@ -567,16 +567,16 @@
     right: 0;
   }
   .cut-film {
-    display: flex;
-    gap: 1px;
+    position: relative;
+    overflow: hidden;
     height: min(5.5vh, 60px);
     min-height: 16px;
   }
   .cut-film canvas {
+    position: absolute;
+    border-right: 1px solid #121417;
     height: 100%;
     object-fit: cover;
-    flex: 1;
-    min-width: 0;
   }
   .cut-plot {
     position: relative;
@@ -1287,6 +1287,51 @@
 }
 @media (max-width: 1260px) {
   .cut-desk .cut-tools button:has(svg) kbd {
+    display: none;
+  }
+}
+
+.cut-desk .cut-viewer {
+  container: viewer / inline-size;
+}
+.cut-desk .cut-viewer.cut-expanded,
+.cut-desk .cut-viewer:fullscreen {
+  position: fixed;
+  inset: 0;
+  width: 100dvw;
+  height: 100dvh;
+  z-index: 80;
+  background: #090a0b;
+}
+.cut-desk .cut-focus-range {
+  position: absolute;
+  pointer-events: none;
+  z-index: 2;
+  inset-block: 0;
+  border-inline: 2px solid var(--amber);
+  border-top: 3px solid var(--amber);
+  box-shadow: 0 0 0 100vw #0607096b;
+}
+.cut-desk .cut-preview-options {
+  display: flex;
+  gap: inherit;
+}
+@container viewer (max-width: 485px) {
+  .cut-viewer .cut-transport {
+    flex-wrap: wrap;
+    justify-content: center;
+    row-gap: 3px;
+  }
+  .cut-viewer .cut-preview-options {
+    flex-basis: 100%;
+    justify-content: center;
+  }
+  .cut-viewer .cut-bar .cut-sub {
+    display: none;
+  }
+}
+@container viewer (max-width: 340px) {
+  .cut-viewer > .cut-bar > b {
     display: none;
   }
 }

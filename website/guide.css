@@ -13,3 +13,20 @@
 .content main blockquote { border-inline-start: 4px solid #9682ef; }
 .content main .checkbox-label > img { max-width: 100%; height: auto; }
 .content main .checkbox-label > img[src$=".svg"] { width: 100%; }
+
+/* Keep labels legible when a diagram is opened on a narrow screen. */
+.content main .checkbox-img:checked ~ .img-wrapper {
+  overflow: auto;
+  overscroll-behavior: contain;
+  align-items: flex-start;
+  justify-content: flex-start;
+}
+.content main .checkbox-img:checked ~ .img-wrapper > img {
+  flex: none;
+  margin: auto;
+  max-width: none;
+  max-height: none;
+}
+.content main .checkbox-img:checked ~ .img-wrapper > img[src$=".svg"] {
+  width: clamp(720px, 92vw, 1152px);
+}

@@ -1,7 +1,15 @@
 import { flushSync } from "react-dom";
 import { historyCue, type EditCue } from "./cutMotion";
 import { useCutDraft, type CutDraft } from "./drafts";
-import { useCallback, useLayoutEffect, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useLayoutEffect,
+  useEffect,
+  useMemo,
+  useRef,
+  useReducer,
+  useState,
+} from "react";
 import { pickConverterVideoResource } from "./sourceResource";
 import { useLingui } from "@lingui/react/macro";
 import { loadFunscriptTimeline, type FunscriptAction } from "../../game/media/playback";
@@ -16,7 +24,6 @@ import {
   playConverterSegmentAddSound,
   playConverterSegmentDeleteSound,
   playConverterValidationErrorSound,
-  playConverterZoomSound,
   playSelectSound,
 } from "../../utils/audio";
 import {
@@ -191,7 +198,6 @@ export function useConverterState(searchParams: ConverterSearchParams) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const timelineScrollRef = useRef<HTMLDivElement>(null);
   const targetSegmentCountInputRef = useRef<HTMLInputElement>(null);
-  const lastZoomSoundAtRef = useRef(0);
   const dragStateRef = useRef<DragState | null>(null);
   const dragAutoScrollFrameRef = useRef<number | null>(null);
   const hasAppliedPreselectedSourceRef = useRef(false);
@@ -225,9 +231,47 @@ export function useConverterState(searchParams: ConverterSearchParams) {
     visible: boolean;
   } | null>(null);
   const [selectedCutId, setSelectedCutId] = useState<string | null>(null);
-  const [selectedSegmentId, setSelectedSegmentId] = useState<string | null>(null);
+  const [selection, setSelectedSegmentId] = useReducer(
+    (ids: string[], change: React.SetStateAction<string | null> | { toggle: string }) => {
+      if (change && typeof change === "object") {
+        const id = change.toggle;
+        return ids.includes(id) ? ids.filter((item) => item !== id) : [...ids, id];
+      }
+      const id = typeof change === "function" ? change(ids[0] ?? null) : change;
+      return id ? [id] : [];
+    },
+    []
+  );
+  const selectedSegmentId = selection[0] ?? null;
+  const selectedIds = useMemo(() => new Set(selection), [selection]);
   const [detectedSegments, setDetectedSegments] = useState<SegmentDraft[]>([]);
-  const [funscriptActions, setFunscriptActions] = useState<FunscriptAction[]>([]);
+  const [rawActions, setFunscriptActions] = useState<FunscriptAction[]>([]);
+  const [funscriptOffsetMs, setOffset] = useState<number | null>(null);
+  const [invertFunscript, setInverted] = useState(false);
+  const adjustActions = useCallback(
+    (actions: FunscriptAction[]) => {
+      if (!funscriptOffsetMs && !invertFunscript) return actions;
+      // Playback reads the script at video time plus the resource offset.
+      const shifted = actions
+        .map(({ at, pos }) => ({
+          at: at - (funscriptOffsetMs ?? 0),
+          pos: invertFunscript ? 100 - pos : pos,
+        }))
+        .filter((action) => action.at >= 0);
+      // Preserve interpolation across the start of the video.
+      const offset = funscriptOffsetMs ?? 0;
+      const before = actions[actions.length - shifted.length - 1];
+      const first = shifted[0];
+      if (before && first?.at > 0) {
+        const pos = invertFunscript ? 100 - before.pos : before.pos;
+        const fraction = (offset - before.at) / (first.at + offset - before.at);
+        shifted.unshift({ at: 0, pos: pos + (first.pos - pos) * fraction });
+      }
+      return shifted;
+    },
+    [funscriptOffsetMs, invertFunscript]
+  );
+  const funscriptActions = useMemo(() => adjustActions(rawActions), [adjustActions, rawActions]);
   const [allowOverlappingSegments, setOverlap] = useState(true);
   const [previewSkipsCuts, setPreviewSkipsCuts] = useState(true);
 
@@ -299,6 +343,15 @@ export function useConverterState(searchParams: ConverterSearchParams) {
     setIsConvertingHardMode(false);
   }, [selectedSourceInfo, funscriptUri]);
 
+  function editScript(offset: number | null, inverted: boolean) {
+    ++detectionRequest.current;
+    setIsDetecting(false);
+    setOffset(offset);
+    setInverted(inverted);
+    setDetectedSegments([]);
+    setTargetDetectionResultSummary(null);
+  }
+
   const replaceScript = useCallback((uri: string | null) => {
     setFunscriptUri(uri);
     setDetectedSegments([]);
@@ -317,6 +370,8 @@ export function useConverterState(searchParams: ConverterSearchParams) {
     setSelectedSourceInfo(null);
     setVideoUri("");
     setFunscriptUri(null);
+    setOffset(null);
+    setInverted(false);
     setSelectedInstalledId("");
     setSourceRoundIdsToReplace([]);
     setSegments([]);
@@ -372,6 +427,8 @@ export function useConverterState(searchParams: ConverterSearchParams) {
       setSourceRoundIdsToReplace([roundId]);
       setVideoUri(resource.videoUri);
       setFunscriptUri(resource.funscriptUri ?? null);
+      setOffset(resource.funscriptOffsetMs ?? null);
+      setInverted(resource.invertFunscript ?? false);
       setHeroName(round.hero?.name ?? round.name);
       setHeroAuthor(round.hero?.author ?? round.author ?? "");
       setHeroDescription(round.hero?.description ?? round.description ?? "");
@@ -473,6 +530,8 @@ export function useConverterState(searchParams: ConverterSearchParams) {
       setSourceRoundIdsToReplace(heroRounds.map((round) => round.id));
       setVideoUri(resource.videoUri);
       setFunscriptUri(resource.funscriptUri ?? null);
+      setOffset(resource.funscriptOffsetMs ?? null);
+      setInverted(resource.invertFunscript ?? false);
       setHeroName(hero.name);
       setHeroAuthor(hero.author ?? "");
       setHeroDescription(hero.description ?? "");
@@ -534,6 +593,8 @@ export function useConverterState(searchParams: ConverterSearchParams) {
     const path = await window.electronAPI.dialog.selectConverterVideoFile();
     if (!path || requestId !== selectionRequestRef.current) return;
     pendingScript.current = funscriptUri;
+    setOffset(null);
+    setInverted(false);
     sourceLoadTokenRef.current += 1;
 
     const converted = window.electronAPI.file.convertFileSrc(path);
@@ -642,6 +703,8 @@ export function useConverterState(searchParams: ConverterSearchParams) {
       setSourceRoundIdsToReplace([]);
       setVideoUri(normalizedVideoUri);
       setFunscriptUri(normalizedFunscriptUri);
+      setOffset(null);
+      setInverted(false);
       setHeroName("");
       setHeroAuthor("");
       setHeroDescription("");
@@ -732,6 +795,8 @@ export function useConverterState(searchParams: ConverterSearchParams) {
     setSelectedSourceInfo(null);
     setVideoUri("");
     setFunscriptUri(null);
+    setOffset(null);
+    setInverted(false);
     setSelectedInstalledId("");
     setSourceRoundIdsToReplace([]);
     setSegments([]);
@@ -795,6 +860,8 @@ export function useConverterState(searchParams: ConverterSearchParams) {
             sourceRoundIdsToReplace,
             videoUri,
             funscriptUri,
+            funscriptOffsetMs,
+            invertFunscript,
             heroName,
             heroAuthor,
             heroDescription,
@@ -815,6 +882,8 @@ export function useConverterState(searchParams: ConverterSearchParams) {
       sourceRoundIdsToReplace,
       videoUri,
       funscriptUri,
+      funscriptOffsetMs,
+      invertFunscript,
       heroName,
       heroAuthor,
       heroDescription,
@@ -836,6 +905,8 @@ export function useConverterState(searchParams: ConverterSearchParams) {
       setHeroDescription(d.heroDescription);
       const script = pendingScript.current ?? d.funscriptUri;
       setFunscriptUri(script);
+      setOffset(script === d.funscriptUri ? (d.funscriptOffsetMs ?? null) : null);
+      setInverted(script === d.funscriptUri ? (d.invertFunscript ?? false) : false);
       setSegments(d.segments);
       setSelectedSegmentId(d.selectedSegmentId);
       setSelectedCutId(d.selectedCutId ?? null);
@@ -1318,16 +1389,10 @@ export function useConverterState(searchParams: ConverterSearchParams) {
 
   /* ─── Zoom helpers ─────────────────────────────────────────────── */
 
-  const setZoomWithSfx = useCallback(
+  const setTimelineZoom = useCallback(
     (next: number) => {
       const clamped = clamp(Math.floor(next), MIN_ZOOM_PX_PER_SEC, MAX_ZOOM_PX_PER_SEC);
       if (clamped === zoomPxPerSec) return;
-
-      const now = Date.now();
-      if (now - lastZoomSoundAtRef.current > 120) {
-        playConverterZoomSound();
-        lastZoomSoundAtRef.current = now;
-      }
 
       setZoomPxPerSec(clamped);
     },
@@ -1341,9 +1406,9 @@ export function useConverterState(searchParams: ConverterSearchParams) {
         MIN_ZOOM_PX_PER_SEC,
         MAX_ZOOM_PX_PER_SEC
       );
-      setZoomWithSfx(next);
+      setTimelineZoom(next);
     },
-    [setZoomWithSfx, zoomPxPerSec]
+    [setTimelineZoom, zoomPxPerSec]
   );
 
   /* ─── Seek / playback ──────────────────────────────────────────── */
@@ -1743,32 +1808,42 @@ export function useConverterState(searchParams: ConverterSearchParams) {
 
   const removeSegment = useCallback(
     (segmentId: string) => {
-      const next = segments.filter((segment) => segment.id !== segmentId);
+      const removed = selectedIds.has(segmentId) ? selectedIds : new Set([segmentId]);
+      const next = segments.filter((segment) => !removed.has(segment.id));
       const sorted = sortSegments(withAutoMetadata(next));
       undoManagerRef.current.push(sorted);
       syncUndoState();
       setSegments(sorted);
-      clearSegmentCutMarks(segmentId);
-      if (selectedSegmentId === segmentId) {
+      removed.forEach(clearSegmentCutMarks);
+      if (selectedSegmentId && removed.has(selectedSegmentId)) {
         setSelectedSegmentId(next[0]?.id ?? null);
       }
       playConverterSegmentDeleteSound();
     },
-    [clearSegmentCutMarks, segments, selectedSegmentId, syncUndoState, withAutoMetadata]
+    [
+      clearSegmentCutMarks,
+      segments,
+      selectedIds,
+      selectedSegmentId,
+      syncUndoState,
+      withAutoMetadata,
+    ]
   );
 
   const setSegmentType = useCallback(
     (segmentId: string, type: SegmentType) => {
       setSegments((previous) => {
         const next = previous.map((segment) =>
-          segment.id === segmentId ? { ...segment, type } : segment
+          (selectedIds.has(segmentId) ? selectedIds.has(segment.id) : segment.id === segmentId)
+            ? { ...segment, type }
+            : segment
         );
         undoManagerRef.current.push(next);
         syncUndoState();
         return next;
       });
     },
-    [syncUndoState]
+    [selectedIds, syncUndoState]
   );
 
   const setSegmentCustomName = useCallback(
@@ -1936,46 +2011,44 @@ export function useConverterState(searchParams: ConverterSearchParams) {
     (segmentId: string) => {
       const sorted = sortSegments(segments);
       const index = sorted.findIndex((segment) => segment.id === segmentId);
-      if (index < 0 || index >= sorted.length - 1) {
+      const group =
+        selectedIds.has(segmentId) && selectedIds.size > 1
+          ? sorted.filter((segment) => selectedIds.has(segment.id))
+          : sorted.slice(index, index + 2);
+      const [current, next] = group;
+      if (index < 0 || !current || !next) {
         setError("This segment has no next segment to merge with.");
         playConverterValidationErrorSound();
         return;
       }
-
-      const current = sorted[index];
-      const next = sorted[index + 1];
-      if (!current || !next) {
-        setError("Failed to resolve adjacent segments.");
-        playConverterValidationErrorSound();
-        return;
-      }
-
-      const endTimeMs = Math.max(current.endTimeMs, next.endTimeMs);
+      const endTimeMs = Math.max(...group.map((segment) => segment.endTimeMs));
       const merged: SegmentDraft = {
         ...current,
         endTimeMs,
         cutRanges: normalizeRoundCutRanges(
-          [...current.cutRanges, ...next.cutRanges],
+          group.flatMap((segment) => segment.cutRanges),
           current.startTimeMs,
           endTimeMs
         ).map((c) => ({ ...c, id: createSegmentId() })),
       };
-      const nextSegments = [...sorted.slice(0, index), merged, ...sorted.slice(index + 2)];
+      const members = new Set(group);
+      const nextSegments = sorted.flatMap((segment) =>
+        segment === current ? [merged] : members.has(segment) ? [] : [segment]
+      );
       if (!applySegments(nextSegments)) return;
 
-      clearSegmentCutMarks(current.id);
-      clearSegmentCutMarks(next.id);
+      group.forEach((segment) => clearSegmentCutMarks(segment.id));
       setEditCue({
         kind: "merge",
         id: merged.id,
         fraction: (next.startTimeMs - merged.startTimeMs) / (merged.endTimeMs - merged.startTimeMs),
       });
       setSelectedSegmentId(merged.id);
-      setMessage(`Merged round ${index + 1} with round ${index + 2}.`);
+      setMessage(`Merged ${group.length} rounds.`);
       setError(null);
       playConverterSegmentAddSound();
     },
-    [applySegments, clearSegmentCutMarks, segments]
+    [applySegments, clearSegmentCutMarks, segments, selectedIds]
   );
 
   const splitSegmentAtPlayhead = useCallback(() => {
@@ -2286,11 +2359,11 @@ export function useConverterState(searchParams: ConverterSearchParams) {
       const effectiveMinRoundMs = commitMinRoundDraft();
       const effectiveTrimAllowanceMs = commitTrimAllowanceDraft();
 
-      const timeline = await loadFunscriptTimeline(funscriptUri);
+      const actions = adjustActions((await loadFunscriptTimeline(funscriptUri))?.actions ?? []);
       if (token !== detectionRequest.current) return;
-      setFunscriptActions(timeline?.actions ?? []);
+
       const suggestions = buildDetectedSegments({
-        actions: timeline?.actions ?? [],
+        actions: actions,
         durationMs,
         pauseGapMs: effectivePauseGapMs,
         minRoundMs: effectiveMinRoundMs,
@@ -2308,9 +2381,7 @@ export function useConverterState(searchParams: ConverterSearchParams) {
         difficultyOverride: false,
       }));
 
-      setDetectedSegments(
-        applyAutoMetadataToSegments(suggestions, timeline?.actions ?? []) as SegmentDraft[]
-      );
+      setDetectedSegments(applyAutoMetadataToSegments(suggestions, actions) as SegmentDraft[]);
       setMessage(`Detected ${suggestions.length} candidate rounds.`);
       playConverterAutoDetectSound();
     } catch (detectError) {
@@ -2328,6 +2399,7 @@ export function useConverterState(searchParams: ConverterSearchParams) {
     commitTrimAllowanceDraft,
     durationMs,
     funscriptUri,
+    adjustActions,
   ]);
 
   const runThreeMinutePauseDetectAndApply = useCallback(async () => {
@@ -2354,10 +2426,9 @@ export function useConverterState(searchParams: ConverterSearchParams) {
       setMinRoundMs(effectiveMinRoundMs);
       setMinRoundDraft(`${effectiveMinRoundMs}`);
 
-      const timeline = await loadFunscriptTimeline(funscriptUri);
+      const actions = adjustActions((await loadFunscriptTimeline(funscriptUri))?.actions ?? []);
       if (token !== detectionRequest.current) return;
-      const actions = timeline?.actions ?? [];
-      setFunscriptActions(actions);
+
       const suggestions = buildDetectedSegments({
         actions,
         durationMs,
@@ -2410,6 +2481,7 @@ export function useConverterState(searchParams: ConverterSearchParams) {
     commitTrimAllowanceDraft,
     durationMs,
     funscriptUri,
+    adjustActions,
   ]);
 
   const applyDetectedSuggestions = useCallback(() => {
@@ -2444,10 +2516,9 @@ export function useConverterState(searchParams: ConverterSearchParams) {
     try {
       const allowanceMs = commitTrimAllowanceDraft();
 
-      const timeline = await loadFunscriptTimeline(funscriptUri);
+      const actions = adjustActions((await loadFunscriptTimeline(funscriptUri))?.actions ?? []);
       if (token !== detectionRequest.current) return;
-      const actions = timeline?.actions ?? [];
-      setFunscriptActions(actions);
+
       let trimmedCount = 0;
       const nextSegments = segments.map((segment) => {
         const range = getActionTrimRange({
@@ -2505,7 +2576,7 @@ export function useConverterState(searchParams: ConverterSearchParams) {
     } finally {
       if (token === detectionRequest.current) setIsDetecting(false);
     }
-  }, [applySegments, commitTrimAllowanceDraft, durationMs, funscriptUri, segments]);
+  }, [applySegments, commitTrimAllowanceDraft, durationMs, funscriptUri, adjustActions, segments]);
 
   const runTargetCountAutoDetect = useCallback(async () => {
     if (!funscriptUri) {
@@ -2533,10 +2604,9 @@ export function useConverterState(searchParams: ConverterSearchParams) {
     setError(null);
     setTargetDetectionResultSummary(null);
     try {
-      const timeline = await loadFunscriptTimeline(funscriptUri);
+      const actions = adjustActions((await loadFunscriptTimeline(funscriptUri))?.actions ?? []);
       if (token !== detectionRequest.current) return;
-      const actions = timeline?.actions ?? [];
-      setFunscriptActions(actions);
+
       const result = findDetectionSettingsForTargetCount({
         actions,
         durationMs,
@@ -2601,6 +2671,7 @@ export function useConverterState(searchParams: ConverterSearchParams) {
     autoTrimRounds,
     focusTargetSegmentCountInput,
     funscriptUri,
+    adjustActions,
     minRoundMs,
     pauseGapMs,
     trimAllowanceMs,
@@ -2619,9 +2690,9 @@ export function useConverterState(searchParams: ConverterSearchParams) {
     setIsDetecting(true);
     setError(null);
     try {
-      const timeline = await loadFunscriptTimeline(funscriptUri);
+      const actions = adjustActions((await loadFunscriptTimeline(funscriptUri))?.actions ?? []);
       if (detectionRequest.current !== token) return;
-      const actions = timeline?.actions ?? [];
+
       const result = findAdaptiveDetectionSettings({
         actions,
         durationMs,
@@ -2632,7 +2703,7 @@ export function useConverterState(searchParams: ConverterSearchParams) {
         defaultType: "Normal",
       });
       if (detectionRequest.current !== token) return;
-      setFunscriptActions(actions);
+
       if (result.segments.length < 2) {
         setMessage("Adaptive detection found no meaningful round split.");
         playConverterAutoDetectSound();
@@ -2680,6 +2751,7 @@ export function useConverterState(searchParams: ConverterSearchParams) {
     autoTrimRounds,
     durationMs,
     funscriptUri,
+    adjustActions,
     minRoundMs,
     pauseGapMs,
     trimAllowanceMs,
@@ -2699,6 +2771,8 @@ export function useConverterState(searchParams: ConverterSearchParams) {
     setSourceRoundIdsToReplace([]);
     setVideoUri(converted);
     setFunscriptUri(null);
+    setOffset(null);
+    setInverted(false);
     setCurrentTimeMs(0);
     setDurationMs(0);
     setSegments([]);
@@ -2732,6 +2806,8 @@ export function useConverterState(searchParams: ConverterSearchParams) {
       heroDescription,
       videoUri,
       funscriptUri,
+      funscriptOffsetMs,
+      invertFunscript,
       deleteSourceRound,
       allowOverlappingSegments,
     }),
@@ -2742,6 +2818,8 @@ export function useConverterState(searchParams: ConverterSearchParams) {
       heroDescription,
       videoUri,
       funscriptUri,
+      funscriptOffsetMs,
+      invertFunscript,
       deleteSourceRound,
       allowOverlappingSegments,
     ]
@@ -2789,7 +2867,10 @@ export function useConverterState(searchParams: ConverterSearchParams) {
         const loadedActions = timeline?.actions ?? [];
         setFunscriptActions(loadedActions);
         segmentsToSave = sortSegments(
-          applyAutoMetadataToSegments(segmentsToSave, loadedActions) as SegmentDraft[]
+          applyAutoMetadataToSegments(
+            segmentsToSave,
+            adjustActions(loadedActions)
+          ) as SegmentDraft[]
         );
       }
 
@@ -2802,6 +2883,8 @@ export function useConverterState(searchParams: ConverterSearchParams) {
         source: {
           videoUri,
           funscriptUri,
+          funscriptOffsetMs,
+          invertFunscript,
           sourceRoundId: sourceMode === "installed" ? selectedInstalledId || null : null,
           sourceRoundIds: sourceMode === "installed" ? sourceRoundIdsToReplace : [],
           removeSourceRound:
@@ -2865,6 +2948,9 @@ export function useConverterState(searchParams: ConverterSearchParams) {
     canSave,
     draft.status,
     isSaving,
+    adjustActions,
+    funscriptOffsetMs,
+    invertFunscript,
     funscriptUri,
     heroAuthor,
     heroDescription,
@@ -2899,13 +2985,13 @@ export function useConverterState(searchParams: ConverterSearchParams) {
       const previousPlayheadX = (currentTimeMs / 1000) * zoomPxPerSec;
       const nextPlayheadX = (currentTimeMs / 1000) * nextZoom;
 
-      setZoomWithSfx(nextZoom);
+      setTimelineZoom(nextZoom);
 
       if (scrollContainer) {
         scrollContainer.scrollLeft += nextPlayheadX - previousPlayheadX;
       }
     },
-    [currentTimeMs, setZoomWithSfx, zoomPxPerSec]
+    [currentTimeMs, setTimelineZoom, zoomPxPerSec]
   );
 
   const onTimelinePointerDown = useCallback(
@@ -3165,7 +3251,7 @@ export function useConverterState(searchParams: ConverterSearchParams) {
       moveSelectedSegmentStartToPlayhead,
       moveSelectedSegmentEndToPlayhead,
       zoomByFactor,
-      resetZoom: () => setZoomWithSfx(DEFAULT_ZOOM_PX_PER_SEC),
+      resetZoom: () => setTimelineZoom(DEFAULT_ZOOM_PX_PER_SEC),
       jumpToRandomPoint,
       splitSegmentAtPlayhead,
       selectNextSegment,
@@ -3217,7 +3303,7 @@ export function useConverterState(searchParams: ConverterSearchParams) {
       selectSegmentAtPlayhead,
       selectedSegmentId,
       setSegmentType,
-      setZoomWithSfx,
+      setTimelineZoom,
       showHotkeys,
       splitSegmentAtPlayhead,
       toggleHotkeys,
@@ -3391,6 +3477,9 @@ export function useConverterState(searchParams: ConverterSearchParams) {
     sourceMode,
     setSourceMode: setSourceModeForReplacement,
     videoUri,
+    editScript,
+    funscriptOffsetMs,
+    invertFunscript,
     funscriptUri,
     setVideoUri,
     setFunscriptUri,
@@ -3445,13 +3534,15 @@ export function useConverterState(searchParams: ConverterSearchParams) {
     togglePlayback,
     seekToMs,
     jumpToRandomPoint,
-    setZoomWithSfx,
+    setTimelineZoom,
     onTimelineWheel,
     onTimelinePointerDown,
 
     // Segments
     sortedSegments,
     selectedSegmentId,
+    selectedIds,
+    toggleRound: (id: string) => setSelectedSegmentId({ toggle: id }),
     setSelectedSegmentId,
     selectedSegment,
     allowOverlappingSegments,

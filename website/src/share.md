@@ -88,6 +88,8 @@ Summit Legacy/
   02 Lake.funscript
 ```
 
+![Lake.funscript lacks the 02 prefix. Rename it to 02 Lake.funscript to match 02 Lake.mp4.](images/legacy-pairs.svg)
+
 2. Upload folder to MEGA. Check sharing permissions and total size. Send folder link privately. Anyone with link and key can access shared files.
 3. Want exact board, checkpoints and rules? Send matching **Export .fplay** separately. Folder alone gives filename order.
 
@@ -102,6 +104,8 @@ Summit Legacy/
 4. Check matches and preview scripts before play. [Legacy examples](community.md).
 
 **Already linked MEGA files inside Fapland?** [Download sources](downloads.md) let recipients fetch mapped files. This needs working source links and exposes shared keys. For public website videos, keep original URLs and use web pack settings above.
+
+Sharing rounds without a board? [Export selected library entries](library.md#export-or-remove-selected-entries).
 
 ## Send an offline pack
 

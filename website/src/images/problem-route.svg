@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="283" viewBox="0 0 720 283" font-family="system-ui, sans-serif">
+<title>Where did playback fail?</title>
+<desc>Check a frozen local file, resolve a playlist reference or check the website video cache for an offline failure.</desc>
+<rect x="0" y="0" width="720" height="283" rx="15" fill="#19172b" stroke="none" stroke-width="2"/>
+<text x="24" y="36" fill="#f6f3ff" font-size="21" text-anchor="start" font-weight="700">Where did playback fail?</text>
+<rect x="25" y="118" width="181" height="42" rx="9" fill="#2b2744" stroke="#c8adff" stroke-width="2"/>
+<text x="115.5" y="146" fill="#c8adff" font-size="17" text-anchor="middle" font-weight="700">Preview Lake</text>
+<path d="M214 139H234V75H263M234 139H263M234 139V203H263" stroke="#c8c3de" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-dasharray="none"/>
+<rect x="263" y="54" width="206" height="42" rx="9" fill="#2b2744" stroke="#ffd08a" stroke-width="2"/>
+<text x="366" y="82" fill="#ffd08a" font-size="17" text-anchor="middle" font-weight="700">Freezes at 00:42</text>
+<path d="M476 75H501" stroke="#c8c3de" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-dasharray="none"/>
+<path d="M493 69l8 6 -8 6" stroke="#c8c3de" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-dasharray="none"/>
+<rect x="508" y="54" width="188" height="42" rx="9" fill="#2b2744" stroke="#88ead6" stroke-width="2"/>
+<text x="602" y="82" fill="#88ead6" font-size="17" text-anchor="middle" font-weight="700">Check file health</text>
+<rect x="263" y="118" width="206" height="42" rx="9" fill="#2b2744" stroke="#ffd08a" stroke-width="2"/>
+<text x="366" y="146" fill="#ffd08a" font-size="17" text-anchor="middle" font-weight="700">Plays outside Summit</text>
+<path d="M476 139H501" stroke="#c8c3de" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-dasharray="none"/>
+<path d="M493 133l8 6 -8 6" stroke="#c8c3de" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-dasharray="none"/>
+<rect x="508" y="118" width="188" height="42" rx="9" fill="#2b2744" stroke="#88ead6" stroke-width="2"/>
+<text x="602" y="146" fill="#88ead6" font-size="17" text-anchor="middle" font-weight="700">Resolve Missing</text>
+<rect x="263" y="182" width="206" height="42" rx="9" fill="#2b2744" stroke="#ffd08a" stroke-width="2"/>
+<text x="366" y="210" fill="#ffd08a" font-size="17" text-anchor="middle" font-weight="700">Only fails offline</text>
+<path d="M476 203H501" stroke="#c8c3de" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-dasharray="none"/>
+<path d="M493 197l8 6 -8 6" stroke="#c8c3de" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-dasharray="none"/>
+<rect x="508" y="182" width="188" height="42" rx="9" fill="#2b2744" stroke="#88ead6" stroke-width="2"/>
+<text x="602" y="210" fill="#88ead6" font-size="17" text-anchor="middle" font-weight="700">Check video cache</text>
+<text x="360" y="259" fill="#c8c3de" font-size="17" text-anchor="middle" font-weight="700">If Fapland fails before the menu opens, start in Recovery Mode.</text>
+</svg>

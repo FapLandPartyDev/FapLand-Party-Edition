@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="776" height="192" viewBox="0 0 776 192" font-family="system-ui,sans-serif" font-size="16" fill="#edeaff">
+  <title>Lake  /  Capture one failure</title>
+  <rect width="776" height="192" rx="15" fill="#19172b"/>
+  <text x="26" y="39" font-size="19" font-weight="700">Lake  /  Capture one failure</text>
+  <g transform="translate(18 62)">
+    <rect width="240" height="112" rx="12" fill="#88e4d3" fill-opacity=".09"/>
+    <rect x="14" y="13" width="26" height="4" rx="2" fill="#88e4d3"/>
+    <text x="14" y="44" font-weight="700" fill="#88e4d3">10:41</text>
+    <text x="14" y="72">Log Level · Debug</text>
+    <text x="14" y="94">Previous level · Off</text>
+  </g>
+  <g transform="translate(268 62)">
+    <rect width="240" height="112" rx="12" fill="#cab6ff" fill-opacity=".09"/>
+    <rect x="14" y="13" width="26" height="4" rx="2" fill="#cab6ff"/>
+    <text x="14" y="44" font-weight="700" fill="#cab6ff">10:42</text>
+    <text x="14" y="72">Preview Lake</text>
+    <text x="14" y="94">Freeze at 00:42</text>
+  </g>
+  <g transform="translate(518 62)">
+    <rect width="240" height="112" rx="12" fill="#ffd29b" fill-opacity=".09"/>
+    <rect x="14" y="13" width="26" height="4" rx="2" fill="#ffd29b"/>
+    <text x="14" y="44" font-weight="700" fill="#ffd29b">10:43</text>
+    <text x="14" y="72">Log Level · Off</text>
+    <text x="14" y="94">Save relevant lines</text>
+  </g>
+</svg>

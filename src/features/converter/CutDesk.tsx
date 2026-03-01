@@ -1,3 +1,4 @@
+import { createPortal } from "react-dom";
 import { defaultFilters } from "./sourceSearch";
 import { SourceFinder, type FinderScope } from "./SourceFinder";
 import { TimeField } from "./TimeField";
@@ -34,10 +35,10 @@ import { AutoDetectionPanel, pickAutoDetectionPanelProps } from "./AutoDetection
 import { CutTimeline, type TimelineControls } from "./CutTimeline";
 import { lowerBound, timecode } from "./cutTiming";
 import { useFilm } from "./useFilm";
-import { FilmFrame } from "./FilmFrame";
 import { CutViewer, type ViewerControls } from "./CutViewer";
 import { DEFAULT_ZOOM_PX_PER_SEC, type SegmentDraft, type SegmentType } from "./types";
-import { useSfwMode } from "../../hooks/useSfwMode";
+import { BeatSyncDialog } from "../rounds/library/dialogs/BeatSyncDialog";
+import { useSfwModeState } from "../../hooks/useSfwMode";
 import { abbreviateNsfwText } from "../../utils/sfwText";
 import "./cut.css";
 
@@ -63,18 +64,31 @@ export function CutDesk({
   const [finder, setFinder] = useState<FinderScope | null>(null);
   const [mode, setMode] = useState<Mode>("Cut");
   const [tab, setTab] = useState<Tab>(s.heroName ? "Round" : "Hero");
+  const [focusRound, setFocusRound] = useState(false);
+  const [expanded, setExpanded] = useState(false);
   const [loopId, setLoopId] = useState<string>();
   const [fps, setFps] = useState(30);
   const [pending, setPending] = useState<SegmentDraft[] | null>(null);
   const [filter, setFilter] = useState("");
   const help = useRef<HTMLDialogElement>(null);
-  const sfw = useSfwMode();
+  const { enabled: sfw, resolved } = useSfwModeState();
+  const [syncing, setSyncing] = useState(false);
   const safe = (text: string) => abbreviateNsfwText(text, sfw);
   const v = s.selectedSegment,
     rounds = s.sortedSegments;
-  const film = useFilm(s.getVideoSrc(s.videoUri), s.durationMs);
+  const src = s.getVideoSrc(s.videoUri);
+  const filmSrc =
+    resolved &&
+    !sfw &&
+    src &&
+    /^(app:\/\/media\/|file:|blob:)/.test(src) &&
+    !src.includes("transcode=")
+      ? src
+      : undefined;
+  const queue = useFilm(rounds.length ? filmSrc : undefined);
   const cut = v?.cutRanges.find((c) => c.id === s.selectedCutId) ?? v?.cutRanges[0];
   const join = mode === "Trim" ? cut : undefined;
+  const focused = focusRound && !join && s.selectedIds.size === 1 ? v : null;
   const loop = !!join && loopId === join.id;
   const setLoop = (on: boolean) => setLoopId(on ? join?.id : undefined);
   const confirm = pending === rounds && tab === "Hero" && s.deleteSourceRound;
@@ -257,6 +271,8 @@ export function CutDesk({
       slower: () => viewer.current?.speed(-1),
       faster: () => viewer.current?.speed(1),
       fullscreen: () => viewer.current?.fullscreen(),
+      ...(expanded ? { "clear-transient-state": () => viewer.current?.fullscreen() } : {}),
+      "play-pause": () => viewer.current?.playPause(),
       mute: () => viewer.current?.mute(),
       skip: () => {
         if (!join) s.setPreviewSkipsCuts(!s.previewSkipsCuts);
@@ -275,7 +291,7 @@ export function CutDesk({
       "zoom-out": () => timeline.current?.zoom(1 / 1.5),
       "zoom-reset": () => {
         timeline.current?.reset();
-        s.setZoomWithSfx(DEFAULT_ZOOM_PX_PER_SEC);
+        s.setTimelineZoom(DEFAULT_ZOOM_PX_PER_SEC);
       },
       overlap: () => s.setAllowOverlappingSegments(!s.allowOverlappingSegments),
       cycle: () => {
@@ -367,10 +383,10 @@ export function CutDesk({
       root.removeEventListener("wheel", cancel, true);
     };
   }, [mode]);
-  const queue = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     if (queue.current) return revealRound(queue.current);
-  }, [v?.id, mode, film.length]);
+  }, [v?.id, mode, filmSrc, queue]);
+  const count = s.selectedIds.size;
   const marks = s.markInMs !== null && s.markOutMs !== null;
   return (
     <main
@@ -496,7 +512,7 @@ export function CutDesk({
       <div className="cut-stage">
         <aside className="cut-bin">
           <div className="cut-bar">
-            <b>Rounds · {rounds.length}</b>
+            <b>{count > 1 ? count + " selected" : "Rounds · " + rounds.length}</b>
             <button
               title="Find in this edit · Ctrl/Cmd+Shift+F"
               aria-label="Find in this edit"
@@ -522,19 +538,21 @@ export function CutDesk({
                 key={r.id}
                 tabIndex={r.id === v?.id || (!v && i === 0) ? 0 : -1}
                 title={safe(r.customName || r.type) + " · " + timecode(kept(r))}
-                aria-pressed={r.id === v?.id}
-                onClick={() => selectRound(r.id)}
+                aria-pressed={s.selectedIds.has(r.id)}
+                onClick={(e) => {
+                  if (e.ctrlKey || e.metaKey) {
+                    s.toggleRound(r.id);
+                    setTab("Round");
+                  } else selectRound(r.id);
+                }}
               >
-                {film.length ? (
-                  <FilmFrame
-                    frame={
-                      film[
-                        Math.min(
-                          film.length - 1,
-                          Math.floor((r.startTimeMs / s.durationMs) * film.length)
-                        )
-                      ]
-                    }
+                {filmSrc ? (
+                  <canvas
+                    key={filmSrc + ":" + r.startTimeMs}
+                    data-at={r.startTimeMs}
+                    aria-hidden
+                    width={160}
+                    height={90}
                   />
                 ) : (
                   <Film />
@@ -566,6 +584,11 @@ export function CutDesk({
         </aside>
         <CutViewer
           ref={viewer}
+          expanded={expanded}
+          setExpanded={setExpanded}
+          focusRound={focusRound}
+          focused={focused}
+          setFocusRound={setFocusRound}
           s={s}
           join={join}
           loop={loop}
@@ -583,7 +606,38 @@ export function CutDesk({
           </div>
           <div className="cut-body" key={tab}>
             {tab === "Round" &&
-              (v ? (
+              (v && count > 1 ? (
+                <div className="cut-form">
+                  <b>{count} rounds selected</b>
+                  <button onClick={() => s.mergeSegmentWithNext(v.id)}>
+                    <Merge /> Merge selected
+                  </button>
+                  <small>
+                    Keep the earliest round’s details and all cut outs. Include the footage between
+                    rounds.
+                  </small>
+                  <label>
+                    Set type
+                    <select
+                      value=""
+                      onChange={(e) => s.setSegmentType(v.id, e.target.value as SegmentType)}
+                    >
+                      <option disabled value="">
+                        Choose type
+                      </option>
+                      {["Normal", "Interjection", "Cum"].map((type) => (
+                        <option value={type} key={type}>
+                          {safe(type)}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <button onClick={() => s.removeSegment(v.id)}>
+                    <Trash2 /> Delete selected
+                  </button>
+                  <button onClick={() => s.setSelectedSegmentId(v.id)}>Keep one selected</button>
+                </div>
+              ) : v ? (
                 <div className="cut-form" key={v.id}>
                   <div>
                     <input
@@ -754,6 +808,47 @@ export function CutDesk({
                   <FolderOpen /> Attach funscript
                 </button>
                 <button onClick={search}>Search EroScripts</button>
+                {s.funscriptUri && (
+                  <>
+                    <label>
+                      Script offset (ms)
+                      <input
+                        type="number"
+                        disabled={busy}
+                        min={-2000}
+                        max={2000}
+                        placeholder="Global"
+                        value={s.funscriptOffsetMs ?? ""}
+                        onChange={(e) =>
+                          s.editScript(
+                            e.target.value === ""
+                              ? null
+                              : Math.max(-2000, Math.min(2000, Math.round(e.target.valueAsNumber))),
+                            s.invertFunscript
+                          )
+                        }
+                      />
+                    </label>
+                    <small>Positive plays earlier. Leave blank for global timing.</small>
+                    <button
+                      disabled={busy || !/^(app:\/\/media\/|file:)/.test(s.videoUri)}
+                      title="Match a visible beat indicator in a local video"
+                      onClick={() => {
+                        s.videoRef.current?.pause();
+                        setSyncing(true);
+                      }}
+                    >
+                      Detect offset
+                    </button>
+                    <button
+                      disabled={busy}
+                      aria-pressed={s.invertFunscript}
+                      onClick={() => s.editScript(s.funscriptOffsetMs, !s.invertFunscript)}
+                    >
+                      Invert script
+                    </button>
+                  </>
+                )}
                 <button
                   disabled={!s.funscriptUri || busy}
                   onClick={() => void s.convertAttachedFunscriptToHardMode()}
@@ -853,7 +948,7 @@ export function CutDesk({
               <Split /> Split <kbd>K</kbd>
             </button>
             <button disabled={!v} onClick={() => v && s.mergeSegmentWithNext(v.id)}>
-              <Merge /> Merge <kbd>M</kbd>
+              <Merge /> Merge {count > 1 ? count : ""} <kbd>M</kbd>
             </button>
             <span className="cut-space" />
             <button
@@ -871,7 +966,12 @@ export function CutDesk({
       </div>
       <CutTimeline
         ref={timeline}
+        focused={focused}
         onScrub={() => setLoop(false)}
+        onToggleRound={(id) => {
+          s.toggleRound(id);
+          setTab("Round");
+        }}
         onRound={(round, gap) => {
           s.setSelectedSegmentId(round.id);
           setTab("Round");
@@ -883,8 +983,26 @@ export function CutDesk({
         previewDetection={tab === "Detect"}
         sfw={sfw}
         s={s}
-        film={mode === "Cut" ? film : []}
+        filmSrc={mode === "Cut" && s.durationMs ? filmSrc : undefined}
       />
+      {syncing &&
+        s.funscriptUri &&
+        createPortal(
+          <div role="dialog" aria-modal="true">
+            <BeatSyncDialog
+              videoUri={s.videoUri}
+              uri={s.funscriptUri}
+              inverted={s.invertFunscript}
+              offset={String(s.funscriptOffsetMs ?? "")}
+              onClose={() => setSyncing(false)}
+              onOffset={(offset) => {
+                s.editScript(offset, s.invertFunscript);
+                setSyncing(false);
+              }}
+            />
+          </div>,
+          document.body
+        )}
       <footer className="cut-bar">
         <span className="cut-sub">
           {s.sourceSummary} · {fps} fps
@@ -953,11 +1071,16 @@ export function CutDesk({
               lane. Trim edits apply immediately. Undo with Ctrl/Cmd + Z.
             </p>
             <p>
+              Select one round and turn on Pause at end beside Skip cuts. At the end, press Space to
+              replay the round. Use J and L to check nearby frames. F expands the viewer. Esc
+              returns to the timeline.
+            </p>
+            <p>
               Drag the ruler to mark a range and adjust its gold flags. Click a red gap to trim it.
-              Right-click for marks and overlapping rounds. Wheel to zoom, middle-drag or Shift +
-              wheel to pan. Snap aligns seeks and boundaries with nearby script points. Hold Alt to
-              bypass it. The script is read-only. Frame timing starts at 30 fps and adjusts during
-              playback.
+              Ctrl/Cmd-click rounds to merge, change type or delete together. Right-click for marks
+              and overlapping rounds. Wheel to zoom, middle-drag or Shift + wheel to pan. Snap
+              aligns seeks and boundaries with nearby script points. Hold Alt to bypass it. The
+              script is read-only. Frame timing starts at 30 fps and adjusts during playback.
             </p>
             <p>
               Drafts stay on this device. Save rounds to publish them to the playlist library. In a

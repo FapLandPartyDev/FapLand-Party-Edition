@@ -30,7 +30,7 @@ import {
   rangeAt,
   markOffsets,
 } from "./cutTiming";
-import { FilmFrame } from "./FilmFrame";
+import { FilmStrip } from "./FilmStrip";
 const palette = ["#437ba1", "#4db9cf", "#48d3ab", "#e6ce61", "#ff9958", "#ff625d"];
 function speed(a: FunscriptAction, b: FunscriptAction) {
   return Math.min(5, Math.floor((Math.abs(b.pos - a.pos) * 1000) / Math.max(1, b.at - a.at) / 48));
@@ -128,21 +128,25 @@ export type TimelineControls = {
 export function CutTimeline({
   ref,
   s,
-  film,
+  focused,
+  filmSrc,
   sfw,
   previewDetection,
   onRound,
+  onToggleRound,
   onScrub,
   onRange,
 }: {
   ref?: React.Ref<TimelineControls>;
   previewDetection: boolean;
+  onToggleRound: (id: string) => void;
   onRound: (round: SegmentDraft, gap?: string) => void;
   onRange: () => void;
   onScrub: () => void;
   sfw: boolean;
   s: ConverterState;
-  film: HTMLCanvasElement[];
+  focused?: SegmentDraft | null;
+  filmSrc?: string;
 }) {
   const {
     durationMs,
@@ -305,7 +309,7 @@ export function CutTimeline({
     const nextSpan = Math.min(duration, (width * 1000) / next);
     setCenter(ratio === undefined ? now : zoomCenter(start, span, nextSpan, ratio, duration));
     setFit(false);
-    s.setZoomWithSfx(next);
+    s.setTimelineZoom(next);
   };
   useImperativeHandle(ref, () => ({
     snap: () => setSnap((x) => !x),
@@ -383,6 +387,7 @@ export function CutTimeline({
       }
       return;
     }
+    if (Math.abs(delta) >= 3 && !s.videoRef.current?.paused) s.videoRef.current?.pause();
     if (d.kind === "range") {
       if (Math.abs(delta) < 3) {
         setPreview(null);
@@ -412,9 +417,12 @@ export function CutTimeline({
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     cancelAnimationFrame(revealFrame.current);
     setCenter(start + span / 2);
-    s.videoRef.current?.pause();
-    onScrub();
     const p = pointerAt(e, overview);
+    if (p.id && e.button === 0 && (e.ctrlKey || e.metaKey)) {
+      onToggleRound(p.id);
+      return;
+    }
+    onScrub();
     const target = e.target as HTMLElement;
     const seg = segments.find((v) => v.id === p.id);
     const edge = target.dataset.edge as "start" | "end" | undefined;
@@ -429,6 +437,7 @@ export function CutTimeline({
             : p.rule
               ? "range"
               : "scrub";
+    if (kind !== "scrub" && kind !== "range") s.videoRef.current?.pause();
     const origin =
       kind === "in"
         ? s.markInMs
@@ -626,7 +635,7 @@ export function CutTimeline({
           <div
             key={v.id}
             data-round={v.id}
-            className={"cut-mini " + (v.id === s.selectedSegmentId ? "chosen" : "")}
+            className={"cut-mini " + (s.selectedIds.has(v.id) ? "chosen" : "")}
             style={{ left: global(v.startTimeMs), width: global(v.endTimeMs - v.startTimeMs) }}
           >
             {i + 1}
@@ -641,6 +650,15 @@ export function CutTimeline({
               />
             ))}
           </div>
+        )}
+        {focused && (
+          <div
+            className="cut-focus-range"
+            style={{
+              left: global(focused.startTimeMs),
+              width: global(focused.endTimeMs - focused.startTimeMs),
+            }}
+          />
         )}
         <div className="cut-window" style={{ left: global(start), width: global(span) }} />
         {overview && hover !== null && (
@@ -787,7 +805,7 @@ export function CutTimeline({
                     "cut-band " +
                     (v.type === "Interjection" ? "interjection " : "") +
                     (((v.endTimeMs - v.startTimeMs) * width) / span < 32 ? "compact " : "") +
-                    (s.selectedSegmentId === v.id ? "chosen" : "")
+                    (s.selectedIds.has(v.id) ? "chosen" : "")
                   }
                   key={v.id}
                   data-round={v.id}
@@ -828,21 +846,15 @@ export function CutTimeline({
           )}
         </div>
         <div className="cut-media-tracks">
-          {film.length > 0 && (
-            <div className="cut-film">
-              {Array.from({ length: Math.ceil(width / 85) }, (_, i) => (
-                <FilmFrame
-                  key={i}
-                  frame={
-                    film[
-                      Math.floor(
-                        ((start + (span * i) / Math.ceil(width / 85)) / duration) * film.length
-                      )
-                    ]
-                  }
-                />
-              ))}
-            </div>
+          {filmSrc && (
+            <FilmStrip
+              key={filmSrc}
+              src={filmSrc}
+              start={start}
+              span={span}
+              width={width}
+              duration={duration}
+            />
           )}
           <div className="cut-plot">
             {!overview && hover !== null && position !== null && (
@@ -874,6 +886,15 @@ export function CutTimeline({
             />
           ))}
         </div>
+        {focused && (
+          <div
+            className="cut-focus-range"
+            style={{
+              ...pos(focused.startTimeMs),
+              width: ((focused.endTimeMs - focused.startTimeMs) * 100) / span + "%",
+            }}
+          />
+        )}
         {range && (
           <div
             className="cut-selection"

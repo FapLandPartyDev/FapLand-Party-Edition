@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="222" viewBox="0 0 720 222" font-family="system-ui, sans-serif">
+<title>Example  /  Add up one completed round</title>
+<desc>A completed normal round with one intermediary and one active anti-perk adds 155 base points.</desc>
+<rect x="0" y="0" width="720" height="222" rx="15" fill="#19172b" stroke="none" stroke-width="2"/>
+<text x="24" y="36" fill="#f6f3ff" font-size="21" text-anchor="start" font-weight="700">Example  /  Add up one completed round</text>
+<rect x="25" y="68" width="430" height="45" rx="5" fill="#88ead6" stroke="none" stroke-width="2"/>
+<text x="240" y="98" fill="#161426" font-size="20" text-anchor="middle" font-weight="700">100</text>
+<rect x="455" y="68" width="129" height="45" rx="5" fill="#c8adff" stroke="none" stroke-width="2"/>
+<text x="519.5" y="98" fill="#161426" font-size="20" text-anchor="middle" font-weight="700">30</text>
+<rect x="584" y="68" width="108" height="45" rx="5" fill="#ffd08a" stroke="none" stroke-width="2"/>
+<text x="638" y="98" fill="#161426" font-size="20" text-anchor="middle" font-weight="700">25</text>
+<rect x="27" y="140" width="14" height="14" rx="3" fill="#88ead6" stroke="none" stroke-width="2"/>
+<text x="51" y="153" fill="#88ead6" font-size="17" text-anchor="start" font-weight="500">Round</text>
+<rect x="248" y="140" width="14" height="14" rx="3" fill="#c8adff" stroke="none" stroke-width="2"/>
+<text x="272" y="153" fill="#c8adff" font-size="17" text-anchor="start" font-weight="500">Intermediary</text>
+<rect x="469" y="140" width="14" height="14" rx="3" fill="#ffd08a" stroke="none" stroke-width="2"/>
+<text x="493" y="153" fill="#ffd08a" font-size="17" text-anchor="start" font-weight="500">Active anti-perk</text>
+<text x="360" y="199" fill="#f6f3ff" font-size="19" text-anchor="middle" font-weight="700">100 + 30 + 25 = 155 base points</text>
+</svg>

@@ -62,7 +62,6 @@ vi.mock("../../utils/audio", () => ({
   playConverterSegmentAddSound: vi.fn(),
   playConverterSegmentDeleteSound: vi.fn(),
   playConverterValidationErrorSound: vi.fn(),
-  playConverterZoomSound: vi.fn(),
   playSelectSound: vi.fn(),
 }));
 
@@ -138,6 +137,75 @@ function deferred<T>() {
 describe("useConverterState", () => {
   const options = { minimumVideoLengthMinutes: 0, sourceRoundId: "", heroName: "" };
 
+  it("merges, changes type and deletes selections as single undo steps", async () => {
+    const { result } = renderHook(() => useConverterState(options));
+    await waitFor(() => expect(result.current.zoomPxPerSec).toBe(MIN_ZOOM_PX_PER_SEC));
+    act(() => result.current.setDurationMs(12000));
+    for (const start of [0, 3000, 6000, 9000]) {
+      act(() => {
+        result.current.setMarkInMs(start);
+        result.current.setMarkOutMs(start + 2000);
+      });
+      act(() => result.current.addSegmentFromMarks());
+    }
+    const [a, b, c, d] = result.current.sortedSegments;
+    function select() {
+      act(() => {
+        result.current.setSelectedSegmentId(c.id);
+        result.current.toggleRound(a.id);
+        result.current.toggleRound(b.id);
+      });
+    }
+    select();
+    act(() => result.current.mergeSegmentWithNext(c.id));
+    expect(result.current.sortedSegments).toMatchObject([
+      { id: a.id, startTimeMs: 0, endTimeMs: 8000 },
+      { id: d.id },
+    ]);
+    act(() => result.current.undo());
+    expect(result.current.sortedSegments).toHaveLength(4);
+    select();
+    act(() => result.current.toggleRound(b.id));
+    act(() => result.current.setSegmentType(c.id, "Interjection"));
+    expect(result.current.sortedSegments.map((r) => r.type)).toEqual([
+      "Interjection",
+      "Normal",
+      "Interjection",
+      "Normal",
+    ]);
+    act(() => result.current.removeSegment(c.id));
+    expect(result.current.sortedSegments.map((r) => r.id)).toEqual([b.id, d.id]);
+    act(() => result.current.undo());
+    expect(result.current.sortedSegments).toHaveLength(4);
+    act(() => result.current.undo());
+    expect(result.current.sortedSegments.every((r) => r.type === "Normal")).toBe(true);
+  });
+
+  it("previews and saves the source offset and inversion without modifying the script", async () => {
+    mocks.db.round.findInstalled.mockResolvedValue([
+      makeInstalledRound("lake", { endTime: 10000 }),
+    ]);
+    mocks.converterSaveSegments.mockResolvedValue({
+      removedSourceRound: false,
+      stats: { created: 1, updated: 0 },
+    });
+    const actions = [{ at: 500, pos: 20 }];
+    mocks.loadFunscriptTimeline.mockResolvedValueOnce({ actions });
+    const { result } = renderHook(() => useConverterState(options));
+    await act(async () => result.current.selectRoundAndEdit("lake"));
+    await act(async () => {
+      result.current.setDurationMs(10000);
+      result.current.attachEroScriptsFunscript("lake-script");
+    });
+    act(() => result.current.editScript(125, true));
+    expect(result.current.funscriptActions).toEqual([{ at: 375, pos: 80 }]);
+    expect(actions).toEqual([{ at: 500, pos: 20 }]);
+    await act(async () => result.current.saveConvertedRounds());
+    expect(mocks.converterSaveSegments.mock.calls.at(-1)?.[0].source).toMatchObject({
+      funscriptOffsetMs: 125,
+      invertFunscript: true,
+    });
+  });
   it("extracts a marked invasion with Shift+C as one undoable edit and saves both parts", async () => {
     mocks.db.round.findInstalled.mockResolvedValue([
       makeInstalledRound("lake", { endTime: 10000 }),

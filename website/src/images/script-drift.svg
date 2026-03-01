@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="290" viewBox="0 0 720 290" font-family="system-ui, sans-serif">
+<title>Compare three beats before choosing an offset</title>
+<desc>The top script is 80 ms late throughout. The bottom script drifts from 20 to 190 ms late, so one offset cannot align it.</desc>
+<rect x="0" y="0" width="720" height="290" rx="15" fill="#19172b" stroke="none" stroke-width="2"/>
+<text x="24" y="36" fill="#f6f3ff" font-size="21" text-anchor="start" font-weight="700">Compare three beats before choosing an offset</text>
+<text x="247" y="75" fill="#c8c3de" font-size="16" text-anchor="middle" font-weight="700">Start</text>
+<path d="M219 114h140" stroke="#675e82" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-dasharray="none"/>
+<path d="M247 100v28" stroke="#88ead6" stroke-width="4" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-dasharray="none"/>
+<circle cx="287" cy="114" r="7" fill="#ffd08a" stroke="none" stroke-width="2"/>
+<text x="275" y="146" fill="#ffd08a" font-size="15" text-anchor="middle" font-weight="700">+80 ms</text>
+<path d="M219 186h140" stroke="#675e82" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-dasharray="none"/>
+<path d="M247 172v28" stroke="#88ead6" stroke-width="4" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-dasharray="none"/>
+<circle cx="257" cy="186" r="7" fill="#ffd08a" stroke="none" stroke-width="2"/>
+<text x="275" y="218" fill="#ffd08a" font-size="15" text-anchor="middle" font-weight="700">+20 ms</text>
+<text x="417" y="75" fill="#c8c3de" font-size="16" text-anchor="middle" font-weight="700">Middle</text>
+<path d="M389 114h140" stroke="#675e82" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-dasharray="none"/>
+<path d="M417 100v28" stroke="#88ead6" stroke-width="4" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-dasharray="none"/>
+<circle cx="457" cy="114" r="7" fill="#ffd08a" stroke="none" stroke-width="2"/>
+<text x="445" y="146" fill="#ffd08a" font-size="15" text-anchor="middle" font-weight="700">+80 ms</text>
+<path d="M389 186h140" stroke="#675e82" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-dasharray="none"/>
+<path d="M417 172v28" stroke="#88ead6" stroke-width="4" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-dasharray="none"/>
+<circle cx="462" cy="186" r="7" fill="#ffd08a" stroke="none" stroke-width="2"/>
+<text x="445" y="218" fill="#ffd08a" font-size="15" text-anchor="middle" font-weight="700">+90 ms</text>
+<text x="587" y="75" fill="#c8c3de" font-size="16" text-anchor="middle" font-weight="700">End</text>
+<path d="M559 114h140" stroke="#675e82" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-dasharray="none"/>
+<path d="M587 100v28" stroke="#88ead6" stroke-width="4" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-dasharray="none"/>
+<circle cx="627" cy="114" r="7" fill="#ffd08a" stroke="none" stroke-width="2"/>
+<text x="615" y="146" fill="#ffd08a" font-size="15" text-anchor="middle" font-weight="700">+80 ms</text>
+<path d="M559 186h140" stroke="#675e82" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-dasharray="none"/>
+<path d="M587 172v28" stroke="#88ead6" stroke-width="4" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-dasharray="none"/>
+<circle cx="682" cy="186" r="7" fill="#ffd08a" stroke="none" stroke-width="2"/>
+<text x="615" y="218" fill="#ffd08a" font-size="15" text-anchor="middle" font-weight="700">+190 ms</text>
+<text x="23" y="119" fill="#c8adff" font-size="18" text-anchor="start" font-weight="500">Constant delay</text>
+<text x="23" y="191" fill="#c8adff" font-size="18" text-anchor="start" font-weight="500">Growing delay</text>
+<path d="M32 242v20" stroke="#88ead6" stroke-width="4" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-dasharray="none"/>
+<text x="46" y="258" fill="#88ead6" font-size="16" text-anchor="start" font-weight="500">Video beat</text>
+<circle cx="192" cy="252" r="7" fill="#ffd08a" stroke="none" stroke-width="2"/>
+<text x="209" y="258" fill="#ffd08a" font-size="16" text-anchor="start" font-weight="500">Script action</text>
+<text x="352" y="258" fill="#c8c3de" font-size="16" text-anchor="start" font-weight="500">One offset fits only the top row.</text>
+</svg>

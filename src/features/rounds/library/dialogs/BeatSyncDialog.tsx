@@ -29,13 +29,15 @@ export function BeatSyncDialog({
   offset,
   onClose,
   onApply,
+  onOffset,
 }: {
   videoUri: string;
   uri: string;
   inverted: boolean;
   offset: string;
   onClose: () => void;
-  onApply: (anchors: Anchor[], clearOffset: boolean) => void;
+  onOffset?: (offset: number) => void;
+  onApply?: (anchors: Anchor[], clearOffset: boolean) => void;
 }) {
   const { t } = useLingui();
   const video = useRef<HTMLVideoElement>(null);
@@ -149,15 +151,28 @@ export function BeatSyncDialog({
       size="lg"
       onClose={onClose}
       onSubmit={
-        result && !aligned
-          ? () =>
-              onApply(result.drift ? result.anchors : [{ at: 0, shift: result.shift }], clearOffset)
-          : undefined
+        result && onOffset
+          ? result.drift
+            ? undefined
+            : () => onOffset(-result.shift)
+          : result && !aligned && onApply
+            ? () =>
+                onApply(
+                  result.drift ? result.anchors : [{ at: 0, shift: result.shift }],
+                  clearOffset
+                )
+            : undefined
       }
-      submitLabel={t`Use correction in draft`}
+      submitLabel={
+        onOffset && result ? `Use offset ${signed(-result.shift)}` : t`Use correction in draft`
+      }
     >
       <div className="space-y-3 text-sm text-zinc-300">
-        <p>{t`Scrub to a beat. Click or drag the box to where dots hit or the indicator flashes. Use arrows to fine-tune or Shift + arrows for larger steps. Nothing changes until Save Round.`}</p>
+        <p>
+          {onOffset
+            ? "Place the box where the beat indicator flashes. Analyze timing to replace the source offset."
+            : t`Scrub to a beat. Click or drag the box to where dots hit or the indicator flashes. Use arrows to fine-tune or Shift + arrows for larger steps. Nothing changes until Save Round.`}
+        </p>
         <div
           className="mx-auto overflow-hidden rounded-xl bg-black"
           style={{ width: aspect ? `min(100%, ${aspect * (aspect < 1 ? 58 : 38)}vh)` : "100%" }}
@@ -350,7 +365,7 @@ export function BeatSyncDialog({
                   ? t`Funscript Offset: ${offset} ms.`
                   : t`Playback uses your global offset.`}
               </p>
-              {!aligned && !!Number(offset) && (
+              {!onOffset && !aligned && !!Number(offset) && (
                 <label className="flex items-center gap-2 rounded-lg bg-amber-400/10 p-2 text-amber-100">
                   <input
                     type="checkbox"
@@ -361,7 +376,12 @@ export function BeatSyncDialog({
                 </label>
               )}
               <Comparison result={result} preview={preview} />
-              {!aligned && <p>{t`Save Round to attach a new copy. Earlier files are kept.`}</p>}
+              {onOffset && result.drift && (
+                <p>Timing varies across the video. A single offset cannot correct it.</p>
+              )}
+              {!onOffset && !aligned && (
+                <p>{t`Save Round to attach a new copy. Earlier files are kept.`}</p>
+              )}
             </div>
           )}
         </div>

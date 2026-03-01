@@ -75,3 +75,17 @@ export function markOffsets(a: number | null, b: number | null, width: number) {
   const last = Math.max(bound(right - flag / 2), first + flag + 2);
   return a <= b ? [first - a, last - b] : [last - a, first - b];
 }
+
+// Anchor tiles to source time so playback scrolls existing frames between seeks.
+export function filmTiles(start: number, span: number, width: number, duration: number) {
+  const count = Math.max(1, Math.ceil(width / 85));
+  const step = span / count;
+  const first = Math.floor(start / step);
+  return Array.from({ length: count + 1 }, (_, i) => (first + i) * step)
+    .filter((at) => at < duration)
+    .map((at) => ({
+      at: Math.floor((at + Math.min(duration, at + step)) / 2),
+      left: ((at - start) * 100) / span,
+      width: 100 / count,
+    }));
+}

@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="776" height="192" viewBox="0 0 776 192" font-family="system-ui,sans-serif" font-size="16" fill="#edeaff">
+  <title>Lake  /  A gap in a local download</title>
+  <rect width="776" height="192" rx="15" fill="#19172b"/>
+  <text x="26" y="39" font-size="19" font-weight="700">Lake  /  A gap in a local download</text>
+  <g transform="translate(18 62)">
+    <rect width="240" height="112" rx="12" fill="#88e4d3" fill-opacity=".09"/>
+    <rect x="14" y="13" width="26" height="4" rx="2" fill="#88e4d3"/>
+    <text x="14" y="44" font-weight="700" fill="#88e4d3">00:42 to 00:46</text>
+    <text x="14" y="72">Damaged · patched</text>
+    <text x="14" y="94">Playback skips ahead</text>
+  </g>
+  <g transform="translate(268 62)">
+    <rect width="240" height="112" rx="12" fill="#cab6ff" fill-opacity=".09"/>
+    <rect x="14" y="13" width="26" height="4" rx="2" fill="#cab6ff"/>
+    <text x="14" y="44" font-weight="700" fill="#cab6ff">Complete the file</text>
+    <text x="14" y="72">Replace partial copy</text>
+    <text x="14" y="94">Choose Check again</text>
+  </g>
+  <g transform="translate(518 62)">
+    <rect width="240" height="112" rx="12" fill="#ffd29b" fill-opacity=".09"/>
+    <rect x="14" y="13" width="26" height="4" rx="2" fill="#ffd29b"/>
+    <text x="14" y="44" font-weight="700" fill="#ffd29b">Healthy</text>
+    <text x="14" y="72">Replay from 00:40</text>
+    <text x="14" y="94">Watch past 00:46</text>
+  </g>
+</svg>

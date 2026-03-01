@@ -55,6 +55,8 @@ export const converterRouter = router({
         source: z.object({
           videoUri: z.string().trim().min(1),
           funscriptUri: z.string().optional().nullable(),
+          funscriptOffsetMs: z.number().int().min(-2000).max(2000).nullish(),
+          invertFunscript: z.boolean().optional(),
           sourceRoundId: z.string().trim().min(1).optional().nullable(),
           sourceRoundIds: z.array(z.string().trim().min(1)).optional().nullable(),
           removeSourceRound: z.boolean().optional(),

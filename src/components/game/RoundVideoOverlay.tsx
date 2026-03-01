@@ -1,3 +1,4 @@
+import { RECOVERY_SAMPLE_INTERVAL_MS, type RoundRecovery } from "../../game/crashRecovery";
 import {
   memo,
   useCallback,
@@ -153,6 +154,7 @@ const DEFAULT_INTERMEDIARY_SELECTION = {
 } as const;
 
 export type RoundVideoOverlayProps = {
+  roundRecovery?: RoundRecovery;
   activeRound: ActiveRound | null;
   installedRounds: InstalledRound[];
   currentPlayer: PlayerState | undefined;
@@ -520,6 +522,7 @@ export function RoundVideoOverlay(props: RoundVideoOverlayProps) {
 }
 
 function RoundVideoOverlayBody({
+  roundRecovery,
   activeRound,
   installedRounds,
   currentPlayer,
@@ -985,7 +988,13 @@ function RoundVideoOverlayBody({
   const [missingMediaAutoCloseRemainingSec, setMissingMediaAutoCloseRemainingSec] = useState<
     number | null
   >(null);
-  const [playlistIndex, setPlaylistIndex] = useState(0);
+  const recoveryRef = useRef(roundRecovery?.initial);
+  const interruptionSeekRef = useRef<number | null>(null);
+  const recoveringVideoRef = useRef(false);
+  const [playlistIndex, setPlaylistIndex] = useState(() => {
+    const ids = [...new Set(activeRound?.playlistRoundIds ?? [])];
+    return Math.max(0, ids.indexOf(roundRecovery?.initial?.clipId ?? ""));
+  });
   const liveSyncKey = JSON.stringify([
     reportRoundKey,
     playlistIndex,
@@ -1125,7 +1134,7 @@ function RoundVideoOverlayBody({
   }, [activeRound?.fieldId, activeRound?.roundId]);
 
   useEffect(() => {
-    setPlaylistIndex(0);
+    if (!activeRound?.roundId) setPlaylistIndex(0);
     setHardModeFunscriptUri(null);
     setOverrideInvertFunscript(null);
   }, [activeRound?.fieldId, activeRound?.roundId]);
@@ -4313,14 +4322,24 @@ function RoundVideoOverlayBody({
     const roundKey = `${activeRound.roundId}:${activeRound.fieldId}:${activePlaylistRoundId ?? activeRound.roundId}:${resolvedMainResource.videoUri}`;
     if (initializedRoundKeyRef.current === roundKey) return;
     initializedRoundKeyRef.current = roundKey;
+    const recovery = recoveryRef.current;
+    recoveryRef.current = null;
+    recoveringVideoRef.current = Boolean(recovery);
+    const restoreTrigger = (saved: { id: string; atProgress: number; roundId: string }) => {
+      const resource = intermediaryResourcePool.find((item) => item.roundId === saved.roundId);
+      return resource ? [{ id: saved.id, atProgress: saved.atProgress, resource }] : [];
+    };
+    const interruption = recovery?.interruption;
+    const restoredTrigger = interruption && restoreTrigger(interruption)[0];
 
     sessionStartedAtRef.current = performance.now();
-    firedTriggersRef.current = new Set<string>();
+    firedTriggersRef.current = new Set(recovery?.fired);
     finishRequestedRef.current = false;
     needsMainWindowSeekRef.current = true;
 
     forceHandySyncMsRef.current = null;
-    pendingVideoSeekSecRef.current = null;
+    pendingVideoSeekSecRef.current = interruption?.resumeAtSec ?? recovery?.timeSec ?? null;
+    interruptionSeekRef.current = restoredTrigger && recovery ? recovery.timeSec : null;
     // A new round (even of the same video) starts with a fresh damage back-off; the known
     // damaged ranges of the file stay.
     damageResumeSyncPendingRef.current = false;
@@ -4336,9 +4355,17 @@ function RoundVideoOverlayBody({
     allowPauseRef.current = false;
     antiPerkCountAtRoundStartRef.current = currentPlayer?.antiPerks.length ?? 0;
 
-    setSegment({ kind: "main" });
+    setSegment(
+      restoredTrigger && interruption
+        ? {
+            kind: "intermediary",
+            trigger: restoredTrigger,
+            resumeAtSec: interruption.resumeAtSec,
+          }
+        : { kind: "main" }
+    );
     setStatus(t`Preparing round video...`);
-    activateVideoUri(resolvedMainResource.videoUri);
+    activateVideoUri(restoredTrigger?.resource.videoUri ?? resolvedMainResource.videoUri);
     setLoadingCountdown(null);
     setLoadingLabel("");
     setLoadingMedia([]);
@@ -4350,6 +4377,10 @@ function RoundVideoOverlayBody({
     lastFramePositionRef.current = null;
     lastFrameTimeMsRef.current = null;
 
+    if (recovery) {
+      setRandomIntermediaryQueue(recovery.queue.flatMap(restoreTrigger));
+      return;
+    }
     playRoundStartSound();
 
     if (
@@ -4580,6 +4611,66 @@ function RoundVideoOverlayBody({
     boardSequence,
     currentPlayer?.pendingIntensityCap,
     currentPlayer?.antiPerks,
+  ]);
+
+  useEffect(() => {
+    if (
+      !roundRecovery ||
+      !activeRound ||
+      !activePlaylistRoundId ||
+      !activeVideoUri ||
+      isIntermediaryScreenActive
+    )
+      return;
+    const describe = ({ id, atProgress, resource }: IntermediaryTrigger) => ({
+      id,
+      atProgress,
+      roundId: resource.roundId ?? "",
+    });
+    const queue = randomIntermediaryQueue.map(describe);
+    const interruption =
+      segment.kind === "intermediary"
+        ? { ...describe(segment.trigger), resumeAtSec: segment.resumeAtSec }
+        : null;
+    const initialVideo = interruption ? intermediaryVideoRef.current : mainVideoRef.current;
+    let timer: number | undefined;
+    const sample = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(sample, RECOVERY_SAMPLE_INTERVAL_MS);
+      const video = interruption ? intermediaryVideoRef.current : mainVideoRef.current;
+      if (
+        !video ||
+        video.readyState < HTMLMediaElement.HAVE_METADATA ||
+        video.seeking ||
+        video.ended ||
+        finishRequestedRef.current ||
+        (interruption ? interruptionSeekRef.current != null : needsMainWindowSeekRef.current)
+      )
+        return;
+      initialVideo?.removeEventListener("playing", sample);
+      roundRecovery.record({
+        clipId: activePlaylistRoundId,
+        timeSec: video.currentTime,
+        queue,
+        fired: [...firedTriggersRef.current],
+        interruption,
+      });
+    };
+    // The initial seek may still be pending when the source becomes active.
+    initialVideo?.addEventListener("playing", sample, { once: true });
+    sample();
+    return () => {
+      initialVideo?.removeEventListener("playing", sample);
+      window.clearTimeout(timer);
+    };
+  }, [
+    roundRecovery,
+    activeRound,
+    activePlaylistRoundId,
+    activeVideoUri,
+    isIntermediaryScreenActive,
+    segment,
+    randomIntermediaryQueue,
   ]);
 
   useEffect(() => {
@@ -5285,6 +5376,18 @@ function RoundVideoOverlayBody({
     const video = segment.kind === "main" ? mainVideoRef.current : intermediaryVideoRef.current;
     if (!video) return;
 
+    // Metadata can arrive before asynchronous source activation. Reloading here
+    // would undo the initial recovery seek made by onLoadedMetadata.
+    if (recoveringVideoRef.current) {
+      recoveringVideoRef.current = false;
+      if (
+        video.readyState >= HTMLMediaElement.HAVE_METADATA &&
+        (segment.kind === "main"
+          ? !needsMainWindowSeekRef.current
+          : interruptionSeekRef.current == null)
+      )
+        return;
+    }
     const pendingSeek = pendingVideoSeekSecRef.current;
     if (pendingSeek != null && segment.kind === "main") {
       if (video.readyState >= HTMLMediaElement.HAVE_METADATA) {
@@ -6685,7 +6788,13 @@ function RoundVideoOverlayBody({
                     segment.trigger.resource,
                     video.duration
                   );
-                  if (
+                  if (interruptionSeekRef.current != null) {
+                    video.currentTime = clampToPlaybackWindow(
+                      interruptionSeekRef.current,
+                      windowBounds
+                    );
+                    interruptionSeekRef.current = null;
+                  } else if (
                     video.currentTime <
                     windowBounds.startSec - INTERMEDIARY_WINDOW_SEEK_EPSILON_SEC
                   ) {

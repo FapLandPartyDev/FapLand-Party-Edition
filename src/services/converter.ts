@@ -10,6 +10,8 @@ export type SaveConverterSegmentsInput = {
   source: {
     videoUri: string;
     funscriptUri?: string | null;
+    funscriptOffsetMs?: number | null;
+    invertFunscript?: boolean;
     sourceRoundId?: string | null;
     sourceRoundIds?: string[] | null;
     removeSourceRound?: boolean;

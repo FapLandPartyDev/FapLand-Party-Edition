@@ -1,15 +1,23 @@
 # Automate board events
 
 ## Reward low funds once per visit
+An automation is a rule that runs when something happens. The **trigger** decides when to check, the **condition** decides who qualifies and the **actions** make the change. Here a player short of money gets enough for a 50-coin gate.
+
 1. Select an Event in **Build** and choose **＋ Automation**. This opens **Design → Automations**. To reopen a linked rule, select its name on the step. Name rule **Travel fund**. Enable.
 2. Set trigger `node.enter`. Add condition player money below 50.
 3. Add money adjustment +50. Add toast explaining reward. Set cooldown 10,000 ms to prevent immediate repeats.
-4. Test with 20, then 60. First balance becomes 70. Second stays 60.
+4. Test in separate runs with 20, 50 and 60 coins. Only 20 qualifies and becomes 70. Exactly 50 fails the “below 50” check. Place the Event before the fork so the player receives the money before choosing a road.
 
 ![Travel fund adds 50 coins to a balance of 20. The player sees 70.](images/automation-1.svg)
 
 ## Build other rules
-Start from template or blank rule. **Global** watches session. **Node** scopes rule to tile. Choose one trigger. Group conditions with all or any. Invert individual checks. Order actions. Set delay per step and cooldown per rule. Choose whether later steps continue on error. Stop after match to prevent later matching rules on same event.
+Start from a template or a blank rule. Use **Node** to watch one tile. Use **Global** for a rule that should respond anywhere in the session.
+
+- **All** requires every condition. With “money below 50” and “no shield,” a player with 20 coins and a shield fails. **Any** lets the same player qualify on money alone. Inverting one condition reverses just that check.
+- **Delay** makes an action wait. **Cooldown** limits how soon the rule can fire again. Travel fund pays immediately, then ignores repeat visits for ten seconds.
+- Put the reward before the message. If the reward fails, stop the remaining steps so players never see a false success message. Stop after a match if later rules should ignore the same event.
+
+![A second visit five seconds after Travel fund fires gives no reward. At 12 seconds the same balance qualifies again.](images/automation-clock.svg)
 
 | Trigger family | Events |
 |---|---|

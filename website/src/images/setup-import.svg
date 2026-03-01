@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="259" viewBox="0 0 720 259" font-family="system-ui, sans-serif">
+<title>Choose how to bring in your first round</title>
+<desc>Import one file, install a folder of clips or split a longer video in Round Converter.</desc>
+<rect x="0" y="0" width="720" height="259" rx="15" fill="#19172b" stroke="none" stroke-width="2"/>
+<text x="24" y="36" fill="#f6f3ff" font-size="21" text-anchor="start" font-weight="700">Choose how to bring in your first round</text>
+<rect x="26" y="65" width="78" height="40" rx="6" fill="#282341" stroke="#88ead6" stroke-width="2"/>
+<path d="M60 76l14 9 -14 9z" stroke="#88ead6" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" fill="#88ead6" stroke-dasharray="none"/>
+<text x="142" y="92" fill="#f6f3ff" font-size="18" text-anchor="start" font-weight="500">One video</text>
+<path d="M335 85H416" stroke="#c8c3de" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-dasharray="none"/>
+<path d="M408 79l8 6 -8 6" stroke="#c8c3de" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-dasharray="none"/>
+<rect x="429" y="64" width="264" height="42" rx="9" fill="#2b2744" stroke="#88ead6" stroke-width="2"/>
+<text x="561" y="92" fill="#88ead6" font-size="17" text-anchor="middle" font-weight="700">Import File</text>
+<rect x="38" y="119" width="78" height="40" rx="6" fill="#282341" stroke="#c8adff" stroke-width="2"/>
+<path d="M72 130l14 9 -14 9z" stroke="#c8adff" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" fill="#c8adff" stroke-dasharray="none"/>
+<rect x="32" y="124" width="78" height="40" rx="6" fill="#282341" stroke="#c8adff" stroke-width="2"/>
+<path d="M66 135l14 9 -14 9z" stroke="#c8adff" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" fill="#c8adff" stroke-dasharray="none"/>
+<rect x="26" y="129" width="78" height="40" rx="6" fill="#282341" stroke="#c8adff" stroke-width="2"/>
+<path d="M60 140l14 9 -14 9z" stroke="#c8adff" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" fill="#c8adff" stroke-dasharray="none"/>
+<text x="142" y="156" fill="#f6f3ff" font-size="18" text-anchor="start" font-weight="500">Several videos</text>
+<path d="M335 149H416" stroke="#c8c3de" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-dasharray="none"/>
+<path d="M408 143l8 6 -8 6" stroke="#c8c3de" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-dasharray="none"/>
+<rect x="429" y="128" width="264" height="42" rx="9" fill="#2b2744" stroke="#c8adff" stroke-width="2"/>
+<text x="561" y="156" fill="#c8adff" font-size="17" text-anchor="middle" font-weight="700">Install folder</text>
+<rect x="26" y="193" width="78" height="40" rx="6" fill="#282341" stroke="#ffd08a" stroke-width="2"/>
+<path d="M52 193v40M78 193v40" stroke="#ffd08a" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-dasharray="4 4"/>
+<text x="142" y="220" fill="#f6f3ff" font-size="18" text-anchor="start" font-weight="500">One long video</text>
+<path d="M335 213H416" stroke="#c8c3de" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-dasharray="none"/>
+<path d="M408 207l8 6 -8 6" stroke="#c8c3de" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-dasharray="none"/>
+<rect x="429" y="192" width="264" height="42" rx="9" fill="#2b2744" stroke="#ffd08a" stroke-width="2"/>
+<text x="561" y="220" fill="#ffd08a" font-size="17" text-anchor="middle" font-weight="700">Round Converter</text>
+</svg>

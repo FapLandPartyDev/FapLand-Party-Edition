@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="272" viewBox="0 0 720 272" font-family="system-ui, sans-serif">
+<title>Summit  /  Where can you save?</title>
+<desc>On Summit, Only Checkpoint allows a save at the rest on space 3. Everywhere also allows saves outside checkpoints.</desc>
+<rect x="0" y="0" width="720" height="272" rx="15" fill="#19172b" stroke="none" stroke-width="2"/>
+<text x="24" y="36" fill="#f6f3ff" font-size="21" text-anchor="start" font-weight="700">Summit  /  Where can you save?</text>
+<text x="264" y="79" fill="#c8c3de" font-size="16" text-anchor="middle" font-weight="700">Dawn</text>
+<text x="361" y="79" fill="#c8c3de" font-size="16" text-anchor="middle" font-weight="700">Lake</text>
+<rect x="415" y="53" width="86" height="174" rx="9" fill="#373050" stroke="none" stroke-width="2"/>
+<text x="458" y="79" fill="#ffd08a" font-size="16" text-anchor="middle" font-weight="700">Rest</text>
+<text x="555" y="79" fill="#c8c3de" font-size="16" text-anchor="middle" font-weight="700">Ridge</text>
+<text x="652" y="79" fill="#c8c3de" font-size="16" text-anchor="middle" font-weight="700">Peak</text>
+<text x="24" y="117" fill="#f6f3ff" font-size="18" text-anchor="start" font-weight="500">No Saves</text>
+<path d="M264 111h388" stroke="#5c5475" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-dasharray="none"/>
+<circle cx="264" cy="111" r="14" fill="#110f20" stroke="#776e93" stroke-width="2"/>
+<path d="M258 111h12" stroke="#c8c3de" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-dasharray="none"/>
+<circle cx="361" cy="111" r="14" fill="#110f20" stroke="#776e93" stroke-width="2"/>
+<path d="M355 111h12" stroke="#c8c3de" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-dasharray="none"/>
+<circle cx="458" cy="111" r="14" fill="#110f20" stroke="#776e93" stroke-width="2"/>
+<path d="M452 111h12" stroke="#c8c3de" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-dasharray="none"/>
+<circle cx="555" cy="111" r="14" fill="#110f20" stroke="#776e93" stroke-width="2"/>
+<path d="M549 111h12" stroke="#c8c3de" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-dasharray="none"/>
+<circle cx="652" cy="111" r="14" fill="#110f20" stroke="#776e93" stroke-width="2"/>
+<path d="M646 111h12" stroke="#c8c3de" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-dasharray="none"/>
+<text x="24" y="165" fill="#f6f3ff" font-size="18" text-anchor="start" font-weight="500">Only Checkpoint</text>
+<path d="M264 159h388" stroke="#5c5475" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-dasharray="none"/>
+<circle cx="264" cy="159" r="14" fill="#110f20" stroke="#776e93" stroke-width="2"/>
+<path d="M258 159h12" stroke="#c8c3de" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-dasharray="none"/>
+<circle cx="361" cy="159" r="14" fill="#110f20" stroke="#776e93" stroke-width="2"/>
+<path d="M355 159h12" stroke="#c8c3de" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-dasharray="none"/>
+<circle cx="458" cy="159" r="14" fill="#88ead6" stroke="#88ead6" stroke-width="2"/>
+<path d="M452 159l4 4 8 -9" stroke="#110f20" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-dasharray="none"/>
+<circle cx="555" cy="159" r="14" fill="#110f20" stroke="#776e93" stroke-width="2"/>
+<path d="M549 159h12" stroke="#c8c3de" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-dasharray="none"/>
+<circle cx="652" cy="159" r="14" fill="#110f20" stroke="#776e93" stroke-width="2"/>
+<path d="M646 159h12" stroke="#c8c3de" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-dasharray="none"/>
+<text x="24" y="213" fill="#f6f3ff" font-size="18" text-anchor="start" font-weight="500">Everywhere</text>
+<path d="M264 207h388" stroke="#5c5475" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-dasharray="none"/>
+<circle cx="264" cy="207" r="14" fill="#88ead6" stroke="#88ead6" stroke-width="2"/>
+<path d="M258 207l4 4 8 -9" stroke="#110f20" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-dasharray="none"/>
+<circle cx="361" cy="207" r="14" fill="#88ead6" stroke="#88ead6" stroke-width="2"/>
+<path d="M355 207l4 4 8 -9" stroke="#110f20" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-dasharray="none"/>
+<circle cx="458" cy="207" r="14" fill="#88ead6" stroke="#88ead6" stroke-width="2"/>
+<path d="M452 207l4 4 8 -9" stroke="#110f20" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-dasharray="none"/>
+<circle cx="555" cy="207" r="14" fill="#88ead6" stroke="#88ead6" stroke-width="2"/>
+<path d="M549 207l4 4 8 -9" stroke="#110f20" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-dasharray="none"/>
+<circle cx="652" cy="207" r="14" fill="#88ead6" stroke="#88ead6" stroke-width="2"/>
+<path d="M646 207l4 4 8 -9" stroke="#110f20" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-dasharray="none"/>
+<text x="360" y="254" fill="#c8c3de" font-size="16" text-anchor="middle" font-weight="700">Save on the board between rounds. Active videos disable Save Game.</text>
+</svg>

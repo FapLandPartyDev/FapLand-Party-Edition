@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="284" viewBox="0 0 720 284" font-family="system-ui, sans-serif">
+<title>One marked range  /  Two different edits</title>
+<desc>I and O mark five seconds. Enter creates a round from those seconds. C excludes them from the selected round.</desc>
+<rect x="0" y="0" width="720" height="284" rx="15" fill="#19172b" stroke="none" stroke-width="2"/>
+<text x="24" y="36" fill="#f6f3ff" font-size="21" text-anchor="start" font-weight="700">One marked range  /  Two different edits</text>
+<text x="333" y="73" fill="#ffd08a" font-size="16" text-anchor="middle" font-weight="700">I   00:20</text>
+<path d="M333 83V230" stroke="#ffd08a" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-dasharray="4 4"/>
+<text x="507" y="73" fill="#ffd08a" font-size="16" text-anchor="middle" font-weight="700">O   00:25</text>
+<path d="M507 83V230" stroke="#ffd08a" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-dasharray="4 4"/>
+<rect x="24" y="107" width="78" height="40" rx="6" fill="#110f20" stroke="#c8c3de" stroke-width="2"/>
+<text x="63" y="133" fill="#c8c3de" font-size="17" text-anchor="middle" font-weight="700">Enter</text>
+<text x="115" y="133" fill="#f6f3ff" font-size="18" text-anchor="start" font-weight="500">Create</text>
+<rect x="221" y="107" width="464" height="40" rx="9" fill="#332e4a" stroke="none" stroke-width="2"/>
+<rect x="333" y="107" width="174" height="40" rx="9" fill="#23514c" stroke="none" stroke-width="2"/>
+<text x="420" y="133" fill="#88ead6" font-size="16" text-anchor="middle" font-weight="700">New round</text>
+<rect x="24" y="184" width="78" height="40" rx="6" fill="#110f20" stroke="#c8c3de" stroke-width="2"/>
+<text x="63" y="210" fill="#c8c3de" font-size="17" text-anchor="middle" font-weight="700">C</text>
+<text x="115" y="210" fill="#f6f3ff" font-size="18" text-anchor="start" font-weight="500">Cut out</text>
+<rect x="221" y="184" width="464" height="40" rx="9" fill="#332e4a" stroke="none" stroke-width="2"/>
+<rect x="221" y="184" width="112" height="40" rx="9" fill="#23514c" stroke="none" stroke-width="2"/>
+<rect x="507" y="184" width="178" height="40" rx="9" fill="#23514c" stroke="none" stroke-width="2"/>
+<text x="420" y="210" fill="#ff9da7" font-size="16" text-anchor="middle" font-weight="700">Excluded</text>
+<text x="360" y="260" fill="#c8c3de" font-size="16" text-anchor="middle" font-weight="700">Use C inside the selected round to skip only the marked interval.</text>
+</svg>

@@ -1,6 +1,8 @@
 # Connect an AI client
 
-Use your own MCP client and model. Fapland provides the tools. Chat stays in your client.
+MCP stands for Model Context Protocol. It lets an AI client ask Fapland to read information or perform an action. You choose the client and model. Fapland supplies the tools.
+
+Choose **Streamable HTTP** if the client asks for a server URL. Choose **stdio** if it asks for a command and arguments. Both options need Fapland running. You only need one connection per client.
 
 **Local MCP has no authentication. Connected clients can read private data, change files, and control devices.** Use trusted clients only. Disconnect hardware before experiments. Use isolated demo library. Prompts cannot enforce permissions.
 
@@ -13,7 +15,7 @@ Use your own MCP client and model. Fapland provides the tools. Chat stays in you
 
 > Read fland://schemas/playlist via fland_read_resource. List board modes and save modes. Call no other tools.
 
-Look for board modes linear, graph and endless. Save modes are none, checkpoint and everywhere.
+Look for board modes linear, graph and endless. Save modes are none, checkpoint and everywhere. These come from the playlist schema, which describes the allowed fields and values. Seeing them confirms the client can reach Fapland without needing to list your personal playlists.
 
 ## Stdio-only clients
 Use Node.js 22.12+. Packaged bridge lives under `resources/mcp/`. Source checkout uses `scripts/mcp-stdio.mjs`. Replace example with absolute bridge path on client machine.
