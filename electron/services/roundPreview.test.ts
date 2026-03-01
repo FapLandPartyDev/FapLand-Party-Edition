@@ -82,17 +82,33 @@ describe("generateRoundPreviewImageDataUri", () => {
         "-frames:v",
         "1",
         "-vf",
-        "scale=480:-2",
+        "scale=480:-2:out_range=full,format=yuvj420p",
         "-q:v",
         "6",
         "-f",
         "image2pipe",
         "-vcodec",
         "mjpeg",
+        "-threads:v",
+        "1",
         "-",
       ],
       { lowPriority: true, timeoutMs: 15_000 }
     );
+  });
+
+  it("retries at the first frame if a local trim is past the end", async () => {
+    runCommandMock
+      .mockResolvedValueOnce({ stdout: Buffer.alloc(0) })
+      .mockResolvedValueOnce({ stdout: Buffer.from("poster") });
+    const result = await generateRoundPreviewImageDataUri({
+      videoUri: pathToFileURL(videoPath).href,
+      startTimeMs: 99_000,
+      background: true,
+    });
+    expect(result).toContain("data:image/jpeg");
+    expect(runCommandMock).toHaveBeenCalledTimes(2);
+    expect(runCommandMock.mock.calls[1][1]).toContain("0");
   });
 
   it("adds single-thread ffmpeg args only when the setting is enabled", async () => {

@@ -19,6 +19,31 @@ type GenerateRoundPreviewImageInput = {
   background?: boolean;
 };
 
+// Reuse the authenticated proxy for installed scenes without fetching the stream.
+export function stashScenePoster(videoUri: string | null): string | null {
+  if (!videoUri?.startsWith("app://external/stash?")) return null;
+  try {
+    const params = new URL(videoUri).searchParams;
+    const sourceId = params.get("sourceId");
+    const target = new URL(params.get("target") ?? "");
+    if (!sourceId || !/^https?:$/.test(target.protocol) || target.username || target.password)
+      return null;
+    if (!/\/scene\/\d+\/stream(?:[./].*)?$/i.test(target.pathname)) return null;
+    target.pathname = target.pathname.replace(
+      /(\/scene\/\d+)\/stream(?:[./].*)?$/i,
+      "$1/screenshot"
+    );
+    target.search = "";
+    target.hash = "";
+    return (
+      "app://external/stash?" +
+      new URLSearchParams({ sourceId, purpose: "image", target: target.href })
+    );
+  } catch {
+    return null;
+  }
+}
+
 function normalizeTimestampMs(value: number | null | undefined): number | null {
   if (typeof value !== "number" || !Number.isFinite(value)) return null;
   const rounded = Math.floor(value);
@@ -96,20 +121,29 @@ export async function generateRoundPreviewImageDataUri(
       "-frames:v",
       "1",
       "-vf",
-      `scale=${PREVIEW_IMAGE_WIDTH}:-2`,
+      `scale=${PREVIEW_IMAGE_WIDTH}:-2:out_range=full,format=yuvj420p`,
       "-q:v",
       `${PREVIEW_JPEG_QUALITY}`,
       "-f",
       "image2pipe",
       "-vcodec",
       "mjpeg",
+      "-threads:v",
+      "1",
       "-",
     ];
-    const { stdout } = await runCommand(binaries.ffmpegPath, args, {
-      lowPriority: true,
-      timeoutMs: 15_000,
-    });
+    const extract = () =>
+      runCommand(binaries.ffmpegPath, args, {
+        lowPriority: true,
+        timeoutMs: 15_000,
+      });
 
+    let { stdout } = await extract();
+    // A short file or an obsolete trim can put the requested frame past EOF.
+    if (!stdout.length && timestampMs > 0 && fromLocalMediaUri(input.videoUri)) {
+      args[args.indexOf("-ss") + 1] = "0";
+      ({ stdout } = await extract());
+    }
     if (stdout.length === 0) return null;
     return `data:image/jpeg;base64,${stdout.toString("base64")}`;
   } catch {

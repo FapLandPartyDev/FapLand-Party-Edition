@@ -117,6 +117,22 @@ describe("DeferredImage", () => {
     expect(imageB.getAttribute("src")).toBe("/preview-b.jpg");
   });
 
+  it("keeps a replacement URL deferred when a card changes during scrolling", async () => {
+    const view = render(<DeferredImage src="/first.jpg" alt="poster" />);
+    await act(async () => {
+      IntersectionObserverMock.instances[0]?.triggerIntersecting();
+      vi.runAllTimers();
+      flushNextAnimationFrame();
+    });
+    const image = screen.getByAltText("poster");
+    expect(image.getAttribute("src")).toBe("/first.jpg");
+    const writes = vi.spyOn(image, "setAttribute");
+    view.rerender(<DeferredImage src="/second.jpg" alt="poster" suspended />);
+    expect(writes).not.toHaveBeenCalledWith("src", "/second.jpg");
+    expect(image.getAttribute("src")).toBeNull();
+    writes.mockRestore();
+  });
+
   it("does not attach the image source while suspended", async () => {
     const view = render(<DeferredImage src="/preview-a.jpg" alt="preview-a" suspended />);
     const image = screen.getByAltText("preview-a");

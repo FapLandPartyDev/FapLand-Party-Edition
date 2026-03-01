@@ -60,7 +60,8 @@ export function useVisibleRoundAssets({
         ? fetchedCardAssetsState.entries
         : new Map<string, InstalledRoundCardAssets>();
     for (const [roundId, entry] of fetchedEntries) {
-      next.set(roundId, entry);
+      // A repair may finish in the cache while scrolling cancels this view’s update.
+      if (!next.get(roundId)?.previewImage) next.set(roundId, entry);
     }
     return next;
   }, [

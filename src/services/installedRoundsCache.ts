@@ -340,7 +340,9 @@ export async function loadInstalledRoundPreviewImage(
     !entry.previewVideoUri ||
     !(
       entry.previewVideoUri.startsWith("app://media/") ||
-      entry.previewVideoUri.startsWith("file://")
+      entry.previewVideoUri.startsWith("file://") ||
+      (entry.websiteVideoCacheStatus === "cached" &&
+        entry.previewVideoUri.startsWith("app://external/web-url?"))
     )
   ) {
     return entry;

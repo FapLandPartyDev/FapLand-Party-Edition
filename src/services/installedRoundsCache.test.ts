@@ -65,6 +65,22 @@ describe("installedRoundsCache", () => {
     vi.clearAllMocks();
   });
 
+  it("only requests website image repair once the video is cached", async () => {
+    const entry = {
+      roundId: "web",
+      previewImage: null,
+      previewVideoUri: "app://external/web-url?target=https%3A%2F%2Fexample.com",
+      websiteVideoCacheStatus: "cached" as const,
+      primaryResourceId: "resource",
+    };
+    await loadInstalledRoundPreviewImage({ ...entry, websiteVideoCacheStatus: "pending" });
+    expect(mocks.getInstalledRoundPreviewImage).not.toHaveBeenCalled();
+    mocks.getInstalledRoundCardAssets.mockResolvedValueOnce([entry]);
+    await getInstalledRoundCardAssetsCached([entry.roundId]);
+    mocks.getInstalledRoundPreviewImage.mockResolvedValueOnce("thumbnail");
+    expect((await loadInstalledRoundPreviewImage(entry)).previewImage).toBe("thumbnail");
+  });
+
   it("caches repaired thumbnails and leaves invalidated entries untouched", async () => {
     const entry = {
       roundId: "repair",

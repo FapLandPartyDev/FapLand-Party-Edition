@@ -73,13 +73,15 @@ import {
 import {
   generateRoundPreviewImageDataUri,
   generateQueuedRoundPreviewImageDataUri,
+  stashScenePoster,
 } from "../../services/roundPreview";
-import { isLocalMediaUri } from "../../services/localMedia";
+import { isLocalMediaUri, toLocalMediaUri } from "../../services/localMedia";
 import { clearPlayableVideoCache } from "../../services/playableVideo";
 import {
   clearWebsiteVideoCache,
   ensureWebsiteVideoCached,
   getAllWebsiteVideoDownloadProgresses,
+  getCachedWebsiteVideoLocalPath,
   getWebsiteVideoCacheState,
   getWebsiteVideoDownloadProgress,
   getWebsiteVideoTargetUrl,
@@ -3333,7 +3335,7 @@ export const dbRouter = router({
               entry.id,
               {
                 roundId: entry.id,
-                previewImage: entry.previewImage ?? null,
+                previewImage: entry.previewImage || stashScenePoster(previewVideoUri),
                 previewVideoUri,
                 websiteVideoCacheStatus,
                 primaryResourceId: primaryResource?.id ?? null,
@@ -3368,9 +3370,14 @@ export const dbRouter = router({
         funscriptUri: null,
       }).videoUri;
       // Do not start network downloads or remote probing just to render a card.
-      if (!videoUri || !isLocalMediaUri(videoUri)) return null;
+      if (!videoUri) return null;
+      const cachedPath = videoUri.startsWith("app://external/web-url?")
+        ? await getCachedWebsiteVideoLocalPath(videoUri)
+        : null;
+      const localUri = cachedPath ? toLocalMediaUri(cachedPath) : videoUri;
+      if (!isLocalMediaUri(localUri)) return null;
       const image = await generateQueuedRoundPreviewImageDataUri({
-        videoUri,
+        videoUri: localUri,
         startTimeMs: entry.startTime,
         endTimeMs: entry.endTime,
       });

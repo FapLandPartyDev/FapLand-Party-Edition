@@ -120,6 +120,30 @@ describe("useVisibleRoundAssets", () => {
     expect(result.current.cardAssetsByRoundId.get(entry.roundId)?.previewImage).toBe("repaired");
   });
 
+  it("does not cover a thumbnail repaired during scrolling with a stale blank entry", async () => {
+    const blank = { roundId: "one", previewImage: null };
+    mocks.peekInstalledRoundCardAssetsCached.mockReturnValue([]);
+    mocks.getInstalledRoundCardAssetsCached.mockResolvedValue([blank]);
+    const { result, rerender } = renderHook(
+      (visibleRoundIds: string[]) =>
+        useVisibleRoundAssets({
+          visibleRoundIds,
+          selectedRoundId: null,
+          includeDisabled: false,
+          isScrolling: false,
+        }),
+      { initialProps: ["one"] }
+    );
+    await act(async () => {
+      await vi.runAllTimersAsync();
+    });
+    mocks.peekInstalledRoundCardAssetsCached.mockReturnValue([
+      { ...blank, previewImage: "finished" },
+    ]);
+    rerender(["one"]);
+    expect(result.current.cardAssetsByRoundId.get("one")?.previewImage).toBe("finished");
+  });
+
   it("loads visible previews in batches of four", async () => {
     mocks.peekInstalledRoundCardAssetsCached.mockReturnValue([]);
     mocks.getInstalledRoundCardAssetsCached.mockResolvedValue([]);

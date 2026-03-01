@@ -50,11 +50,10 @@ export const DeferredImage = memo(function DeferredImage({
   ...imgProps
 }: DeferredImageProps) {
   const imageRef = useRef<HTMLImageElement | null>(null);
-  const [shouldAttachSource, setShouldAttachSource] = useState(false);
-
-  useEffect(() => {
-    setShouldAttachSource(false);
-  }, [src]);
+  // Bind activation to the actual URL. A recycled card must not attach its
+  // next image for one render before the suspension effect runs.
+  const [attachedSrc, setAttachedSrc] = useState<string | null>(null);
+  const shouldAttachSource = attachedSrc === src;
 
   useEffect(() => {
     const image = imageRef.current;
@@ -77,7 +76,7 @@ export const DeferredImage = memo(function DeferredImage({
       if (cancelled) return;
       removeQueuedActivation = enqueueActivation(() => {
         if (!cancelled) {
-          setShouldAttachSource(true);
+          setAttachedSrc(src);
         }
       });
     };
@@ -126,7 +125,7 @@ export const DeferredImage = memo(function DeferredImage({
       }
       removeQueuedActivation?.();
     };
-  }, [activationPriority, rootMargin, shouldAttachSource, suspended]);
+  }, [activationPriority, rootMargin, shouldAttachSource, src, suspended]);
 
   return (
     <img

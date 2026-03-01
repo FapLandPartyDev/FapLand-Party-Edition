@@ -12,7 +12,8 @@ const { generateQueuedRoundPreviewImageDataUriMock } = vi.hoisted(() => ({
   generateQueuedRoundPreviewImageDataUriMock: vi.fn(async (): Promise<string | null> => null),
 }));
 
-vi.mock("../../services/roundPreview", () => ({
+vi.mock("../../services/roundPreview", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../services/roundPreview")>()),
   generateQueuedRoundPreviewImageDataUri: generateQueuedRoundPreviewImageDataUriMock,
   generateRoundPreviewImageDataUri: vi.fn(async () => null),
 }));
@@ -164,6 +165,7 @@ vi.mock("../../services/acquisition", () => ({
 }));
 
 vi.mock("../../services/webVideo", () => ({
+  getCachedWebsiteVideoLocalPath: vi.fn(async () => "/tmp/cached.mp4"),
   clearWebsiteVideoCache: clearWebsiteVideoCacheMock,
   getWebsiteVideoCacheState: getWebsiteVideoCacheStateMock,
   getWebsiteVideoTargetUrl: vi.fn((uri: string) => {
@@ -3016,18 +3018,51 @@ describe("dbRouter local highscore and multiplayer cache", () => {
     expect(getWebsiteVideoCacheStateMock).not.toHaveBeenCalled();
   });
 
+  it("uses the authenticated scene screenshot for a missing Stash poster", async () => {
+    const caller = createRendererCaller();
+    const params = new URLSearchParams({
+      sourceId: "test",
+      purpose: "video",
+      target: "https://example.com/api/scene/42/stream.mp4?token=private",
+    });
+    resourcesByIdRef.get("resource-1")!.videoUri = "app://external/stash?" + params;
+    const [card] = await caller.getInstalledRoundCardAssets({ roundIds: ["round-1"] });
+    const poster = new URL(card.previewImage!);
+    expect(poster.host).toBe("external");
+    expect(Object.fromEntries(poster.searchParams)).toEqual({
+      sourceId: "test",
+      purpose: "image",
+      target: "https://example.com/api/scene/42/screenshot",
+    });
+  });
+
   it("repairs and persists a missing local preview on demand", async () => {
     const caller = createRendererCaller();
-    generateQueuedRoundPreviewImageDataUriMock.mockResolvedValueOnce("data:image/jpeg;base64,repaired");
+    generateQueuedRoundPreviewImageDataUriMock.mockResolvedValueOnce(
+      "data:image/jpeg;base64,repaired"
+    );
     const result = await caller.getInstalledRoundPreviewImage({ roundId: "round-1" });
     expect(result).toBe("data:image/jpeg;base64,repaired");
     expect(generateQueuedRoundPreviewImageDataUriMock).toHaveBeenCalledWith({
-      videoUri: "file:///tmp/round-1.mp4", startTimeMs: 1000, endTimeMs: 5000,
+      videoUri: "file:///tmp/round-1.mp4",
+      startTimeMs: 1000,
+      endTimeMs: 5000,
     });
     expect(roundsByIdRef.get("round-1")?.previewImage).toBe(result);
     generateQueuedRoundPreviewImageDataUriMock.mockClear();
     expect(await caller.getInstalledRoundPreviewImage({ roundId: "round-1" })).toBe(result);
     expect(generateQueuedRoundPreviewImageDataUriMock).not.toHaveBeenCalled();
+  });
+
+  it("repairs a website thumbnail using only its downloaded video", async () => {
+    const caller = createRendererCaller();
+    resourcesByIdRef.get("resource-1")!.videoUri =
+      "app://external/web-url?target=https%3A%2F%2Fexample.com";
+    generateQueuedRoundPreviewImageDataUriMock.mockResolvedValueOnce("poster");
+    expect(await caller.getInstalledRoundPreviewImage({ roundId: "round-1" })).toBe("poster");
+    expect(generateQueuedRoundPreviewImageDataUriMock).toHaveBeenLastCalledWith(
+      expect.objectContaining({ videoUri: expect.stringMatching(/^app:\/\/media\/.*cached.mp4$/) })
+    );
   });
 
   it("does not extract remote or disabled preview resources", async () => {

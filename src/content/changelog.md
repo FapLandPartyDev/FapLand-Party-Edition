@@ -1,5 +1,13 @@
 # What's New
 
+## v0.6.43
+
+### Fixed
+
+- Installed Rounds now shows missing Stash screenshots and rebuilds missing thumbnails from local or cached videos, even when the saved preview time falls past the end.
+
+---
+
 ## v0.6.42
 
 ### Added
