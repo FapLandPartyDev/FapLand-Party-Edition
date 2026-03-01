@@ -160,6 +160,7 @@ vi.mock("../globalHandyOverlayControls", () => ({
 }));
 
 vi.mock("../../services/haptics/runtime", () => ({
+  HAPTICS_SESSION_RENEW_MARGIN_MS: 30_000,
   createHapticsSession: vi.fn(),
   disconnectHapticsSession: vi.fn(async () => undefined),
   pauseHapticsPlayback: vi.fn(),
@@ -2016,6 +2017,45 @@ describe("RoundVideoOverlay", () => {
 
     await startRound();
     expect(handyRuntime.sendHapticsSync).toHaveBeenCalled();
+  });
+
+  it("keeps playing with a still valid session while its renewal is pending", async () => {
+    mocks.handy.provider = "multifunplayer";
+    mocks.handy.connected = true;
+    mocks.playback.loadFunscriptTimeline.mockResolvedValue({
+      actions: [
+        { at: 0, pos: 10 },
+        { at: 30_000, pos: 90 },
+      ],
+    });
+    mocks.playback.getFunscriptPositionAtMs.mockReturnValue(10);
+    // The first session is already inside the renewal margin; the renewal never finishes.
+    const expiring = { ...createAnyHapticsSession(), expiresAtMs: Date.now() + 20_000 };
+    vi.mocked(handyRuntime.createHapticsSession)
+      .mockResolvedValueOnce(expiring)
+      .mockReturnValueOnce(new Promise(() => undefined));
+    vi.mocked(handyRuntime.sendHapticsSync).mockResolvedValue(undefined);
+    const { container } = renderOverlay({
+      installedRounds: [createInstalledRound("round-1", "/script.funscript")],
+    });
+    const video = await waitFor(() => {
+      const candidate = container.querySelector("video");
+      expect(candidate).not.toBeNull();
+      return candidate as HTMLVideoElement;
+    });
+    primeVideoElement(video);
+    fireEvent.loadedMetadata(video);
+
+    await waitFor(() => {
+      expect(handyRuntime.createHapticsSession).toHaveBeenCalledTimes(2);
+      expect(vi.mocked(handyRuntime.sendHapticsSync).mock.calls.length).toBeGreaterThan(2);
+    });
+    expect(vi.mocked(handyRuntime.createHapticsSession).mock.calls[1]?.[1]).toBe(expiring);
+    for (const [, session] of vi.mocked(handyRuntime.sendHapticsSync).mock.calls) {
+      expect(session).toBe(expiring);
+    }
+    expect(mocks.handy.setSyncStatus).toHaveBeenLastCalledWith({ synced: true, error: null });
+    expect(screen.queryByText("Waiting For Device Sync")).toBeNull();
   });
 
   it("does not mark TheHandy synced if manual stop is enabled while bootstrap sync is in flight", async () => {

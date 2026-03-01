@@ -38,6 +38,14 @@ export type HapticsGroupSession = {
   sessions: Map<string, AnyHapticsSession>;
 };
 
+/** Sessions are renewed this long before they expire. */
+export const HAPTICS_SESSION_RENEW_MARGIN_MS = 30_000;
+/** A group retries devices that could not connect about this often. */
+const GROUP_RETRY_MS = 60_000;
+
+const closedGroups = new WeakSet<HapticsGroupSession>();
+const busyDevices = new WeakMap<AnyHapticsSession, Promise<unknown>>();
+
 function assertMatchingProvider(config: HapticsConnectionConfig, session: HapticsSession): void {
   if (config.provider !== session.provider) {
     throw new Error("Haptics session provider does not match active provider.");
@@ -64,31 +72,35 @@ export async function verifyHapticsConnection(
   return getAdapter(config.provider).verifyConnection(config);
 }
 
+/**
+ * A renewed group keeps the sessions of its healthy devices, so only the
+ * others reconnect and an external player keeps its loaded script.
+ */
 export async function createHapticsSession(
-  config: HapticsTargetConfig
+  config: HapticsTargetConfig,
+  previous?: AnyHapticsSession | null
 ): Promise<AnyHapticsSession> {
   if (config.provider === "group") {
-    const results = await Promise.allSettled(
-      config.devices.map(async (device) => ({
-        id: device.id,
-        session: await createHapticsSession(device.config),
-      }))
+    const reusable = previous?.provider === "group" ? previous.sessions : null;
+    const group: HapticsGroupSession = { provider: "group", expiresAtMs: 0, sessions: new Map() };
+    await runGroup(
+      config.devices.map(async (device) => {
+        const current = reusable?.get(device.id);
+        const session =
+          current && current.expiresAtMs - Date.now() > HAPTICS_SESSION_RENEW_MARGIN_MS
+            ? current
+            : await createHapticsSession(device.config);
+        // A slow device joins the group after it started playing.
+        if (closedGroups.has(group)) void disconnectHapticsSession(device.config, session);
+        else group.sessions.set(device.id, session);
+      })
     );
-    const sessions = new Map<string, AnyHapticsSession>();
-    for (const result of results) {
-      if (result.status === "fulfilled") sessions.set(result.value.id, result.value.session);
+    const expirations = [...group.sessions.values()].map((session) => session.expiresAtMs);
+    if (group.sessions.size < config.devices.length) {
+      expirations.push(Date.now() + GROUP_RETRY_MS + HAPTICS_SESSION_RENEW_MARGIN_MS);
     }
-    if (sessions.size === 0 && config.devices.length > 0) {
-      throw new Error(settledErrors(results).join("; "));
-    }
-    return {
-      provider: "group",
-      expiresAtMs: Math.min(
-        ...[...sessions.values()].map((session) => session.expiresAtMs),
-        Date.now() + 60_000
-      ),
-      sessions,
-    };
+    group.expiresAtMs = Math.min(...expirations);
+    return group;
   }
   return getAdapter(config.provider).createSession(config);
 }
@@ -103,15 +115,42 @@ function groupEntries(
   });
 }
 
+/**
+ * Resolves as soon as one device succeeded, so an unreachable device cannot
+ * hold back the others; it finishes on its own. Fails when every device failed.
+ */
 async function runGroup<T>(
   tasks: Array<Promise<T>>,
   emptyMessage = "No connected haptics devices."
 ): Promise<T> {
   if (tasks.length === 0) throw new Error(emptyMessage);
-  const results = await Promise.allSettled(tasks);
-  const first = results.find((result) => result.status === "fulfilled");
-  if (first) return first.value;
-  throw new Error(settledErrors(results).join("; "));
+  return new Promise<T>((resolve, reject) => {
+    const failures: FanOutResult[] = [];
+    let failed = 0;
+    tasks.forEach((task, index) => {
+      task.then(resolve, (reason: unknown) => {
+        failures[index] = { status: "rejected", reason };
+        if (++failed === tasks.length) reject(new Error(settledErrors(failures).join("; ")));
+      });
+    });
+  });
+}
+
+/** A device still answering an earlier call skips this one while another device takes it. */
+function callIdleDevices<T>(
+  entries: Array<{ target: HapticsDeviceTarget; session: AnyHapticsSession }>,
+  call: (entry: { target: HapticsDeviceTarget; session: AnyHapticsSession }) => Promise<T>
+): Array<Promise<T>> {
+  const idle = entries.filter(({ session }) => !busyDevices.has(session));
+  return (idle.length > 0 ? idle : entries).map((entry) => {
+    const task = call(entry);
+    busyDevices.set(entry.session, task);
+    const release = () => {
+      if (busyDevices.get(entry.session) === task) busyDevices.delete(entry.session);
+    };
+    task.then(release, release);
+    return task;
+  });
 }
 
 export async function preloadHapticsScript(
@@ -123,7 +162,7 @@ export async function preloadHapticsScript(
 ): Promise<void> {
   if (config.provider === "group" && session.provider === "group") {
     await runGroup(
-      groupEntries(config, session).map(({ target, session: child }) =>
+      callIdleDevices(groupEntries(config, session), ({ target, session: child }) =>
         preloadHapticsScript(target.config, child, sourceId, actions, skipToMs + target.offsetMs)
       )
     );
@@ -153,9 +192,9 @@ export async function sendHapticsSync(
   options?: HapticsSyncOptions
 ): Promise<void> {
   if (config.provider === "group" && session.provider === "group") {
-    // The first successful device in the configured order drives the overlay.
+    // The first device to succeed drives the overlay.
     const synced = await runGroup(
-      groupEntries(config, session).map(async ({ target, session: child }) => {
+      callIdleDevices(groupEntries(config, session), async ({ target, session: child }) => {
         await sendHapticsSync(
           target.config,
           child,
@@ -280,6 +319,7 @@ export async function disconnectHapticsSession(
 ): Promise<void> {
   if (!session) return;
   if (config.provider === "group" && session.provider === "group") {
+    closedGroups.add(session);
     await runGroup(
       groupEntries(config, session).map(({ target, session: child }) =>
         disconnectHapticsSession(target.config, child)

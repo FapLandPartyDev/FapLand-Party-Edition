@@ -179,4 +179,56 @@ describe("multi-device haptics runtime", () => {
       sendHapticsSync(group, session, 500, 1, "script", [{ at: 0, pos: 50 }])
     ).rejects.toThrow("Handy offline");
   });
+
+  it("does not wait for an unreachable device once another device synced", async () => {
+    const session = await createHapticsSession(group);
+    mocks.handy.sendSync.mockReturnValue(new Promise(() => undefined));
+    const actions = [{ at: 0, pos: 50 }];
+
+    await expect(sendHapticsSync(group, session, 500, 1, "script", actions)).resolves.toBe(
+      undefined
+    );
+    await expect(sendHapticsSync(group, session, 750, 1, "script", actions)).resolves.toBe(
+      undefined
+    );
+
+    // The unreachable device is not sent more commands while it still owes an answer.
+    expect(mocks.handy.sendSync).toHaveBeenCalledTimes(1);
+    expect(mocks.intiface.sendSync).toHaveBeenCalledTimes(2);
+  });
+
+  it("starts with the first ready device and lets a slow device join later", async () => {
+    let connectHandy!: (session: unknown) => void;
+    mocks.handy.createSession.mockReturnValueOnce(
+      new Promise((resolve) => (connectHandy = resolve))
+    );
+
+    const session = await createHapticsSession(group);
+    expect(session.provider === "group" && [...session.sessions.keys()]).toEqual(["vibrator"]);
+    expect(session.expiresAtMs).toBeLessThanOrEqual(Date.now() + 90_000);
+
+    connectHandy({ provider: "thehandy", expiresAtMs: Date.now() + 3_600_000 });
+    await vi.waitFor(() => {
+      expect(session.provider === "group" && session.sessions.has("handy")).toBe(true);
+    });
+  });
+
+  it("keeps healthy device sessions when the group is renewed", async () => {
+    mocks.handy.createSession.mockRejectedValueOnce(new Error("Handy offline"));
+    const first = await createHapticsSession(group);
+    const vibrator = first.provider === "group" ? first.sessions.get("vibrator") : undefined;
+    mocks.intiface.createSession.mockClear();
+    mocks.handy.createSession.mockResolvedValueOnce({
+      provider: "thehandy",
+      expiresAtMs: Date.now() + 3_600_000,
+    });
+
+    const renewed = await createHapticsSession(group, first);
+    await vi.waitFor(() => {
+      expect(renewed.provider === "group" && renewed.sessions.size).toBe(2);
+    });
+
+    expect(mocks.intiface.createSession).not.toHaveBeenCalled();
+    expect(renewed.provider === "group" && renewed.sessions.get("vibrator")).toBe(vibrator);
+  });
 });

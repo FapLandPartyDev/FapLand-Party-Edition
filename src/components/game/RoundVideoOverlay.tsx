@@ -42,6 +42,7 @@ import {
 import {
   createHapticsSession,
   disconnectHapticsSession,
+  HAPTICS_SESSION_RENEW_MARGIN_MS,
   pauseHapticsPlayback,
   preloadHapticsScript,
   resumeHapticsPlayback,
@@ -217,7 +218,6 @@ const LOADING_MEDIA_FADE_MS = 900;
 const EMPTY_HAPTICS_DEVICE_TARGETS: HapticsDeviceTarget[] = [];
 const HANDY_PUSH_INTERVAL_MS = 60;
 const INTIFACE_PUSH_INTERVAL_MS = 10;
-const HANDY_REAUTH_MARGIN_MS = 30_000;
 const HANDY_SYNC_STALE_MS = 4_000;
 const MAIN_WINDOW_SEEK_EPSILON_SEC = 0.05;
 const MAIN_WINDOW_END_TOLERANCE_SEC = 0.04;
@@ -1751,18 +1751,22 @@ export function RoundVideoOverlay({
     await handyTeardownPromiseRef.current.catch(() => undefined);
     const now = Date.now();
     const existing = handySessionRef.current;
-    if (existing && existing.expiresAtMs - now > HANDY_REAUTH_MARGIN_MS) {
+    if (existing && existing.expiresAtMs - now > HAPTICS_SESSION_RENEW_MARGIN_MS) {
       return existing;
     }
+    // A session that is still valid keeps playing while its renewal runs.
+    const current = existing && existing.expiresAtMs > now ? existing : null;
     if (handyInitPromiseRef.current) {
-      return handyInitPromiseRef.current;
+      return current ?? handyInitPromiseRef.current;
     }
 
-    setHandySyncState("connecting");
-    setHandySyncError(null);
+    if (!current) {
+      setHandySyncState("connecting");
+      setHandySyncError(null);
+    }
 
     const generation = handySessionGenerationRef.current;
-    const initPromise = createHapticsSession(hapticsConfig)
+    const initPromise = createHapticsSession(hapticsConfig, existing)
       .then((session) => {
         if (handySessionGenerationRef.current !== generation) {
           // Session creation only obtains credentials and samples server time;
@@ -1787,7 +1791,7 @@ export function RoundVideoOverlay({
       });
 
     handyInitPromiseRef.current = initPromise;
-    return initPromise;
+    return current ?? initPromise;
   }, [handyConnected, hapticsConfig, hasRequiredHapticsConnection, resetHandySync]);
 
   const createActiveAntiPerkSequenceUi = useCallback(

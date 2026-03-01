@@ -1,5 +1,17 @@
 # What's New
 
+## v0.6.33
+
+### Added
+
+- **Funlink is public** — Funlink, the discovery protocol FapLand uses to offer a one-click connection to MultiFunPlayer and RustyFunPlayer, is now openly published with its specification, the `ofs-ws-extended` device protocol and libraries for several languages. Other players and games can use it to find FapLand and connect without typing ports or URLs. See [github.com/FapLandPartyDev/funlink](https://github.com/FapLandPartyDev/funlink).
+
+### Fixed
+
+- **Several devices at once** — with more than one haptics device connected, a round starts as soon as the first device is ready and a slower device joins when it connects. A device that stops answering no longer holds back the others, and the devices that work keep playing while the connection is renewed.
+
+---
+
 ## v0.6.32-beta.9
 
 ### Changed
