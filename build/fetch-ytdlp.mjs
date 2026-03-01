@@ -40,6 +40,8 @@ async function fetchLatestReleaseConfig() {
     headers: {
       Accept: "application/vnd.github+json",
       "User-Agent": "f-land-build-fetch-ytdlp",
+      // Unauthenticated API calls share a 60/hour limit per runner IP and fail often in CI.
+      ...(process.env.GITHUB_TOKEN ? { Authorization: `Bearer ${process.env.GITHUB_TOKEN}` } : {}),
     },
   });
   if (!response.ok) {

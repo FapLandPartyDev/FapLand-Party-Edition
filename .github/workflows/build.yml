@@ -61,6 +61,8 @@ jobs:
 
       - name: Refresh yt-dlp to latest release
         run: npm run prepare:ytdlp:latest
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Prepare FFmpeg
         run: npm run prepare:ffmpeg
@@ -97,7 +99,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.ref_name }}
-          draft: true
+          draft: ${{ !contains(github.ref_name, '-') }}
           prerelease: ${{ contains(github.ref_name, '-') }}
           body_path: release-notes.md
           generate_release_notes: false
