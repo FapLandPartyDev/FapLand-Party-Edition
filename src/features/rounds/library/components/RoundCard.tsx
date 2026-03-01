@@ -1,3 +1,4 @@
+import { PrimeBadges } from "../../../prime-tags/PrimeTags";
 import { memo, useCallback, useEffect, useRef, useState, type MouseEvent } from "react";
 import { useLingui } from "@lingui/react/macro";
 import type { InstalledRoundCardAssets, VideoDownloadProgress } from "@/services/db";
@@ -348,6 +349,7 @@ export const RoundCard = memo(function RoundCard({
             {roundLabel ? titleParts.head : displayName}
           </h2>
         </div>
+        <PrimeBadges rounds={[round]} />
         <div className="mt-1 flex items-center justify-between gap-2 text-[11px] text-zinc-500">
           <span className="min-w-0 truncate">
             {roundLabel && (

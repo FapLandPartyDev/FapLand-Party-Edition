@@ -19,7 +19,7 @@ const actions = Array.from({ length: 200 }, (_, i) => ({
   pos: i % 2 ? 100 : 0,
 }));
 const hits = actions.filter((a) => a.pos === 0 && a.at > 0 && a.at < 12000).map((a) => a.at + 60);
-function setup(roundOffsetMs = 0) {
+function setup(roundOffsetMs = 0, videoUri = "file:///test.mp4") {
   const video = document.createElement("video");
   Object.defineProperties(video, {
     duration: { value: 50 },
@@ -37,7 +37,7 @@ function setup(roundOffsetMs = 0) {
       toolbarSlot={toolbarSlot}
       roundOffsetMs={roundOffsetMs}
       video={{ current: video }}
-      videoUri="file:///test.mp4"
+      videoUri={videoUri}
       actions={actions}
       visible
       onCorrection={apply}
@@ -146,6 +146,7 @@ it("keeps keyboard navigation in the controls through placement and undo", async
   expect(document.activeElement).toBe(screen.getByText("Hide"));
   expect(screen.getByRole("combobox").closest("[data-live-sync-control]")).toBeTruthy();
   fireEvent.click(screen.getByText("Hide"));
+  expect(screen.getByText("Live sync · 60 ms later")).toBeTruthy();
   expect(document.activeElement).toBe(screen.getByTitle("Live sync · 60 ms later"));
   fireEvent.click(document.activeElement!);
   expect(document.activeElement).toBe(screen.getByText("Hide"));
@@ -243,4 +244,42 @@ it("narrows the live search without decoding again and cancels draft changes", a
   fireEvent.change(slider(), { target: { value: "100" } });
   fireEvent.click(screen.getByText("Cancel"));
   expect(slider().getAttribute("aria-valuetext")).toBe("±500 ms");
+});
+
+it("tracks the playing stream without a file scan and releases the detector on stop", async () => {
+  let frame!: VideoFrameRequestCallback;
+  const pixels = new Uint8ClampedArray(64);
+  const cancelFrame = vi.fn();
+  const context = vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
+    drawImage: vi.fn(),
+    getImageData: () => ({ data: pixels }),
+  } as unknown as ReturnType<HTMLCanvasElement["getContext"]>);
+  try {
+    const { video, apply } = setup(0, "app://external/stash?sourceId=test");
+    expect(screen.getByText(/Keep playing while live sync/)).toBeTruthy();
+    Object.defineProperties(video, {
+      readyState: { value: 4 },
+      requestVideoFrameCallback: {
+        value: (callback: VideoFrameRequestCallback) => {
+          frame = callback;
+          return 42;
+        },
+      },
+      cancelVideoFrameCallback: { value: cancelFrame },
+    });
+    fireEvent.click(screen.getByText("Scan again"));
+    act(() => {
+      for (let ms = 0; ms < 8000; ms += 20) {
+        pixels.fill(hits.some((at) => ms >= at - 40 && ms < at + 40) ? 255 : 0);
+        frame(0, { mediaTime: ms / 1000 } as VideoFrameCallbackMetadata);
+      }
+    });
+    await waitFor(() => expect(apply).toHaveBeenLastCalledWith(-60));
+    expect(query).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText("Stop and undo live sync"));
+    expect(cancelFrame).toHaveBeenCalledWith(42);
+    expect(apply).toHaveBeenLastCalledWith(0);
+  } finally {
+    context.mockRestore();
+  }
 });

@@ -366,3 +366,19 @@ describe("Playlist Workshop round filters", () => {
     ).toEqual(["beta"]);
   });
 });
+
+it("combines any selected prime category with ordinary tag filters", () => {
+  const rounds = [
+    makeRound("a", { hero: { tags: ["Fap Hero"] }, tags: ["synth"] }),
+    makeRound("b", { tags: ["COCK_HERO", "synth"] }),
+    makeRound("c", { tags: ["cockhero"] }),
+    makeRound("d", { tags: ["synth"] }),
+  ];
+  const filters = {
+    ...createInclusiveWorkshopRoundFilters(),
+    primeTags: ["faphero", "cockhero"],
+    tags: ["synth"],
+  };
+  expect(filterWorkshopRounds({ rounds, query: "", filters })).toEqual(rounds.slice(0, 2));
+  expect(countActiveWorkshopRoundFilters(filters)).toBe(3);
+});

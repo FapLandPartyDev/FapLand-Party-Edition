@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useLingui } from "@lingui/react/macro";
 
 type ShelfHeaderProps = {
+  primeBadges?: React.ReactNode;
   eyebrow: string;
   name: string;
   roundCount: number;
@@ -18,6 +19,7 @@ type ShelfHeaderProps = {
 };
 
 function ShelfHeader({
+  primeBadges,
   eyebrow,
   name,
   roundCount,
@@ -78,6 +80,7 @@ function ShelfHeader({
           <h2 className="truncate text-base font-bold tracking-tight text-zinc-100">{name}</h2>
         </div>
         <span className="round-library-count-badge">{roundCount}</span>
+        {primeBadges}
         {badge && <span className="round-library-hard-mode-badge">{badge}</span>}
         {status && <span className="truncate text-[10px] text-amber-300/70">{status}</span>}
       </button>
@@ -116,6 +119,7 @@ function ShelfHeader({
 }
 
 export function HeroGroupHeader({
+  primeBadges,
   heroName,
   roundCount,
   pendingCacheCount,
@@ -141,6 +145,7 @@ export function HeroGroupHeader({
   selected,
   onToggleSelection,
 }: {
+  primeBadges?: React.ReactNode;
   heroName: string;
   roundCount: number;
   pendingCacheCount: number;
@@ -171,6 +176,7 @@ export function HeroGroupHeader({
   return (
     <ShelfHeader
       eyebrow={t`Hero collection`}
+      primeBadges={primeBadges}
       name={heroName}
       roundCount={roundCount}
       expanded={expanded}

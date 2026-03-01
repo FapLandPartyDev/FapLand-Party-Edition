@@ -59,6 +59,7 @@ import {
   type RoundOverlayOptionsAction,
 } from "./RoundVideoOverlay";
 import { buildGameplayRoundVideoOverlayProps } from "./buildRoundVideoOverlayProps";
+import { FinalRoundChoice } from "./FinalRoundChoice";
 import { LiveRoundStartTransition } from "./LiveRoundStartTransition";
 import { getPerkIconGlyph } from "./PerkIcon";
 import { InventoryDockButton } from "./InventoryDockButton";
@@ -1900,6 +1901,7 @@ export const GameScene = memo(function GameScene({
     pathChoiceRemainingMs,
     handleRoll,
     handleStartQueuedRound,
+    handleFinalRoundChoice,
     handleCompleteRound,
     handleSelectPathEdge,
     handleSelectPerk,
@@ -2886,6 +2888,7 @@ export const GameScene = memo(function GameScene({
         handleHandyManualToggle();
         return;
       }
+      if (getAnimPhase()?.kind === "finalRoundChoice") return;
       // While Options or a confirmation is open, only Escape (and the Ctrl+W safety stop
       // above) reach the game; gameplay and device shortcuts are paused.
       if (
@@ -3008,6 +3011,7 @@ export const GameScene = memo(function GameScene({
       window.removeEventListener("keydown", onKeyDown);
     };
   }, [
+    getAnimPhase,
     cancelBoardFinishConfirmation,
     handleHandyManualToggle,
     handleHandyOffsetAdjust,
@@ -5122,6 +5126,7 @@ export const GameScene = memo(function GameScene({
               diceResultReveal: i18n._({ id: "hud.phase.result", message: "RESULT" }),
               movingToken: i18n._({ id: "hud.phase.travel", message: "TRAVEL" }),
               landingEffect: i18n._({ id: "hud.phase.landing", message: "LANDING" }),
+              finalRoundChoice: i18n._({ id: "hud.phase.finalChoice", message: "FINAL ROUND" }),
               roundCountdown: i18n._({ id: "hud.phase.countdown", message: "COUNTDOWN" }),
               perkReveal: i18n._({ id: "hud.phase.perk", message: "PERK" }),
             };
@@ -5797,7 +5802,8 @@ export const GameScene = memo(function GameScene({
   useEffect(() => {
     deviceSequenceActiveRef.current = Boolean(boardAntiPerkSequence || idleBoardSequence);
   }, [boardAntiPerkSequence, idleBoardSequence]);
-  const isRoundCountdown = animPhase.kind === "roundCountdown";
+  const isRoundCountdown =
+    animPhase.kind === "roundCountdown" || animPhase.kind === "finalRoundChoice";
   const boardOpacity = roundPreviewState.loading
     ? 0.24
     : roundPreviewState.active
@@ -5844,6 +5850,15 @@ export const GameScene = memo(function GameScene({
           transition: "opacity 260ms ease, filter 260ms ease, transform 260ms ease",
         }}
       />
+      {animPhase.kind === "finalRoundChoice" && (
+        <FinalRoundChoice
+          rounds={animPhase.rounds}
+          onChoose={handleFinalRoundChoice}
+          getAnimPhase={getAnimPhase}
+          subscribeAnimPhase={subscribeAnimPhase}
+          controller={shouldShowControllerPrompts}
+        />
+      )}
       {animPhase.kind === "roundCountdown" && (
         <LiveRoundStartTransition
           getAnimPhase={getAnimPhase}

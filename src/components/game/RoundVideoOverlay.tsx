@@ -6395,7 +6395,10 @@ function RoundVideoOverlayBody({
               playsInline
               preload="auto"
               tabIndex={-1}
-              src={resolvedMainVideoSrc}
+              crossOrigin={isResolvedMainVideoRemote ? "anonymous" : undefined}
+              src={resolvedMainVideoSrc && /^https?:\/\//i.test(resolvedMainVideoSrc)
+                ? "app://external/web-url?target=" + encodeURIComponent(resolvedMainVideoSrc)
+                : resolvedMainVideoSrc}
               onContextMenu={(event) => event.preventDefault()}
               onError={() => {
                 recordVideoDiagnosticEvent("error", {
@@ -7111,7 +7114,7 @@ function RoundVideoOverlayBody({
             !pendingCumRoundSummary &&
             hasUsableActiveTimeline &&
             timeline &&
-            isLocalFileVideoUri(resolvedMainResource?.videoUri) && (
+            resolvedMainResource?.videoUri && (
               <LiveBeatSync
                 key={liveSyncKey}
                 toolbarSlot={beatSyncSlot}

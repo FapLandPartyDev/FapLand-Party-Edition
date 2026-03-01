@@ -1,3 +1,5 @@
+import { matchesPrimeTag, tagKey } from "../../prime-tags/primeTagModel";
+import { PrimeBadges, PrimeTagFilter } from "../../prime-tags/PrimeTags";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useNavigate } from "@tanstack/react-router";
 import {
@@ -270,6 +272,7 @@ export function InstalledRoundsPage({
   const [searchScope, setSearchScope] = useState<SearchScope>(search.searchScope ?? "all");
   const [typeFilter, setTypeFilter] = useState<TypeFilter>("all");
   const [scriptFilter, setScriptFilter] = useState<ScriptFilter>("all");
+  const [primeTags, setPrimeTags] = useState<string[]>([]);
   const [tagFilter, setTagFilter] = useState<MetadataFilter>("all");
   const [actorFilter, setActorFilter] = useState<MetadataFilter>("all");
   const [libraryFilter, setLibraryFilter] = useState<MetadataFilter>("all");
@@ -329,7 +332,9 @@ export function InstalledRoundsPage({
   const filteredRounds = useMemo(
     () =>
       filterAndSortRounds({
-        indexedRounds,
+        indexedRounds: primeTags.length
+          ? indexedRounds.filter(({ round }) => primeTags.some((key) => matchesPrimeTag(round, key)))
+          : indexedRounds,
         query: deferredQuery,
         searchScope,
         typeFilter,
@@ -346,6 +351,7 @@ export function InstalledRoundsPage({
       actorFilter,
       deferredQuery,
       indexedRounds,
+      primeTags,
       libraryFilter,
       scriptFilter,
       searchScope,
@@ -415,6 +421,7 @@ export function InstalledRoundsPage({
     searchScope !== "all" ||
     typeFilter !== "all" ||
     scriptFilter !== "all" ||
+    primeTags.length > 0 ||
     tagFilter !== "all" ||
     actorFilter !== "all" ||
     libraryFilter !== "all" ||
@@ -427,6 +434,7 @@ export function InstalledRoundsPage({
     Number(searchScope !== "all") +
     Number(typeFilter !== "all") +
     Number(scriptFilter !== "all") +
+    primeTags.length +
     Number(tagFilter !== "all") +
     Number(actorFilter !== "all") +
     Number(libraryFilter !== "all") +
@@ -1038,6 +1046,13 @@ export function InstalledRoundsPage({
   const confirmBulkTagsEdit = useCallback(async () => {
     if (!bulkTagsDialog || selectedRoundIds.size === 0 || isSavingEdit) return;
     const tags = parseTagsInput(bulkTagsDialog.tagsText);
+    // Bulk removal uses exact database strings, including legacy spaced hero tags.
+    if (bulkTagsDialog.mode === "remove") {
+      const keys = new Set(tags.map(tagKey));
+      for (const tag of metadataOptions.tags) {
+        if (keys.has(tagKey(tag)) && !tags.includes(tag)) tags.push(tag);
+      }
+    }
     if (tags.length === 0) {
       showToast(t`Enter at least one tag.`, "error");
       return;
@@ -1061,7 +1076,7 @@ export function InstalledRoundsPage({
     } finally {
       setIsSavingEdit(false);
     }
-  }, [bulkTagsDialog, isSavingEdit, refreshLibrary, selectedRoundIds, showToast, t]);
+  }, [bulkTagsDialog, isSavingEdit, metadataOptions.tags, refreshLibrary, selectedRoundIds, showToast, t]);
 
   const buildActiveFilterContext = useCallback((): string[] => {
     const context: string[] = [];
@@ -2245,6 +2260,8 @@ export function InstalledRoundsPage({
                   setTypeFilter={setTypeFilter}
                   scriptFilter={scriptFilter}
                   setScriptFilter={setScriptFilter}
+                  primeTags={primeTags}
+                  setPrimeTags={setPrimeTags}
                   tagFilter={tagFilter}
                   setTagFilter={setTagFilter}
                   actorFilter={actorFilter}
@@ -2912,6 +2929,9 @@ function RoundInspector({
           />
         )}
 
+        <div className="mt-4 empty:hidden">
+          <PrimeBadges rounds={[round]} />
+        </div>
         {round.tags.length > 0 && (
           <div className="mt-4 flex flex-wrap gap-1.5">
             {round.tags.map((tag) => (
@@ -3046,6 +3066,8 @@ type LibrarySectionProps = {
   setTypeFilter: (v: TypeFilter) => void;
   scriptFilter: ScriptFilter;
   setScriptFilter: (v: ScriptFilter) => void;
+  primeTags: string[];
+  setPrimeTags: (tags: string[]) => void;
   tagFilter: MetadataFilter;
   setTagFilter: (v: MetadataFilter) => void;
   actorFilter: MetadataFilter;
@@ -3142,6 +3164,8 @@ function LibrarySectionContent(props: LibrarySectionProps) {
     setTypeFilter,
     scriptFilter,
     setScriptFilter,
+    primeTags,
+    setPrimeTags,
     tagFilter,
     setTagFilter,
     actorFilter,
@@ -3722,6 +3746,7 @@ function LibrarySectionContent(props: LibrarySectionProps) {
                   setSearchScope("all");
                   setTypeFilter("all");
                   setScriptFilter("all");
+                  setPrimeTags([]);
                   setTagFilter("all");
                   setActorFilter("all");
                   setLibraryFilter("all");
@@ -3742,6 +3767,7 @@ function LibrarySectionContent(props: LibrarySectionProps) {
             </div>
           </div>
 
+          <PrimeTagFilter options={metadataOptions.tags} value={primeTags} onChange={setPrimeTags} />
           <div className="mt-5 grid grid-cols-1 gap-3 lg:grid-cols-7">
             <div className="hidden">
               <span className="mb-2 block font-[family-name:var(--font-jetbrains-mono)] text-[10px] uppercase tracking-[0.25em] text-zinc-300">
@@ -4203,6 +4229,7 @@ function HeroGroupHeaderShell({
   );
   return (
     <HeroGroupHeader
+      primeBadges={<PrimeBadges rounds={row.rounds} />}
       heroName={row.heroName}
       roundCount={row.rounds.length}
       pendingCacheCount={pendingCacheCount}

@@ -4277,6 +4277,27 @@ describe("RoundVideoOverlay", () => {
   }, 10_000);
 
   it.each([
+    "app://external/stash?sourceId=test&target=https%3A%2F%2Fexample.com%2Fscene%2F42%2Fstream",
+    "app://external/web-url?target=https%3A%2F%2Fexample.com%2Fwatch",
+    "https://example.com/video.mp4",
+  ])("offers live beat sync for streamed rounds with a script (%s)", async (videoUri) => {
+    mocks.playback.loadFunscriptTimeline.mockResolvedValue({
+      actions: [{at: 0, pos: 0}, {at: 500, pos: 100}],
+    });
+    const { container } = renderOverlay({
+      installedRounds: [createInstalledRound("round-1", "/test.funscript", { videoUri })],
+    });
+    const video = container.querySelector("video")!;
+    primeVideoElement(video, { duration: 40 });
+    fireEvent.loadedMetadata(video);
+    openMore();
+    fireEvent.click(await screen.findByText("Sync to beat indicator"));
+    expect(screen.getByText("Start live sync")).toBeTruthy();
+    expect(video.crossOrigin).toBe("anonymous");
+    expect(video.src).toMatch(/^app:\/\/external\//);
+  });
+
+  it.each([
     { base: 75, saved: null, first: 10015, second: 17975 },
     { base: -20, saved: -20, first: 9940, second: 17900 },
     // A +25 ms manual nudge on a round saved at -20 ms stays in effect.

@@ -341,6 +341,8 @@ function getLocaleCardDescription(locale: string): string {
       return i18n._({ id: "first-start.language-option.es", message: "Spanish interface" });
     case "fr":
       return i18n._({ id: "first-start.language-option.fr", message: "French interface" });
+    case "ja":
+      return i18n._({ id: "first-start.language-option.ja", message: "Japanese interface" });
     case "zh":
       return i18n._({ id: "first-start.language-option.zh", message: "Chinese interface" });
     default:

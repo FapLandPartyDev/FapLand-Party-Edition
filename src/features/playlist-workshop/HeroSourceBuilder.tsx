@@ -1,3 +1,5 @@
+import { PrimeTagFilter, PrimeBadges } from "../prime-tags/PrimeTags";
+import { matchesPrimeTag } from "../prime-tags/primeTagModel";
 import { useState, type ReactNode } from "react";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { arrayMove } from "@dnd-kit/sortable";
@@ -10,6 +12,7 @@ import {
 import { toPortableRoundRefFromRound } from "../../game/playlistResolution";
 
 type Props = {
+  tags: string[];
   catalog: ReturnType<typeof getHeroSources>;
   plan: SourcePlan;
   sources: HeroSource[];
@@ -157,7 +160,7 @@ function DifficultySpread({ counts }: { counts: number[] }) {
 
 /* ------------------------------------------------------------- component */
 
-export function HeroSourceBuilder({ catalog, plan, sources, capacity, onChange }: Props) {
+export function HeroSourceBuilder({ tags, catalog, plan, sources, capacity, onChange }: Props) {
   const { t } = useLingui();
   const [preview, setPreview] = useState<{
     plan: SourcePlan;
@@ -166,17 +169,28 @@ export function HeroSourceBuilder({ catalog, plan, sources, capacity, onChange }
   const [query, setQuery] = useState("");
   const [drag, setDrag] = useState<HeroSource | number | null>(null);
   const [target, setTarget] = useState<number | null>(null);
-  const visible = catalog.groups.filter((group) =>
-    (
-      group.heroName +
-      " " +
-      (group.heroAuthor ?? "") +
-      " " +
-      group.rounds.map((round) => round.name).join(" ")
-    )
-      .toLowerCase()
-      .includes(query.trim().toLowerCase())
-  );
+  const [primeTags, setPrimeTags] = useState<string[]>([]);
+  const visible = catalog.groups
+    .map((group) => ({
+      ...group,
+      rounds: primeTags.length
+        ? group.rounds.filter((round) => primeTags.some((key) => matchesPrimeTag(round, key)))
+        : group.rounds,
+      total: group.rounds.length,
+    }))
+    .filter(
+      (group) =>
+        group.rounds.length > 0 &&
+        (
+          group.heroName +
+          " " +
+          (group.heroAuthor ?? "") +
+          " " +
+          group.rounds.map((round) => round.name).join(" ")
+        )
+          .toLowerCase()
+          .includes(query.trim().toLowerCase())
+    );
   const full = sources.length >= capacity;
   const valid =
     sources.length > 0 &&
@@ -220,7 +234,7 @@ export function HeroSourceBuilder({ catalog, plan, sources, capacity, onChange }
           <div className="border-b border-white/5 p-3">
             <div className="mb-2 flex items-center justify-between">
               <span className="text-[11px] font-semibold uppercase tracking-[0.14em] text-violet-200/70">
-                <Trans>Fap Hero library</Trans>
+                <Trans>Hero library</Trans>
               </span>
               <span className="text-[11px] tabular-nums text-zinc-400">
                 {visible.length}/{catalog.groups.length}
@@ -237,14 +251,15 @@ export function HeroSourceBuilder({ catalog, plan, sources, capacity, onChange }
                 className="w-full rounded-xl border border-white/10 bg-black/40 py-2 pl-9 pr-3 text-sm text-zinc-100 placeholder:text-zinc-400 focus:border-violet-400/50 focus:outline-none focus:ring-2 focus:ring-violet-500/20"
               />
             </label>
+            <PrimeTagFilter options={tags} value={primeTags} onChange={setPrimeTags} />
           </div>
 
           <div className="max-h-[52vh] min-h-0 flex-1 space-y-1.5 overflow-y-auto p-2">
-            {visible.map(({ heroId, heroName, heroAuthor, rounds }) => {
+            {visible.map(({ heroId, heroName, heroAuthor, rounds, total }) => {
               const source = {
                 heroId,
                 heroName,
-                specific: false,
+                specific: rounds.length !== total,
                 roundRefs: rounds.map(toPortableRoundRefFromRound),
               };
               const counts = LEVELS.map(
@@ -272,11 +287,18 @@ export function HeroSourceBuilder({ catalog, plan, sources, capacity, onChange }
                     <GripIcon className="h-4 w-4 text-zinc-600 transition group-hover/hero:text-violet-300" />
                     <span className="min-w-0 flex-1">
                       <span className="block truncate font-semibold text-zinc-100">{heroName}</span>
+                      <PrimeBadges rounds={rounds} />
                       <span className="flex items-center gap-1.5 truncate text-[11px] text-zinc-400">
                         {heroAuthor && <span className="truncate">{heroAuthor}</span>}
                         {heroAuthor && <span aria-hidden="true">·</span>}
                         <span className="shrink-0 tabular-nums">
-                          {rounds.length} <Trans>rounds</Trans>
+                          {rounds.length !== total ? (
+                            <Trans>
+                              {rounds.length} of {total} rounds
+                            </Trans>
+                          ) : (
+                            <Trans>{rounds.length} rounds</Trans>
+                          )}
                         </span>
                       </span>
                     </span>
@@ -314,7 +336,10 @@ export function HeroSourceBuilder({ catalog, plan, sources, capacity, onChange }
                             onClick={() => insert(pinned, sources.length)}
                           >
                             <DifficultyBadge level={round.difficulty} />
-                            <span className="min-w-0 flex-1 truncate">{round.name}</span>
+                            <span className="min-w-0 flex-1">
+                              <span className="block truncate">{round.name}</span>
+                              <PrimeBadges rounds={[round]} />
+                            </span>
                             <PinIcon className="h-3.5 w-3.5 text-zinc-600 transition group-hover/pin:text-violet-300" />
                           </button>
                         );
@@ -467,11 +492,14 @@ export function HeroSourceBuilder({ catalog, plan, sources, capacity, onChange }
                       <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-violet-500/15 text-[11px] font-bold tabular-nums text-violet-200">
                         {index + 1}
                       </span>
-                      <span className="min-w-0 truncate font-semibold text-zinc-100">
-                        {source.heroName}
-                        {pinned && (
-                          <span className="font-normal text-zinc-400"> · {selected[0].name}</span>
-                        )}
+                      <span className="min-w-0">
+                        <span className="block truncate font-semibold text-zinc-100">
+                          {source.heroName}
+                          {pinned && (
+                            <span className="font-normal text-zinc-400"> · {selected[0].name}</span>
+                          )}
+                        </span>
+                        <PrimeBadges rounds={selected} />
                       </span>
                       <span
                         className={`hidden shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold sm:inline-flex ${

@@ -1,3 +1,4 @@
+import { PrimeTagPicker } from "../../../prime-tags/PrimeTags";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { Modal, ModalField, modalInputClass } from "../ui/Modal";
 import type { PlaylistMembership } from "../../../../routes/roundsSelectors";
@@ -69,6 +70,7 @@ export function EditHeroDialog({
             className={modalInputClass}
           />
         </ModalField>
+        <PrimeTagPicker value={draft.tagsText} onChange={(tagsText) => set({ tagsText })} />
         <section className="space-y-2 rounded-xl border border-cyan-300/20 bg-black/25 p-3 text-xs text-zinc-300">
           <div className="flex flex-wrap items-center gap-3">
             <h3 className="mr-auto font-semibold text-cyan-100">

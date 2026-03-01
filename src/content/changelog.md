@@ -1,5 +1,16 @@
 # What's New
 
+## v0.6.44
+
+### Added
+
+- Choose Japanese during setup or in Settings.
+- Pick one of three rounds for the final round. If time runs out, the game picks for you.
+- Use prime tags to organize installed rounds and filter heroes in Playlist Workshop.
+- Sync to the beat indicator on supported video streams.
+
+---
+
 ## v0.6.43
 
 ### Fixed

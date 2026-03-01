@@ -1,3 +1,4 @@
+import { PrimeTagPicker } from "../../../prime-tags/PrimeTags";
 import { BeatSyncDialog } from "./BeatSyncDialog";
 import { useState } from "react";
 import { Trans, useLingui } from "@lingui/react/macro";
@@ -321,6 +322,7 @@ export function EditRoundDialog({
             className={modalInputClass}
           />
         </ModalField>
+        <PrimeTagPicker value={draft.tagsText} onChange={(tagsText) => set({ tagsText })} />
         <ModalField label={t`Library`} className="sm:col-span-2">
           <input
             value={draft.libraryLabel}

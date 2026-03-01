@@ -1,3 +1,4 @@
+import { matchesPrimeTag } from "../prime-tags/primeTagModel";
 import type { InstalledRound, InstalledRoundCatalogEntry } from "../../services/db";
 import { getRoundDurationSec } from "../../utils/duration";
 
@@ -47,6 +48,7 @@ export type WorkshopRoundFilters = {
   randomEligibility: WorkshopRandomEligibilityFilter;
   addedDate: WorkshopAddedDateFilter;
   heroIds: string[];
+  primeTags: string[];
   tags: string[];
   authors: string[];
   libraryLabels: string[];
@@ -88,6 +90,7 @@ export function createDefaultWorkshopRoundFilters(): WorkshopRoundFilters {
     randomEligibility: "any",
     addedDate: { mode: "any" },
     heroIds: [],
+    primeTags: [],
     tags: [],
     authors: [],
     libraryLabels: [],
@@ -260,6 +263,8 @@ export function filterWorkshopRounds({
     }
 
     if (heroIds.size > 0 && (!round.heroId || !heroIds.has(round.heroId))) return false;
+    if (filters.primeTags.length && !filters.primeTags.some((key) => matchesPrimeTag(round, key)))
+      return false;
     const roundTags = normalizedSet([...(round.tags ?? []), ...(round.hero?.tags ?? [])]);
     if (tags.size > 0 && ![...tags].some((tag) => roundTags.has(tag))) return false;
     if (authors.size > 0 && !authors.has(normalizedRoundAuthor(round).toLocaleLowerCase())) {
@@ -377,6 +382,7 @@ export function countActiveWorkshopRoundFilters(filters: WorkshopRoundFilters): 
   count += filters.randomEligibility === "any" ? 0 : 1;
   count += filters.addedDate.mode === "any" ? 0 : 1;
   count += filters.heroIds.length;
+  count += filters.primeTags.length;
   count += filters.tags.length;
   count += filters.authors.length;
   count += filters.libraryLabels.length;

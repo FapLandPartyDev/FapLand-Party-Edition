@@ -1,3 +1,4 @@
+import { PrimeTagProvider } from "../features/prime-tags/PrimeTags";
 import {
   Component,
   Suspense,
@@ -254,7 +255,9 @@ function RootComponent() {
               <HandyProvider>
                 <CommandPaletteGuardProvider>
                   <AppThemeScope>
-                    <Outlet />
+                    <PrimeTagProvider>
+                      <Outlet />
+                    </PrimeTagProvider>
                     <CommandPalette />
                   </AppThemeScope>
                 </CommandPaletteGuardProvider>

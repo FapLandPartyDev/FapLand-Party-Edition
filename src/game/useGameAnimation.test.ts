@@ -480,3 +480,100 @@ describe("useGameAnimation per-frame publishing", () => {
     unsubscribe();
   });
 });
+
+describe("final round selection", () => {
+  const rounds = ["cum-1", "cum-2", "cum-3", "cum-4"].map((id) => ({
+    id,
+    name: id,
+    type: "Cum",
+  })) as import("../services/db").InstalledRound[];
+  function setup(ids: string[], point = false) {
+    const config = makeConfig();
+    config.singlePlayer.cumRoundIds = ids;
+    const state = withQueuedRound(createInitialGameState(config), "cum");
+    state.sessionPhase = "cum";
+    if (point)
+      state.queuedRound = {
+        ...state.queuedRound!,
+        phaseKind: "cumPoint",
+        selectionKind: "cumPoint",
+      };
+    const { result } = renderHook(() => useGameAnimation(state, rounds));
+    act(() => result.current.handleStartQueuedRound());
+    return result;
+  }
+
+  it("keeps the queued default, samples distinct eligible alternatives and starts only the chosen round", () => {
+    const result = setup(["cum-1", "cum-2", "cum-2", "cum-4"]);
+    const phase = result.current.animPhase;
+    if (phase.kind !== "finalRoundChoice") throw new Error("Missing choice");
+    expect(phase.rounds[0]?.id).toBe("cum-1");
+    expect(phase.rounds.map((round) => round.id).sort()).toEqual(["cum-1", "cum-2", "cum-4"]);
+    act(() => {
+      result.current.tickAnim(5);
+    });
+    expect(result.current.getAnimPhase().kind).toBe("finalRoundChoice");
+    act(() => {
+      result.current.handleFinalRoundChoice(2);
+      result.current.handleFinalRoundChoice(0);
+    });
+    expect(result.current.animPhase.kind).toBe("roundCountdown");
+    act(() => {
+      result.current.tickAnim(CUM_ROUND_COUNTDOWN_DURATION);
+    });
+    expect(result.current.state.activeRound).toMatchObject({
+      roundId: phase.rounds[2]!.id,
+      roundName: phase.rounds[2]!.name,
+      phaseKind: "cum",
+    });
+  });
+
+  it("offers ten focused seconds on reaching the end node before the default round animation", () => {
+    const focus = vi.spyOn(document, "hasFocus").mockReturnValue(false);
+    try {
+      const config = makeConfig();
+      config.board[1] = { id: "round-1", name: "End", kind: "end" };
+      config.dice = { min: 1, max: 1 };
+      config.singlePlayer.cumRoundIds = rounds.map((round) => round.id);
+      const state = createInitialGameState(config);
+      const { result } = renderHook(() => useGameAnimation(state, rounds));
+      act(() => result.current.handleRoll());
+      for (const kind of ["rollingDice", "diceResultReveal", "movingToken"]) {
+        expect(result.current.animPhase.kind).toBe(kind);
+        act(() => {
+          result.current.tickAnim(5);
+        });
+      }
+      const choice = result.current.animPhase;
+      if (choice.kind !== "finalRoundChoice") throw new Error("Missing end-node choice");
+      act(() => {
+        result.current.tickAnim(12);
+      });
+      expect(result.current.getAnimPhase()).toBe(choice);
+      focus.mockReturnValue(true);
+      act(() => {
+        result.current.tickAnim(9.999);
+      });
+      expect(result.current.animPhase.kind).toBe("finalRoundChoice");
+      act(() => {
+        result.current.tickAnim(0.001);
+      });
+      expect(result.current.animPhase).toMatchObject({
+        kind: "roundCountdown",
+        elapsed: 0,
+        duration: 4,
+      });
+      expect(result.current.state.queuedRound?.roundId).toBe(choice.rounds[0]!.id);
+      expect(result.current.state.activeRound).toBeNull();
+    } finally {
+      focus.mockRestore();
+    }
+  });
+
+  it("bypasses the chooser for fewer than three unique installed rounds or a Cum Point", () => {
+    expect(setup(["cum-1", "cum-1", "cum-2", "missing"]).current.animPhase.kind).toBe(
+      "roundCountdown"
+    );
+    expect(setup(["cum-1", "cum-2", "cum-3"], true).current.animPhase.kind).toBe("roundCountdown");
+  });
+});

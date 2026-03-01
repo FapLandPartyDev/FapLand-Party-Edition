@@ -1,3 +1,4 @@
+import { PrimeTagPicker } from "../../../prime-tags/PrimeTags";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { Modal, ModalField, modalInputClass, modalSelectClass } from "../ui/Modal";
 import type { BulkTagsDialogState, HeroGroupRoundConversionState } from "../types";
@@ -51,6 +52,7 @@ export function BulkTagsDialog({
             className={modalInputClass}
           />
         </ModalField>
+        <PrimeTagPicker value={state.tagsText} onChange={(tagsText) => onChange((prev) => ({ ...prev, tagsText }))} />
         <p className="text-sm text-zinc-400">
           {state.mode === "replace"
             ? t`Replace all tags on ${selectedCount} selected rounds.`

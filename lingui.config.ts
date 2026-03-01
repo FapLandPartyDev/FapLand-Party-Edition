@@ -2,7 +2,7 @@ import { defineConfig } from "@lingui/cli";
 
 export default defineConfig({
   sourceLocale: "en",
-  locales: ["en", "de", "es", "fr", "zh"],
+  locales: ["en", "de", "es", "fr", "zh", "ja"],
   catalogs: [
     {
       path: "src/locales/{locale}/messages",

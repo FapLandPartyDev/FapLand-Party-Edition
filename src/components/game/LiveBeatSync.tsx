@@ -3,6 +3,7 @@ import { useId, useLayoutEffect, useEffect, useRef, useState, type RefObject } f
 import { useLingui } from "@lingui/react/macro";
 import { playHoverSound, playSelectSound } from "../../utils/audio";
 import { trpc } from "../../services/trpc";
+import { observeStreamBeats } from "../../utils/streamBeatSync";
 import { maxSearchMs, scanLiveSection } from "../../utils/liveBeatSync";
 import type { BeatTarget, BeatWindow, Detector } from "../../utils/beatSync";
 import type { FunscriptAction } from "../../game/media/playback";
@@ -38,6 +39,7 @@ export function LiveBeatSync({
 }: Props) {
   const { t } = useLingui();
   const panelId = useId();
+  const streaming = !/^(app:\/\/media\/|file:\/\/)/i.test(videoUri);
   const [enabled, setEnabled] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -219,6 +221,24 @@ export function LiveBeatSync({
       phase.current = target;
       setStatus("searching");
     }
+    if (streaming) {
+      const stopObserving = observeStreamBeats(
+        v,
+        box,
+        (sample) => {
+          const previous = evidence;
+          rematch.current = () => match(previous, sample);
+          match(previous, sample);
+        },
+        () => setStatus("error")
+      );
+      v.addEventListener("seeking", seek);
+      return () => {
+        stopObserving();
+        cancel();
+        v.removeEventListener("seeking", seek);
+      };
+    }
     void check();
     v.addEventListener("timeupdate", check);
     v.addEventListener("seeking", seek);
@@ -230,7 +250,7 @@ export function LiveBeatSync({
       v.removeEventListener("seeking", seek);
       v.removeEventListener("seeked", check);
     };
-  }, [enabled, editing, video, videoUri, actions, box, target, revision]);
+  }, [enabled, editing, video, videoUri, streaming, actions, box, target, revision]);
   // Re-score the latest video samples after dragging, without decoding them again.
   useEffect(() => {
     if (editing || !enabled || rangeMs === activeRange.current) return;
@@ -319,8 +339,10 @@ export function LiveBeatSync({
   return (
     <>
       {visible && toolbarSlot && createPortal(trigger, toolbarSlot)}
-      {!visible && enabled && !editing && (
-        <span className="pointer-events-none absolute left-1/2 top-3 z-40 -translate-x-1/2 rounded-lg bg-black/60 px-3 py-1 text-xs text-cyan-100/70">{t`Live sync · ${label}`}</span>
+      {enabled && !editing && (!visible || !expanded) && (
+        <span
+          className={`pointer-events-none absolute left-1/2 z-40 -translate-x-1/2 rounded-lg bg-black/70 px-3 py-1 text-xs text-cyan-100 ${visible ? "bottom-20" : "top-3"}`}
+        >{t`Live sync · ${label}`}</span>
       )}
       {editing && geometry.width > 0 && (
         <button
@@ -470,11 +492,15 @@ export function LiveBeatSync({
                 <strong className="text-emerald-200">{label}</strong>
                 <p>
                   {status === "searching"
-                    ? t`Checking beats near the playhead…`
+                    ? streaming
+                      ? t`Keep playing while live sync collects beats…`
+                      : t`Checking beats near the playhead…`
                     : status === "matched"
                       ? t`Tracking drift during playback. Only this video is affected.`
                       : status === "error"
-                        ? t`Scan failed. Check FFmpeg and the video file.`
+                        ? streaming
+                          ? t`Cannot read frames from this stream. Try a local copy.`
+                          : t`Scan failed. Check FFmpeg and the video file.`
                         : status === "empty" && shift === null
                           ? t`No flashes detected. Check the detector position.`
                           : status === "ambiguous"

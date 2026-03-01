@@ -1135,6 +1135,12 @@ async function createWebsiteVideoResponse(request: Request, parsedRequest: URL):
     }
   }
 
+  // Direct media already has a playable URL and needs no extractor or download.
+  if (/^https?:\/\//i.test(target) &&
+      (isDirectRemoteMediaUri(target) || /\/scene\/\d+\/stream(?:[./?]|$)/i.test(target))) {
+    return proxyRemoteMediaRequest(target, request);
+  }
+
   const cachePromise = warmWebsiteVideoCache(target);
   if (cachePromise) {
     void cachePromise.catch((error) => {

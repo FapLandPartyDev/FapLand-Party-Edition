@@ -8,6 +8,7 @@ import {
   applyPerkByIdToPlayer,
   completeRound,
   declineCumPoint,
+  eligibleCumRounds,
   consumeInventoryItem,
   consumeAntiPerkById,
   reportPlayerCum,
@@ -18,7 +19,7 @@ import {
   selectPerk,
   shouldAutoStartQueuedRound,
   triggerQueuedRound,
-  useRoundControl,
+  useRoundControl as applyRoundControl,
 } from "./engine";
 import {
   playDiceResultSound,
@@ -58,6 +59,7 @@ export type AnimPhase =
       stepElapsed: number;
     }
   | { kind: "landingEffect"; elapsed: number }
+  | { kind: "finalRoundChoice"; rounds: InstalledRound[]; remaining: number }
   | { kind: "roundCountdown"; elapsed: number; remaining: number; duration: number }
   | { kind: "perkReveal"; elapsed: number };
 
@@ -86,6 +88,7 @@ export interface UseGameAnimationReturn {
   pathChoiceRemainingMs: number | null;
   handleRoll: () => void;
   handleStartQueuedRound: () => void;
+  handleFinalRoundChoice: (index: number) => void;
   handleCompleteRound: (summary?: CompletedRoundSummary) => void;
   handleReportCum: () => void;
   handleSelectPathEdge: (edgeId: string) => void;
@@ -116,6 +119,7 @@ const STEP_DURATION = 0.38;
 export const LANDING_DURATION = 0.9;
 export const PERK_REVEAL_DURATION = 0.65;
 export const NORMAL_ROUND_COUNTDOWN_DURATION = 3.0;
+export const FINAL_CHOICE_SECONDS = 10;
 export const CUM_ROUND_COUNTDOWN_DURATION = 4.0;
 export const DICE_RESULT_REVEAL_DURATION = 0.95;
 
@@ -298,6 +302,31 @@ export function useGameAnimation(
     [commitState]
   );
 
+  const prepareRoundStart = useCallback(
+    (game: GameState): AnimPhase => {
+      const queued = game.queuedRound;
+      if (queued?.phaseKind === "cum" && queued.selectionKind === "cum") {
+        // Keep the engine's random pick as the timeout default. Sample without replacement.
+        const pool = new Map(
+          eligibleCumRounds(game, installedRounds).map((round) => [round.id, round])
+        );
+        const first = pool.get(queued.roundId);
+        if (first && pool.size >= 3) {
+          pool.delete(first.id);
+          const others = [...pool.values()];
+          const second = others.splice(randomInt(0, others.length - 1), 1)[0]!;
+          return {
+            kind: "finalRoundChoice",
+            remaining: FINAL_CHOICE_SECONDS,
+            rounds: [first, second, others[randomInt(0, others.length - 1)]!],
+          };
+        }
+      }
+      return createRoundCountdownPhase(game.config, queued);
+    },
+    [installedRounds]
+  );
+
   const resolvePostTraversalPhase = useCallback(
     (nextState: GameState): AnimPhase => {
       if (nextState.pendingPerkSelection) {
@@ -311,11 +340,11 @@ export function useGameAnimation(
         if (!resolvedState.queuedRound) {
           return { kind: "idle" };
         }
-        return createRoundCountdownPhase(resolvedState.config, resolvedState.queuedRound);
+        return prepareRoundStart(resolvedState);
       }
       return { kind: "idle" };
     },
-    [maybeStartQueuedRoundImmediately]
+    [maybeStartQueuedRoundImmediately, prepareRoundStart]
   );
 
   const commitAnimPhase = useCallback((nextPhase: AnimPhase): AnimPhase => {
@@ -394,11 +423,35 @@ export function useGameAnimation(
       return;
     }
 
-    playRoundStartSound();
-    commitAnimPhase(createRoundCountdownPhase(s.config, s.queuedRound));
+    const next = prepareRoundStart(s);
+    if (next.kind === "roundCountdown") playRoundStartSound();
+    commitAnimPhase(next);
     turnTimerElapsedRef.current = 0;
     setNextAutoRollInSec(null);
-  }, [commitAnimPhase, commitState, setNextAutoRollInSec]);
+  }, [commitAnimPhase, commitState, prepareRoundStart, setNextAutoRollInSec]);
+
+  const handleFinalRoundChoice = useCallback(
+    (index: number) => {
+      const phase = animPhaseRef.current;
+      const game = stateRef.current;
+      const queued = game.queuedRound;
+      if (phase.kind !== "finalRoundChoice" || !queued || queued.roundId !== phase.rounds[0]?.id)
+        return;
+      const round = phase.rounds[index];
+      if (!round) return;
+      const selected = { ...queued, roundId: round.id, roundName: round.name };
+      if (index !== 0) {
+        commitState({
+          ...game,
+          queuedRound: selected,
+          log: [`Final round selected: ${round.name}.`, ...game.log].slice(0, 40),
+        });
+      }
+      playRoundStartSound();
+      commitAnimPhase(createRoundCountdownPhase(game.config, selected));
+    },
+    [commitAnimPhase, commitState]
+  );
 
   const handleCompleteRound = useCallback(
     (summary?: CompletedRoundSummary) => {
@@ -562,7 +615,7 @@ export function useGameAnimation(
 
   const handleUseRoundControl = useCallback(
     (input: { playerId: string; control: "pause" | "skip" }) => {
-      applyTransition((prev) => useRoundControl(prev, input));
+      applyTransition((prev) => applyRoundControl(prev, input));
       playPerkActionSound();
     },
     [applyTransition]
@@ -586,6 +639,13 @@ export function useGameAnimation(
   const tickAnim = useCallback(
     (dt: number): AnimPhase => {
       const phase = animPhaseRef.current;
+      if (phase.kind === "finalRoundChoice") {
+        if (document.hidden || !document.hasFocus()) return phase;
+        const remaining = phase.remaining - dt;
+        if (remaining > 0.000001) return commitAnimPhase({ ...phase, remaining });
+        handleFinalRoundChoice(0);
+        return animPhaseRef.current;
+      }
       let s = stateRef.current;
       if (dt > 0) {
         s = commitState(advanceAutomationClock(s, dt * 1000), { syncPathChoice: false });
@@ -662,11 +722,8 @@ export function useGameAnimation(
               if (!resolvedState.queuedRound) {
                 return commitAnimPhase({ kind: "idle" });
               }
-              playRoundStartSound();
-              const next = createRoundCountdownPhase(
-                resolvedState.config,
-                resolvedState.queuedRound
-              );
+              const next = prepareRoundStart(resolvedState);
+              if (next.kind === "roundCountdown") playRoundStartSound();
               return commitAnimPhase(next);
             }
 
@@ -845,7 +902,7 @@ export function useGameAnimation(
             } else if (nextS.queuedRound) {
               const resolvedState = maybeStartQueuedRoundImmediately(nextS);
               next = resolvedState.queuedRound
-                ? createRoundCountdownPhase(resolvedState.config, resolvedState.queuedRound)
+                ? prepareRoundStart(resolvedState)
                 : { kind: "idle" };
             } else {
               next = { kind: "landingEffect", elapsed: 0 };
@@ -926,9 +983,11 @@ export function useGameAnimation(
       commitAnimPhase,
       commitState,
       handleResolvePathChoiceTimeout,
+      handleFinalRoundChoice,
       installedRounds,
       resolvePostTraversalPhase,
       maybeStartQueuedRoundImmediately,
+      prepareRoundStart,
       queueRollPhase,
       setNextAutoRollInSec,
       setPathChoiceRemainingMs,
@@ -949,6 +1008,7 @@ export function useGameAnimation(
     pathChoiceRemainingMs,
     handleRoll,
     handleStartQueuedRound,
+    handleFinalRoundChoice,
     handleCompleteRound,
     handleReportCum,
     handleSelectPathEdge,

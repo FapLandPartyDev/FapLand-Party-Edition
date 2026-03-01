@@ -33,8 +33,17 @@ const ENGLISH_SFW_RULES: SfwRuleSet = {
   ],
 };
 
+const JAPANESE_SFW_RULES: SfwRuleSet = {
+  patterns: [
+    ...ENGLISH_SFW_RULES.patterns,
+    { match: /射精|オーガズム|自慰|オナニー|喘ぎ声/gu, replace: () => "＊＊" },
+  ],
+};
+
 export function getSfwRulesForLocale(locale: AppLocale): SfwRuleSet {
   switch (locale) {
+    case "ja":
+      return JAPANESE_SFW_RULES;
     case "de":
       return ENGLISH_SFW_RULES;
     case "es":

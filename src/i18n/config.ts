@@ -50,6 +50,12 @@ export const SUPPORTED_LOCALES: SupportedLocale[] = [
     loadCatalog: () => import("../locales/zh/messages.mjs"),
     sfwRules: getSfwRulesForLocale("zh"),
   },
+  {
+    code: "ja",
+    label: "日本語",
+    loadCatalog: () => import("../locales/ja/messages.mjs"),
+    sfwRules: getSfwRulesForLocale("ja"),
+  },
 ];
 
 export function getSupportedLocale(code: string): SupportedLocale | undefined {

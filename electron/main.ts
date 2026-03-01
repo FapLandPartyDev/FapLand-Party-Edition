@@ -731,7 +731,12 @@ function registerFileProtocol(): void {
     const url = new URL(request.url);
 
     if (url.hostname === "external") {
-      return proxyExternalRequest(request);
+      const response = await proxyExternalRequest(request);
+      // Canvas reads are limited to our own renderer, including for authenticated streams.
+      const origin = VITE_DEV_SERVER_URL ? new URL(VITE_DEV_SERVER_URL).origin : "app://renderer";
+      const headers = new Headers(response.headers);
+      headers.set("Access-Control-Allow-Origin", origin);
+      return new Response(response.body, { status: response.status, headers });
     }
 
     if (url.hostname === "renderer") {

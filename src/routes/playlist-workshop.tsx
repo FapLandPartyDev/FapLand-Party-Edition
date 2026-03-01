@@ -1,3 +1,5 @@
+import { primeTagLabel } from "../features/prime-tags/primeTagModel";
+import { PrimeTagFilter, PrimeBadges } from "../features/prime-tags/PrimeTags";
 import { PauseOverflowSettings, RoundPoolSettings } from "../components/PlaylistControlSettings";
 import { grantsSkip, type Overflow } from "../game/roundControls";
 // @i18n-enforced
@@ -2942,6 +2944,7 @@ function PlaylistWorkshopPage() {
                   ) : sourceCatalog ? (
                     <HeroSourceBuilder
                       catalog={sourceCatalog}
+                      tags={roundMetadataOptions.tags}
                       plan={sourcePlan}
                       sources={setup.heroSources ?? []}
                       capacity={playableSpaces(
@@ -3358,6 +3361,7 @@ function PlaylistWorkshopPage() {
                                         <div className="truncate text-xs font-semibold text-zinc-100">
                                           {group.heroName}
                                         </div>
+                                        <PrimeBadges rounds={group.rounds} />
                                         <div className="truncate text-[11px] text-zinc-400">
                                           {group.heroAuthor ?? getUnknownAuthorLabel()}
                                           <span className="ml-1.5 text-zinc-500">
@@ -3447,6 +3451,7 @@ function PlaylistWorkshopPage() {
                                             {round.author ?? getUnknownAuthorLabel()}
                                           </div>
                                           <div className="mt-0.5 flex flex-wrap gap-1 text-[10px]">
+                                            <PrimeBadges rounds={[round]} />
                                             <WorkshopRoundTypeBadge
                                               type={round.type ?? "Normal"}
                                               sfwMode={sfwMode}
@@ -3509,6 +3514,7 @@ function PlaylistWorkshopPage() {
                                         {round.author ?? getUnknownAuthorLabel()}
                                       </div>
                                       <div className="mt-0.5 flex flex-wrap gap-1 text-[10px]">
+                                        <PrimeBadges rounds={[round]} />
                                         <WorkshopRoundTypeBadge
                                           type={round.type ?? "Normal"}
                                           sfwMode={sfwMode}
@@ -4745,6 +4751,13 @@ function WorkshopRoundFilterPanel({
         : t`Normal`;
 
   const chips: Array<{ key: string; label: string; remove: () => void }> = [];
+  for (const name of filters.primeTags) {
+    chips.push({
+      key: `prime:${name}`,
+      label: primeTagLabel(name, sfwMode),
+      remove: () => update({ primeTags: filters.primeTags.filter((key) => key !== name) }),
+    });
+  }
   for (const type of allTypes) {
     if (!filters.includedTypes.includes(type)) {
       chips.push({
@@ -4981,6 +4994,11 @@ function WorkshopRoundFilterPanel({
         </button>
       </div>
 
+      <PrimeTagFilter
+        options={metadataOptions.tags}
+        value={filters.primeTags}
+        onChange={(primeTags) => update({ primeTags })}
+      />
       {chips.length > 0 && (
         <div
           aria-label={t`Active round filters`}
@@ -5397,6 +5415,7 @@ function SortableRoundItem({
           {round.author ?? getUnknownAuthorLabel()}
         </div>
         <div className="mt-0.5 flex flex-wrap gap-1 text-[10px]">
+          <PrimeBadges rounds={[round]} />
           <span className="rounded border border-zinc-700/60 bg-zinc-900/70 px-1.5 py-px text-zinc-300">
             {formatDurationLabel(durationSec ?? 0)}
           </span>

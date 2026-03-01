@@ -210,6 +210,27 @@ describe("integrations index", () => {
     expect(response.status).toBe(405);
   });
 
+  it.each(["https://example.com/media.mp4", "https://example.com/scene/42/stream"])(
+    "forwards direct video ranges without starting a download for %s",
+    async (target) => {
+      getCachedWebsiteVideoLocalPathMock.mockResolvedValue(null);
+      await proxyExternalRequest(
+        new Request("app://external/web-url?target=" + encodeURIComponent(target), {
+          headers: { Range: "bytes=123-" },
+        })
+      );
+      expect(warmWebsiteVideoCacheMock).not.toHaveBeenCalled();
+      expect(resolveWebsiteVideoStreamMock).not.toHaveBeenCalled();
+      expect(vi.mocked(fetch)).toHaveBeenCalledWith(
+        target,
+        expect.objectContaining({ method: "GET" })
+      );
+      expect(new Headers(vi.mocked(fetch).mock.calls.at(-1)?.[1]?.headers).get("range")).toBe(
+        "bytes=123-"
+      );
+    }
+  );
+
   it("serves a cached website video through the local media path", async () => {
     getCachedWebsiteVideoLocalPathMock.mockResolvedValue("/tmp/cached.mp4");
 

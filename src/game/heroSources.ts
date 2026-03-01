@@ -9,7 +9,8 @@ import { groupRoundsByHero } from "../utils/heroGrouping";
 export type HeroSource = NonNullable<LinearBoardConfig["heroSources"]>[number];
 type SourceRound = PlaylistResolutionRoundLike & {
   heroId?: string | null;
-  hero?: { id: string; name: string; author?: string | null } | null;
+  tags?: string[];
+  hero?: { id: string; name: string; author?: string | null; tags?: string[] } | null;
   excludeFromRandom?: boolean | null;
   isDisabled?: boolean;
 };
