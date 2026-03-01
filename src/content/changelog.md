@@ -1,6 +1,6 @@
 # What's New
 
-## v0.7.00-beta.1
+## v0.7.00-beta.2
 
 ### Recover an interrupted round
 
