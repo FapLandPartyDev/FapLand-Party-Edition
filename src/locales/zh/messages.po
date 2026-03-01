@@ -11,8 +11,8 @@ msgstr ""
 "Content-Transfer-Encoding: \n"
 "Plural-Forms: \n"
 
-#: src/components/game/RoundVideoOverlay.tsx:2637
-#: src/components/game/RoundVideoOverlay.tsx:4062
+#: src/components/game/RoundVideoOverlay.tsx:2882
+#: src/components/game/RoundVideoOverlay.tsx:4314
 msgid "Returning to main round video."
 msgstr "正在返回主回合视频。"
 
@@ -46,7 +46,7 @@ msgstr "设置后会加到正常休息时间"
 
 #. placeholder {0}: result.linkedRounds
 #. placeholder {1}: result.changedTargets
-#: src/features/rounds/library/InstalledRoundsPage.tsx:2614
+#: src/features/rounds/library/InstalledRoundsPage.tsx:2616
 msgid "Linked {0} rounds across {1} library items."
 msgstr "已在 {1} 个库项目间关联 {0} 个轮次。"
 
@@ -86,7 +86,7 @@ msgstr "如果"
 msgid "Hashes may need to be calculated, and video transcoding or preview generation may also be required."
 msgstr "可能需要计算哈希值，也可能需要进行视频转码或生成预览。"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:1462
+#: src/features/rounds/library/InstalledRoundsPage.tsx:1464
 msgid "Funscript attached. Save the round to keep it."
 msgstr "Funscript 已附加。保存回合后才会保留。"
 
@@ -107,8 +107,8 @@ msgstr "点击画布以放置 {0}。"
 msgid "No heroes with rounds available. Create a hero first."
 msgstr "没有包含可用回合的主角。请先创建一个主角。"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:3837
-#: src/features/rounds/library/InstalledRoundsPage.tsx:3856
+#: src/features/rounds/library/InstalledRoundsPage.tsx:3862
+#: src/features/rounds/library/InstalledRoundsPage.tsx:3881
 #: src/routes/playlist-workshop.tsx:5134
 msgid "To"
 msgstr "到"
@@ -203,7 +203,7 @@ msgstr "插入片段"
 msgid "Delete selection"
 msgstr "删除选中项"
 
-#: src/components/game/RoundVideoOverlay.tsx:3315
+#: src/components/game/RoundVideoOverlay.tsx:3560
 msgid "Funscript motion restored for this round."
 msgstr "已恢复此回合的 funscript 动作。"
 
@@ -257,7 +257,7 @@ msgid "Loading license manifest..."
 msgstr "正在加载许可证清单..."
 
 #: src/features/rounds/library/dialogs/WebsiteRoundInstallDialog.tsx:89
-#: src/features/rounds/library/InstalledRoundsPage.tsx:2138
+#: src/features/rounds/library/InstalledRoundsPage.tsx:2140
 msgid "Install from web"
 msgstr "从网页安装"
 
@@ -325,7 +325,7 @@ msgstr "未选择"
 msgid "This Stash source will connect without API keys."
 msgstr "此 Stash 来源将在不使用 API 密钥的情况下连接。"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:3653
+#: src/features/rounds/library/InstalledRoundsPage.tsx:3678
 msgid "Show Disabled Imports"
 msgstr "显示已禁用的导入"
 
@@ -342,7 +342,7 @@ msgid "No heroes with installed rounds are available yet."
 msgstr "暂无已安装回合的主角可用。"
 
 #: src/features/rounds/library/components/GroupHeaders.tsx:206
-#: src/features/rounds/library/InstalledRoundsPage.tsx:2926
+#: src/features/rounds/library/InstalledRoundsPage.tsx:2950
 msgid "Invert funscript"
 msgstr "反转 funscript"
 
@@ -392,7 +392,7 @@ msgstr "收集行动"
 msgid "Hold near the peak longer before a quicker descent into the next beat."
 msgstr "在接近峰值的位置停留更久，然后更快下降至下一拍。"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:3991
+#: src/features/rounds/library/InstalledRoundsPage.tsx:4016
 msgid "Collapse Groups"
 msgstr "折叠分组"
 
@@ -443,11 +443,15 @@ msgstr "蛇形"
 msgid "Choose file"
 msgstr "选择文件"
 
+#: src/features/rounds/library/components/MediaHealthPanel.tsx:131
+msgid "The video format needs converting while it plays."
+msgstr "视频格式需要在播放时转换。"
+
 #: src/features/converter/Timeline.tsx:119
 msgid "Preview + Timeline"
 msgstr "预览 + 时间轴"
 
-#: src/components/game/RoundVideoOverlay.tsx:2850
+#: src/components/game/RoundVideoOverlay.tsx:3095
 msgid "Cannot resync: missing haptics connection settings."
 msgstr "无法重新同步：缺少触觉连接设置。"
 
@@ -461,11 +465,11 @@ msgid "Percent added per round."
 msgstr "每回合增加的百分比。"
 
 #: src/features/rounds/library/dialogs/EditRoundDialog.tsx:50
-#: src/features/rounds/library/InstalledRoundsPage.tsx:3707
+#: src/features/rounds/library/InstalledRoundsPage.tsx:3732
 msgid "Type"
 msgstr "类型"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:215
+#: src/features/rounds/library/InstalledRoundsPage.tsx:217
 msgid "Scan running ({summary})"
 msgstr "扫描进行中（{summary}）"
 
@@ -473,17 +477,17 @@ msgstr "扫描进行中（{summary}）"
 msgid "Convert a standalone round into a hero with segments."
 msgstr "将独立关卡转换为带片段的角色。"
 
-#: src/components/game/RoundVideoOverlay.tsx:6183
+#: src/components/game/RoundVideoOverlay.tsx:6479
 msgid "Remote media file not found"
 msgstr "未找到远程媒体文件"
 
-#: src/components/game/RoundVideoOverlay.tsx:5619
+#: src/components/game/RoundVideoOverlay.tsx:5893
 msgid "Haptics Menu"
 msgstr "触觉菜单"
 
 #. placeholder {0}: result.skippedRounds
-#: src/features/rounds/library/InstalledRoundsPage.tsx:1610
-#: src/features/rounds/library/InstalledRoundsPage.tsx:1642
+#: src/features/rounds/library/InstalledRoundsPage.tsx:1612
+#: src/features/rounds/library/InstalledRoundsPage.tsx:1644
 msgid "Skipped {0} rounds without media resources."
 msgstr "跳过了 {0} 个没有媒体资源的回合。"
 
@@ -520,7 +524,7 @@ msgid "Reset node size"
 msgstr "重置节点大小"
 
 #. placeholder {0}: result.deletedCount
-#: src/features/rounds/library/InstalledRoundsPage.tsx:1093
+#: src/features/rounds/library/InstalledRoundsPage.tsx:1095
 msgid "Deleted {0} rounds."
 msgstr "已删除 {0} 个轮次。"
 
@@ -541,6 +545,10 @@ msgstr "缓存错误"
 #: src/routes/multiplayer.tsx:927
 msgid "Display Name"
 msgstr "显示名称"
+
+#: src/features/rounds/library/components/MediaHealthPanel.tsx:76
+msgid "Some parts were never downloaded"
+msgstr "部分内容从未下载"
 
 #: src/components/PlaylistPackExportDialog.tsx:289
 #: src/features/rounds/library/dialogs/LibraryExportDialog.tsx:393
@@ -571,7 +579,7 @@ msgstr "文件名"
 msgid "Minimum interjections per triggered round"
 msgstr "每个触发关卡的最小插入片段数"
 
-#: src/components/game/RoundVideoOverlay.tsx:6472
+#: src/components/game/RoundVideoOverlay.tsx:6775
 msgid "Confirm what happened in this cum round."
 msgstr "确认此高潮关卡中发生了什么。"
 
@@ -587,13 +595,13 @@ msgstr "没有可用的增益。"
 msgid "Event"
 msgstr "事件"
 
-#: src/components/game/RoundVideoOverlay.tsx:4810
+#: src/components/game/RoundVideoOverlay.tsx:5084
 msgid "Waiting for TheHandy sync before playback..."
 msgstr "播放前等待 TheHandy 同步..."
 
 #. placeholder {0}: result.skippedRounds
-#: src/features/rounds/library/InstalledRoundsPage.tsx:905
-#: src/features/rounds/library/InstalledRoundsPage.tsx:922
+#: src/features/rounds/library/InstalledRoundsPage.tsx:907
+#: src/features/rounds/library/InstalledRoundsPage.tsx:924
 msgid "Skipped {0} rounds without resources."
 msgstr "已跳过{0}个无资源的回合。"
 
@@ -609,7 +617,7 @@ msgstr "已安装的完整库将被打包。"
 msgid "Recalculate All Difficulties"
 msgstr "重新计算所有难度"
 
-#: src/components/game/RoundVideoOverlay.tsx:3105
+#: src/components/game/RoundVideoOverlay.tsx:3350
 msgid "Restoring the previous script..."
 msgstr "正在恢复上一个脚本..."
 
@@ -635,8 +643,8 @@ msgstr "添加的文件夹会立即导入，包括旧版视频文件夹回退，
 #: src/components/game/GameScene.tsx:6225
 #: src/components/game/GameScene.tsx:6234
 #: src/components/game/GameScene.tsx:6627
-#: src/components/game/RoundVideoOverlay.tsx:5706
-#: src/components/game/RoundVideoOverlay.tsx:6710
+#: src/components/game/RoundVideoOverlay.tsx:5980
+#: src/components/game/RoundVideoOverlay.tsx:7013
 msgid "Options"
 msgstr "选项"
 
@@ -687,11 +695,11 @@ msgstr "单人模式"
 msgid "Anti-Perks"
 msgstr "反技能"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:1740
+#: src/features/rounds/library/InstalledRoundsPage.tsx:1742
 msgid "Confirmation text did not match. No changes were made."
 msgstr "确认文本不匹配。未进行任何更改。"
 
-#: src/routes/index.tsx:1053
+#: src/routes/index.tsx:1061
 msgid "Progression includes cheat-mode XP"
 msgstr "进度包含作弊模式经验值"
 
@@ -703,6 +711,10 @@ msgstr "应用顺序"
 msgid "Stash Hosts"
 msgstr "Stash 主机"
 
+#: src/features/rounds/library/InstalledRoundsPage.tsx:2788
+msgid "Round file"
+msgstr "回合文件"
+
 #: src/routes/multiplayer.tsx:738
 msgid "Paste an invite code to join."
 msgstr "粘贴邀请码以加入。"
@@ -713,7 +725,7 @@ msgstr "添加标签"
 
 #: src/components/game/GameScene.tsx:5945
 #: src/components/game/GameScene.tsx:5948
-#: src/components/game/RoundVideoOverlay.tsx:5767
+#: src/components/game/RoundVideoOverlay.tsx:6041
 msgid "Cum (C)"
 msgstr "高潮 (C)"
 
@@ -799,7 +811,7 @@ msgstr "倒计时时长（秒）"
 msgid "Configure Stash instances, tags, and run sync."
 msgstr "配置 Stash 实例、标签并运行同步。"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:2139
+#: src/features/rounds/library/InstalledRoundsPage.tsx:2141
 msgid "Create a round from a public URL"
 msgstr "从公共 URL 创建回合"
 
@@ -816,7 +828,7 @@ msgstr "将会发生什么"
 msgid "No"
 msgstr "否"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:1009
+#: src/features/rounds/library/InstalledRoundsPage.tsx:1011
 msgid "Failed to delete hero."
 msgstr "删除 Hero 失败。"
 
@@ -946,7 +958,7 @@ msgstr "附加来源媒体"
 msgid "Allow Haptics Anti-Perks Without Device"
 msgstr "允许在无设备时使用触觉反作用"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:3999
+#: src/features/rounds/library/InstalledRoundsPage.tsx:4024
 msgid "No rounds match this filter"
 msgstr "没有回合匹配此筛选条件"
 
@@ -991,7 +1003,7 @@ msgstr "向后退 5 秒。"
 msgid "Enhanced motion"
 msgstr "增强后的动作"
 
-#: src/routes/index.tsx:1055
+#: src/routes/index.tsx:1063
 #: src/routes/progression.tsx:469
 msgid "Cheated"
 msgstr "已作弊"
@@ -1046,9 +1058,14 @@ msgstr "在 {branchName} 中投入 {0} 个等级以解锁此阶段（已投入 {
 msgid "Allow multiplayer access regardless of the global minimum and playlist-specific round requirements. Disabling these safeguards may result in a bad user experience."
 msgstr "无论全局最低要求和播放列表特定的关卡要求如何，都允许多人游戏访问。禁用这些保障措施可能会导致糟糕的用户体验。"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:2708
+#: src/features/rounds/library/InstalledRoundsPage.tsx:2710
 msgid "Delete {deleteSelectedRoundCount} Rounds"
 msgstr "删除 {deleteSelectedRoundCount} 轮次"
+
+#. placeholder {0}: formatSkipTime(report.durationSec)
+#: src/features/rounds/library/components/MediaHealthPanel.tsx:262
+msgid "Length: {0}"
+msgstr "时长：{0}"
 
 #. placeholder {0}: formatDurationEstimate(transcodeEtaSeconds)
 #: src/components/LibraryExportOverlay.tsx:178
@@ -1090,7 +1107,7 @@ msgstr "← 返回"
 msgid "Failed to update lobby lock state."
 msgstr "更新大厅锁定状态失败。"
 
-#: src/components/game/RoundVideoOverlay.tsx:6257
+#: src/components/game/RoundVideoOverlay.tsx:6560
 msgid "Haptics Linkup"
 msgstr "触觉连接"
 
@@ -1148,7 +1165,7 @@ msgstr "等级"
 #. placeholder {0}: effect.remainingRounds
 #. placeholder {0}: rounds.length
 #: src/components/game/PerkInventoryPanel.tsx:342
-#: src/features/rounds/library/InstalledRoundsPage.tsx:2096
+#: src/features/rounds/library/InstalledRoundsPage.tsx:2098
 msgid "{0} rounds"
 msgstr "{0} 个关卡"
 
@@ -1206,7 +1223,7 @@ msgstr "下移"
 msgid "Failed to send lobby heartbeat."
 msgstr "发送大厅心跳失败。"
 
-#: src/components/game/RoundVideoOverlay.tsx:6575
+#: src/components/game/RoundVideoOverlay.tsx:6878
 msgid "Adjusted"
 msgstr "调整后"
 
@@ -1222,8 +1239,8 @@ msgstr "私密"
 msgid "Discard Item"
 msgstr "丢弃物品"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:3196
-#: src/features/rounds/library/InstalledRoundsPage.tsx:3692
+#: src/features/rounds/library/InstalledRoundsPage.tsx:3221
+#: src/features/rounds/library/InstalledRoundsPage.tsx:3717
 msgid "Search installed rounds"
 msgstr "搜索已安装回合"
 
@@ -1275,7 +1292,7 @@ msgstr "全屏"
 msgid "Best match"
 msgstr "最佳匹配"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:2056
+#: src/features/rounds/library/InstalledRoundsPage.tsx:2058
 msgid "Delete {deleteSelectedRoundCount} selected round entries from the database?"
 msgstr "从数据库中删除 {deleteSelectedRoundCount} 个选中的轮次条目？"
 
@@ -1315,8 +1332,9 @@ msgid "New Rule"
 msgstr "新规则"
 
 #: src/features/rounds/library/components/RoundCard.tsx:151
-#: src/features/rounds/library/InstalledRoundsPage.tsx:1047
-#: src/features/rounds/library/InstalledRoundsPage.tsx:3774
+#: src/features/rounds/library/InstalledRoundsPage.tsx:1049
+#: src/features/rounds/library/InstalledRoundsPage.tsx:2791
+#: src/features/rounds/library/InstalledRoundsPage.tsx:3799
 #: src/routes/playlist-workshop.tsx:5043
 msgid "Stash"
 msgstr "Stash"
@@ -1337,7 +1355,7 @@ msgstr "增益库存 (X)"
 msgid "Failed to purchase skill."
 msgstr "购买技能失败。"
 
-#: src/components/game/RoundVideoOverlay.tsx:5649
+#: src/components/game/RoundVideoOverlay.tsx:5923
 msgid "Haptics Status Off"
 msgstr "触觉状态关"
 
@@ -1353,9 +1371,17 @@ msgstr "私密大厅（点击公开）"
 msgid "Failed to detect portable installation."
 msgstr "未能检测到便携版安装。"
 
+#: src/features/rounds/library/components/MediaHealthPanel.tsx:108
+msgid "The player found damaged parts in this file and skips them. Run a check for details."
+msgstr "播放器在此文件中发现了损坏的部分，并会跳过它们。运行检查以查看详情。"
+
 #: src/routes/settings.tsx:8099
 msgid "No downloads yet."
 msgstr "暂无下载。"
+
+#: src/features/rounds/library/components/MediaHealthPanel.tsx:68
+msgid "Some parts can’t be decoded"
+msgstr "部分内容无法解码"
 
 #: src/routes/settings.tsx:4396
 msgid "Download and cache videos from website rounds for offline playback. A background scan runs automatically every 5 minutes."
@@ -1366,11 +1392,15 @@ msgstr "从网站回合下载并缓存视频以供离线播放。后台扫描每
 msgid "Check Login"
 msgstr "检查登录"
 
-#: src/components/game/RoundVideoOverlay.tsx:3394
+#: src/components/game/RoundVideoOverlay.tsx:3639
 msgid "Inverting..."
 msgstr "正在反转……"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:2909
+#: src/features/rounds/library/components/MediaHealthPanel.tsx:59
+msgid "It only contains audio or other data."
+msgstr "它只包含音频或其他数据。"
+
+#: src/features/rounds/library/InstalledRoundsPage.tsx:2933
 msgid "Restoring previous script…"
 msgstr "正在恢复上一个脚本…"
 
@@ -1411,8 +1441,8 @@ msgstr "开始使用"
 msgid "Paste playlist or set URL"
 msgstr "粘贴播放列表或合集 URL"
 
-#: src/components/game/RoundVideoOverlay.tsx:4899
-#: src/components/game/RoundVideoOverlay.tsx:5808
+#: src/components/game/RoundVideoOverlay.tsx:5173
+#: src/components/game/RoundVideoOverlay.tsx:6082
 msgid "Development: intermediary ended early."
 msgstr "开发模式：中间片段提前结束。"
 
@@ -1520,7 +1550,7 @@ msgid "Apply progression override"
 msgstr "应用进度覆盖"
 
 #: src/features/rounds/library/components/GroupHeaders.tsx:203
-#: src/features/rounds/library/InstalledRoundsPage.tsx:2922
+#: src/features/rounds/library/InstalledRoundsPage.tsx:2946
 msgid "Updating funscript inversion…"
 msgstr "正在更新 funscript 反转……"
 
@@ -1549,7 +1579,7 @@ msgstr "删除高分记录？"
 #. placeholder {1}: stats.playlistsImported
 #. placeholder {2}: stats.updated
 #. placeholder {3}: stats.failed
-#: src/features/rounds/library/InstalledRoundsPage.tsx:212
+#: src/features/rounds/library/InstalledRoundsPage.tsx:214
 msgid "{0} rounds / {1} playlists / {2} updated / {3} failed{progressText}"
 msgstr "{0} 个关卡 / {1} 个播放列表 / {2} 个已更新 / {3} 个失败{progressText}"
 
@@ -1561,7 +1591,7 @@ msgstr "重置树视角居中"
 msgid "Server running"
 msgstr "服务器运行中"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:219
+#: src/features/rounds/library/InstalledRoundsPage.tsx:221
 msgid "Scan error ({summary})"
 msgstr "扫描出错（{summary}）"
 
@@ -1625,7 +1655,7 @@ msgstr "已安装 v{0} -> 最新 v{1}"
 msgid "Apply enhancement during playback for scripts with Enhance this script turned on."
 msgstr "播放时增强已开启「增强此脚本」的脚本。"
 
-#: src/components/game/RoundVideoOverlay.tsx:3373
+#: src/components/game/RoundVideoOverlay.tsx:3618
 msgid "Restore Script"
 msgstr "恢复脚本"
 
@@ -1693,7 +1723,7 @@ msgstr "最佳分数"
 msgid "Round not found."
 msgstr "未找到回合。"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:1815
+#: src/features/rounds/library/InstalledRoundsPage.tsx:1817
 msgid "Select a source hero first."
 msgstr "请先选择一个源主角。"
 
@@ -1713,7 +1743,7 @@ msgstr "大约"
 msgid "Controls the range of the dice used for movement. Default is 1 to 6."
 msgstr "控制用于移动的骰子范围。默认为 1 到 6。"
 
-#: src/components/game/RoundVideoOverlay.tsx:5739
+#: src/components/game/RoundVideoOverlay.tsx:6013
 #: src/components/GlobalHandyOverlay.tsx:170
 msgid "Haptics resumed."
 msgstr "触觉已恢复。"
@@ -1768,7 +1798,7 @@ msgstr "落在任意终点节点时，会按顺序将这些回合加入队列。
 msgid "Any (OR)"
 msgstr "任意 (或)"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:2953
+#: src/features/rounds/library/InstalledRoundsPage.tsx:2977
 msgid "Technical details"
 msgstr "技术细节"
 
@@ -1793,7 +1823,7 @@ msgid "Metadata"
 msgstr "元数据"
 
 #: src/features/converter/ConverterCachingOverlay.tsx:174
-#: src/features/rounds/library/InstalledRoundsPage.tsx:3627
+#: src/features/rounds/library/InstalledRoundsPage.tsx:3652
 #: src/hooks/useAppUpdate.ts:132
 #: src/routes/index.tsx:490
 #: src/routes/multiplayer.tsx:994
@@ -1801,7 +1831,7 @@ msgstr "元数据"
 msgid "Retry"
 msgstr "重试"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:1514
+#: src/features/rounds/library/InstalledRoundsPage.tsx:1516
 msgid "Failed to install EroScripts video."
 msgstr "无法安装 EroScripts 视频。"
 
@@ -1817,11 +1847,15 @@ msgstr "未配置已启用的 Torrent 或 MEGA 源。"
 msgid "Import Without Torrent Downloads"
 msgstr "导入但不下载 Torrent"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:2178
+#: src/features/rounds/library/InstalledRoundsPage.tsx:2180
 msgid "Scan connected folders"
 msgstr "扫描连接的文件夹"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:1686
+#: src/features/rounds/library/components/MediaHealthPanel.tsx:39
+msgid "Nothing is at this location any more. It may have been moved, renamed or deleted, or its drive is not connected."
+msgstr "此位置已没有任何内容。它可能已被移动、重命名或删除，或者其所在的驱动器未连接。"
+
+#: src/features/rounds/library/InstalledRoundsPage.tsx:1688
 msgid "Inverted funscript for this round."
 msgstr "已反转此回合的 funscript。"
 
@@ -1865,7 +1899,7 @@ msgid "{0} result{1}"
 msgstr "{0} 个结果{1}"
 
 #. placeholder {0}: showProgressBarAlways ? "Pinned" : "Auto"
-#: src/components/game/RoundVideoOverlay.tsx:5723
+#: src/components/game/RoundVideoOverlay.tsx:5997
 msgid "Bar {0}"
 msgstr "进度条 {0}"
 
@@ -1879,11 +1913,11 @@ msgstr "进度条 {0}"
 msgid "Default app data folder"
 msgstr "默认应用数据文件夹"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:2882
+#: src/features/rounds/library/InstalledRoundsPage.tsx:2906
 msgid "Edit round"
 msgstr "编辑回合"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:2716
+#: src/features/rounds/library/InstalledRoundsPage.tsx:2718
 msgid "Delete Hero?"
 msgstr "删除 Hero？"
 
@@ -1904,8 +1938,8 @@ msgid "No EroScripts topics matched that search."
 msgstr "没有 EroScripts 主题匹配该搜索。"
 
 #: src/features/rounds/library/dialogs/SourceLinkDialog.tsx:688
-#: src/features/rounds/library/InstalledRoundsPage.tsx:1969
-#: src/features/rounds/library/InstalledRoundsPage.tsx:3276
+#: src/features/rounds/library/InstalledRoundsPage.tsx:1971
+#: src/features/rounds/library/InstalledRoundsPage.tsx:3301
 #: src/routes/playlist-workshop.tsx:5063
 msgid "Hero"
 msgstr "主角"
@@ -1928,7 +1962,7 @@ msgstr "此旧版会话的回合详情不可用。"
 msgid "Selected funscript: {0}"
 msgstr "已选择 funscript：{0}"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:3892
+#: src/features/rounds/library/InstalledRoundsPage.tsx:3917
 msgid "Maximum round length"
 msgstr "最大回合长度"
 
@@ -1951,9 +1985,9 @@ msgstr "无法激活作弊档案。"
 #: src/features/map-editor/components/TileSidebar.tsx:379
 #: src/features/rounds/library/dialogs/EditHeroDialog.tsx:36
 #: src/features/rounds/library/dialogs/EditRoundDialog.tsx:43
-#: src/features/rounds/library/InstalledRoundsPage.tsx:1965
-#: src/features/rounds/library/InstalledRoundsPage.tsx:3291
-#: src/features/rounds/library/InstalledRoundsPage.tsx:3819
+#: src/features/rounds/library/InstalledRoundsPage.tsx:1967
+#: src/features/rounds/library/InstalledRoundsPage.tsx:3316
+#: src/features/rounds/library/InstalledRoundsPage.tsx:3844
 msgid "Name"
 msgstr "名称"
 
@@ -1971,7 +2005,7 @@ msgstr "运行生成的运动循环和匹配的视觉动画以进行同步检查
 
 #. placeholder {0}: roundHardModeConversion.roundName
 #. placeholder {1}: roundHardModeConversion.heroName
-#: src/features/rounds/library/InstalledRoundsPage.tsx:2666
+#: src/features/rounds/library/InstalledRoundsPage.tsx:2668
 msgid ""
 "Convert the script attached to “{0}”? Because this round belongs to “{1}”, the generated script will replace the primary funscript attachment on every resource-backed round in that hero.\n"
 "\n"
@@ -2008,7 +2042,7 @@ msgstr "默认使用本地 funscript，或在设置中启用实验性的远程 f
 #: src/features/converter/SegmentList.tsx:90
 #: src/features/map-editor/components/EditorToolbar.tsx:221
 #: src/features/map-editor/components/TileSidebar.tsx:170
-#: src/features/rounds/library/InstalledRoundsPage.tsx:3234
+#: src/features/rounds/library/InstalledRoundsPage.tsx:3259
 #: src/routes/multiplayer.tsx:967
 msgid "Rounds"
 msgstr "回合"
@@ -2089,9 +2123,13 @@ msgstr "操作"
 msgid "How cum rounds work"
 msgstr "Cum 回合如何运作"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:3364
+#: src/features/rounds/library/InstalledRoundsPage.tsx:3389
 msgid "Edit tags"
 msgstr "编辑标签"
+
+#: src/features/rounds/library/components/MediaHealthPanel.tsx:284
+msgid "Checking… {progressPercent}%"
+msgstr "正在检查… {progressPercent}%"
 
 #: src/routes/single-player-setup.tsx:492
 msgid "No XP"
@@ -2196,6 +2234,10 @@ msgstr "按 <0>Ctrl+M</0> 切换"
 msgid "Changing this only affects the music cache path. Existing downloaded files are not moved automatically."
 msgstr "更改此设置仅影响音乐缓存路径。已下载的文件不会自动移动。"
 
+#: src/features/rounds/library/components/MediaHealthPanel.tsx:148
+msgid "Can’t be played"
+msgstr "无法播放"
+
 #: src/routes/playlist-workshop.tsx:5515
 msgid "Choose a new name for this playlist."
 msgstr "为此播放列表选择一个新名称。"
@@ -2252,11 +2294,11 @@ msgstr "另存为新"
 msgid "Fortune"
 msgstr "幸运"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:1335
+#: src/features/rounds/library/InstalledRoundsPage.tsx:1337
 msgid "Failed to import selected file."
 msgstr "导入所选文件失败。"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:820
+#: src/features/rounds/library/InstalledRoundsPage.tsx:822
 msgid "Round fields must use valid numeric values."
 msgstr "回合字段必须使用有效的数值。"
 
@@ -2309,7 +2351,7 @@ msgid "Couldn't stop caching. Try again in a moment."
 msgstr "无法停止缓存。请稍后重试。"
 
 #. placeholder {0}: roundControl?.skipCharges ?? 0
-#: src/components/game/RoundVideoOverlay.tsx:5692
+#: src/components/game/RoundVideoOverlay.tsx:5966
 msgid "Skip {0}"
 msgstr "跳过 {0}"
 
@@ -2334,7 +2376,7 @@ msgstr "添加来源"
 msgid "Save converted rounds to the current hero."
 msgstr "将转换后的回合保存到当前主角。"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:2697
+#: src/features/rounds/library/InstalledRoundsPage.tsx:2699
 msgid "Delete Round?"
 msgstr "删除回合？"
 
@@ -2367,11 +2409,11 @@ msgstr "启用时，首次启动可能会使用你的系统语言（如果支持
 msgid "Permanently remove saved data, such as rounds, playlists, or settings."
 msgstr "永久删除已保存的数据，例如回合、播放列表或设置。"
 
-#: src/components/game/RoundVideoOverlay.tsx:2694
+#: src/components/game/RoundVideoOverlay.tsx:2939
 msgid "Intermediary media was not found. Returning to main video."
 msgstr "未找到中间媒体。返回主视频。"
 
-#: src/components/game/RoundVideoOverlay.tsx:3903
+#: src/components/game/RoundVideoOverlay.tsx:4148
 msgid "No active round."
 msgstr "当前没有激活的回合。"
 
@@ -2400,6 +2442,12 @@ msgstr "管理供增益和反增益使用的游戏呻吟音频库。可添加本
 msgid "Preparing Account..."
 msgstr "正在准备账户..."
 
+#. placeholder {0}: firstError.reason
+#. placeholder {1}: failed - 1
+#: src/routes/index.tsx:545
+msgid "{firstSource}: {0} (and {1} more)"
+msgstr "{firstSource}：{0}（另有 {1} 个）"
+
 #: src/components/PlaylistPackExportDialog.tsx:644
 msgid "Refreshing export analysis..."
 msgstr "正在刷新导出分析..."
@@ -2418,7 +2466,7 @@ msgstr "实验性功能"
 msgid "Drop files to install"
 msgstr "拖放文件以安装"
 
-#: src/components/game/RoundVideoOverlay.tsx:6532
+#: src/components/game/RoundVideoOverlay.tsx:6835
 #: src/components/GlobalHandyOverlay.tsx:519
 msgid "Save Offset to Round"
 msgstr "保存偏移量到回合"
@@ -2459,11 +2507,11 @@ msgstr "将解压的 .fpack 内容存储在自定义文件夹中，或保持未�
 msgid "✓ Fallback path available."
 msgstr "✓ 回退路径可用。"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:2147
+#: src/features/rounds/library/InstalledRoundsPage.tsx:2149
 msgid "Find videos and funscripts"
 msgstr "查找视频和有趣的脚本"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:3281
+#: src/features/rounds/library/InstalledRoundsPage.tsx:3306
 msgid "Sort rounds"
 msgstr "排序回合"
 
@@ -2498,7 +2546,7 @@ msgstr "正在下载："
 msgid "Auto-roll keeps running."
 msgstr "自动掷骰继续运行。"
 
-#: src/components/game/RoundVideoOverlay.tsx:1404
+#: src/components/game/RoundVideoOverlay.tsx:1439
 #: src/components/GlobalHandyOverlay.tsx:136
 msgid "Offset saved to round."
 msgstr "偏移量已保存到回合。"
@@ -2526,7 +2574,7 @@ msgid "Enabled patterns"
 msgstr "已启用的模式"
 
 #: src/components/EroScriptsFunscriptSearchDialog.tsx:396
-#: src/features/rounds/library/InstalledRoundsPage.tsx:3688
+#: src/features/rounds/library/InstalledRoundsPage.tsx:3713
 #: src/routes/settings.tsx:7587
 msgid "Search"
 msgstr "搜索"
@@ -2548,7 +2596,7 @@ msgid "Controller Support"
 msgstr "手柄支持"
 
 #: src/features/rounds/library/components/GroupHeaders.tsx:205
-#: src/features/rounds/library/InstalledRoundsPage.tsx:2924
+#: src/features/rounds/library/InstalledRoundsPage.tsx:2948
 msgid "Uninvert funscript"
 msgstr "取消反转 funscript"
 
@@ -2630,7 +2678,7 @@ msgstr "调"
 msgid "Use System Language"
 msgstr "使用系统语言"
 
-#: src/components/game/RoundVideoOverlay.tsx:3115
+#: src/components/game/RoundVideoOverlay.tsx:3360
 msgid "The previous funscript attachment was empty."
 msgstr "上一个 Funscript 附件为空。"
 
@@ -2638,8 +2686,8 @@ msgstr "上一个 Funscript 附件为空。"
 msgid "No active bans."
 msgstr "没有生效中的封禁。"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:2359
-#: src/features/rounds/library/InstalledRoundsPage.tsx:2360
+#: src/features/rounds/library/InstalledRoundsPage.tsx:2361
+#: src/features/rounds/library/InstalledRoundsPage.tsx:2362
 msgid "Go to top"
 msgstr "转到顶部"
 
@@ -2651,7 +2699,7 @@ msgstr "部分回合可能无法播放；未缓存的回合将使用 Web 版本"
 msgid "Deactivate all anti-perks"
 msgstr "停用所有负面增益"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:3911
+#: src/features/rounds/library/InstalledRoundsPage.tsx:3936
 msgid "{activeFilterCount} Active Filters"
 msgstr "{activeFilterCount} 个活跃过滤器"
 
@@ -2683,7 +2731,7 @@ msgstr "确认迁移"
 msgid "Added playlist: {0} track{1} added{2}."
 msgstr "已添加播放列表：{0} 首曲目{1} 已添加{2}。"
 
-#: src/components/game/RoundVideoOverlay.tsx:5670
+#: src/components/game/RoundVideoOverlay.tsx:5944
 msgid "Pause ∞"
 msgstr "暂停 ∞"
 
@@ -2718,6 +2766,10 @@ msgstr "房主"
 msgid "Lets singleplayer start while required web rounds are still caching. Warning: some rounds may not play, and the web version is used instead of the local cache."
 msgstr "允许在所需 Web 回合仍在缓存时启动单人模式。警告：部分回合可能无法播放，且会使用 Web 版本而非本地缓存。"
 
+#: src/features/rounds/library/components/MediaHealthPanel.tsx:121
+msgid "Looks fine"
+msgstr "看起来正常"
+
 #: src/features/rounds/library/overlays/InstallImportOverlay.tsx:44
 msgid "Preparing import..."
 msgstr "正在准备导入..."
@@ -2726,9 +2778,9 @@ msgstr "正在准备导入..."
 msgid "No link changes selected."
 msgstr "未选择链接更改。"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:3252
-#: src/features/rounds/library/InstalledRoundsPage.tsx:3253
-#: src/features/rounds/library/InstalledRoundsPage.tsx:3262
+#: src/features/rounds/library/InstalledRoundsPage.tsx:3277
+#: src/features/rounds/library/InstalledRoundsPage.tsx:3278
+#: src/features/rounds/library/InstalledRoundsPage.tsx:3287
 msgid "Group by"
 msgstr "分组方式"
 
@@ -2799,7 +2851,7 @@ msgstr "无休息序列"
 msgid "antiperk.sequence.noRest.status"
 msgstr "无休息反增益生效中..."
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:2101
+#: src/features/rounds/library/InstalledRoundsPage.tsx:2103
 msgid "Your playable media library"
 msgstr "您的可播放媒体库"
 
@@ -2817,6 +2869,10 @@ msgstr "不透明度"
 msgid "Close Lobby Control"
 msgstr "关闭房间控制"
 
+#: src/features/rounds/library/components/MediaHealthPanel.tsx:53
+msgid "The file can’t be read as a video"
+msgstr "无法将该文件作为视频读取"
+
 #: src/routes/settings.tsx:8955
 msgid "Failed to load trusted sites."
 msgstr "加载受信任的站点失败。"
@@ -2825,7 +2881,7 @@ msgstr "加载受信任的站点失败。"
 msgid "Seed ratio"
 msgstr "做种分享率"
 
-#: src/components/game/RoundVideoOverlay.tsx:5649
+#: src/components/game/RoundVideoOverlay.tsx:5923
 msgid "Haptics Status On"
 msgstr "触觉状态开"
 
@@ -3003,7 +3059,7 @@ msgstr "节省"
 msgid "Track progress"
 msgstr "曲目进度"
 
-#: src/routes/index.tsx:891
+#: src/routes/index.tsx:899
 msgid "Early Access"
 msgstr "抢先体验"
 
@@ -3058,7 +3114,7 @@ msgid "TheHandy version"
 msgstr "TheHandy 版本"
 
 #: src/features/rounds/library/dialogs/WebsiteRoundInstallDialog.tsx:99
-#: src/features/rounds/library/InstalledRoundsPage.tsx:3425
+#: src/features/rounds/library/InstalledRoundsPage.tsx:3450
 msgid "Install From Web"
 msgstr "从网页安装"
 
@@ -3104,7 +3160,7 @@ msgstr "桥接运行中。已连接的播放器：{0}"
 msgid "Search free EroScripts topics, attach direct funscripts, or install discovered videos with an optional downloaded copy."
 msgstr "搜索免费的 EroScripts 主题，附加直接 funscript，或安装发现的视频并可选择下载副本。"
 
-#: src/components/game/RoundVideoOverlay.tsx:2922
+#: src/components/game/RoundVideoOverlay.tsx:3167
 msgid "Failed to resync timing with haptics."
 msgstr "与触觉重新同步时间失败。"
 
@@ -3117,7 +3173,7 @@ msgstr "此 Stash 实例无需凭证。"
 msgid "Scale"
 msgstr "缩放"
 
-#: src/components/game/RoundVideoOverlay.tsx:2760
+#: src/components/game/RoundVideoOverlay.tsx:3005
 msgid "No intermediary resources available for this round."
 msgstr "此回合没有可用的中间事件资源。"
 
@@ -3153,6 +3209,11 @@ msgstr "清除登录 Cookie"
 msgid "How long the intermediary loading countdown runs before switching videos."
 msgstr "切换视频前中间加载倒计时的时长。"
 
+#. placeholder {0}: report.videoCodec
+#: src/features/rounds/library/components/MediaHealthPanel.tsx:260
+msgid "Video: {0}"
+msgstr "视频：{0}"
+
 #: src/components/ScriptEnhancementControl.tsx:284
 msgid "Manage which patterns can run in Auto enhance script settings."
 msgstr "在自动增强脚本设置中选择可用的模式。"
@@ -3169,6 +3230,10 @@ msgstr "循环："
 #: src/routes/map-editor.tsx:3954
 msgid "Draft saved"
 msgstr "草稿已保存"
+
+#: src/features/rounds/library/components/MediaHealthPanel.tsx:352
+msgid "Check again"
+msgstr "重新检查"
 
 #: src/routes/multiplayer.tsx:712
 msgid "Multiplayer setup needs attention"
@@ -3275,9 +3340,9 @@ msgstr "软件"
 msgid "Storage"
 msgstr "存储"
 
-#: src/components/game/RoundVideoOverlay.tsx:3051
-#: src/features/rounds/library/InstalledRoundsPage.tsx:1618
-#: src/features/rounds/library/InstalledRoundsPage.tsx:1647
+#: src/components/game/RoundVideoOverlay.tsx:3296
+#: src/features/rounds/library/InstalledRoundsPage.tsx:1620
+#: src/features/rounds/library/InstalledRoundsPage.tsx:1649
 msgid "Failed to convert the legacy funscript."
 msgstr "转换旧版 Funscript 失败。"
 
@@ -3354,7 +3419,7 @@ msgstr "导入 {0}"
 msgid "Stops forcing Chromium to ignore its GPU blocklist. Try this for GPU-specific rendering issues. Requires an app restart."
 msgstr "停止强制 Chromium 忽略其 GPU 黑名单。适用于 GPU 特定的渲染问题。需要重启应用程序。"
 
-#: src/components/game/RoundVideoOverlay.tsx:5842
+#: src/components/game/RoundVideoOverlay.tsx:6116
 msgid "Dev Skip (K)"
 msgstr "开发者跳过 (K)"
 
@@ -3366,12 +3431,17 @@ msgstr "源主角"
 msgid "Loading downloadable files..."
 msgstr "正在加载可下载文件..."
 
+#: src/features/rounds/library/components/MediaHealthPanel.tsx:270
+#: src/features/rounds/library/components/MediaHealthPanel.tsx:275
+msgid "File health"
+msgstr "文件状态"
+
 #: src/routes/settings.tsx:4276
 msgid "Scanning..."
 msgstr "扫描中..."
 
 #. placeholder {0}: result.updatedResources
-#: src/components/game/RoundVideoOverlay.tsx:3174
+#: src/components/game/RoundVideoOverlay.tsx:3419
 msgid "Previous scripts restored for {0} hero rounds."
 msgstr "已为 {0} 个主角回合恢复上一个脚本。"
 
@@ -3379,7 +3449,7 @@ msgstr "已为 {0} 个主角回合恢复上一个脚本。"
 msgid "Activate all anti-perks"
 msgstr "激活所有反技能"
 
-#: src/components/game/RoundVideoOverlay.tsx:3583
+#: src/components/game/RoundVideoOverlay.tsx:3828
 msgid "Failed to initialize haptics sync."
 msgstr "初始化触觉同步失败。"
 
@@ -3426,7 +3496,7 @@ msgstr "检查点："
 msgid "Statistics mode"
 msgstr "统计模式"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:3577
+#: src/features/rounds/library/InstalledRoundsPage.tsx:3602
 msgid "Delete Selected"
 msgstr "删除选中"
 
@@ -3499,7 +3569,7 @@ msgstr "确认您已高潮。由于这不是高潮关卡，这将立即结束当
 msgid "Downloading..."
 msgstr "正在下载..."
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:1422
+#: src/features/rounds/library/InstalledRoundsPage.tsx:1424
 msgid "Installed \"{trimmedName}\"."
 msgstr "已安装 \"{trimmedName}\"。"
 
@@ -3546,7 +3616,7 @@ msgstr "应用设置与偏好"
 msgid "Apply Perk"
 msgstr "应用技能"
 
-#: src/components/game/RoundVideoOverlay.tsx:6260
+#: src/components/game/RoundVideoOverlay.tsx:6563
 msgid "Waiting For Device Sync"
 msgstr "等待设备同步"
 
@@ -3609,10 +3679,10 @@ msgstr "编辑\"{0}\""
 #: src/features/map-editor/components/TileSidebar.tsx:335
 #: src/features/rounds/library/components/DifficultyBadge.tsx:18
 #: src/features/rounds/library/dialogs/EditRoundDialog.tsx:75
-#: src/features/rounds/library/InstalledRoundsPage.tsx:1959
-#: src/features/rounds/library/InstalledRoundsPage.tsx:2843
-#: src/features/rounds/library/InstalledRoundsPage.tsx:3288
-#: src/features/rounds/library/InstalledRoundsPage.tsx:3816
+#: src/features/rounds/library/InstalledRoundsPage.tsx:1961
+#: src/features/rounds/library/InstalledRoundsPage.tsx:2862
+#: src/features/rounds/library/InstalledRoundsPage.tsx:3313
+#: src/features/rounds/library/InstalledRoundsPage.tsx:3841
 #: src/routes/playlist-workshop.tsx:4888
 msgid "Difficulty"
 msgstr "难度"
@@ -3694,7 +3764,7 @@ msgstr "乐句长度"
 #: src/features/converter/SegmentCard.tsx:439
 #: src/features/map-editor/components/AutomationPanel.tsx:288
 #: src/features/playlist-picker/PlaylistPicker.tsx:571
-#: src/features/rounds/library/InstalledRoundsPage.tsx:3385
+#: src/features/rounds/library/InstalledRoundsPage.tsx:3410
 #: src/routes/highscores.tsx:1258
 #: src/routes/map-editor.tsx:3904
 #: src/routes/playlist-workshop.tsx:1474
@@ -3705,6 +3775,10 @@ msgstr "乐句长度"
 #: src/routes/settings.tsx:8018
 msgid "Delete"
 msgstr "删除"
+
+#: src/features/rounds/library/components/MediaHealthPanel.tsx:360
+msgid "File details"
+msgstr "文件详情"
 
 #: src/routes/single-player-setup.tsx:959
 msgid "Start Fresh Run?"
@@ -4091,7 +4165,7 @@ msgstr "全部停用"
 msgid "Unavailable in Safe Mode"
 msgstr "安全模式下不可用"
 
-#: src/components/game/RoundVideoOverlay.tsx:2624
+#: src/components/game/RoundVideoOverlay.tsx:2869
 msgid "Loading intermediary assets..."
 msgstr "正在加载中间事件资源..."
 
@@ -4105,8 +4179,8 @@ msgstr "可用"
 #: src/features/map-editor/components/NodeInspectorPanel.tsx:1535
 #: src/features/rounds/library/components/RoundCard.tsx:90
 #: src/features/rounds/library/dialogs/EditRoundDialog.tsx:54
-#: src/features/rounds/library/InstalledRoundsPage.tsx:2822
-#: src/features/rounds/library/InstalledRoundsPage.tsx:3711
+#: src/features/rounds/library/InstalledRoundsPage.tsx:2841
+#: src/features/rounds/library/InstalledRoundsPage.tsx:3736
 #: src/routes/highscores.tsx:951
 #: src/routes/playlist-workshop.tsx:4528
 #: src/routes/playlist-workshop.tsx:4575
@@ -4114,7 +4188,7 @@ msgstr "可用"
 msgid "Normal"
 msgstr "普通"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:3244
+#: src/features/rounds/library/InstalledRoundsPage.tsx:3269
 #: src/routes/playlist-workshop.tsx:4805
 msgid "Filters"
 msgstr "过滤器"
@@ -4213,7 +4287,7 @@ msgstr "其他玩家"
 msgid "Lowest BPM"
 msgstr "最低 BPM"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:1144
+#: src/features/rounds/library/InstalledRoundsPage.tsx:1146
 msgid "This export has no torrent or MEGA download information. Search your configured sources and automatically link unique, high-confidence filename matches before exporting? No files will be downloaded. Choose Cancel to export without adding links."
 msgstr "此导出项不包含 torrent 或 MEGA 下载信息。是否在导出前搜索已配置的资源并自动关联唯一且高度匹配的文件名？不会下载任何文件。选择“取消”可在不添加链接的情况下导出。"
 
@@ -4233,7 +4307,7 @@ msgstr "断开所有连接"
 msgid "Scheduled Runtime"
 msgstr "计划运行时长"
 
-#: src/components/game/RoundVideoOverlay.tsx:6652
+#: src/components/game/RoundVideoOverlay.tsx:6955
 msgid "Main"
 msgstr "主项"
 
@@ -4241,17 +4315,21 @@ msgstr "主项"
 msgid "Installing rounds can take a very long time."
 msgstr "安装回合可能需要很长时间。"
 
-#: src/components/game/RoundVideoOverlay.tsx:2816
-#: src/components/game/RoundVideoOverlay.tsx:4445
+#: src/components/game/RoundVideoOverlay.tsx:3061
+#: src/components/game/RoundVideoOverlay.tsx:4717
 msgid "TheHandy stopped manually."
 msgstr "TheHandy 已手动停止。"
+
+#: src/features/rounds/library/components/MediaHealthPanel.tsx:142
+msgid "Damaged · patched"
+msgstr "已损坏 · 已绕过"
 
 #: src/features/map-editor/components/automation/BackgroundPresetEditor.tsx:238
 #: src/features/map-editor/components/GraphSettingsPanel.tsx:491
 msgid "Offset X"
 msgstr "X 偏移"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:1035
+#: src/features/rounds/library/InstalledRoundsPage.tsx:1037
 msgid "Failed to update selected round tags."
 msgstr "更新选中回合标签失败。"
 
@@ -4273,14 +4351,14 @@ msgstr "将选中的片段与下一个片段合并。"
 
 #: src/features/converter/SourcePanel.tsx:56
 #: src/features/rounds/library/components/RoundCard.tsx:153
-#: src/features/rounds/library/InstalledRoundsPage.tsx:1047
-#: src/features/rounds/library/InstalledRoundsPage.tsx:2853
-#: src/features/rounds/library/InstalledRoundsPage.tsx:3776
+#: src/features/rounds/library/InstalledRoundsPage.tsx:1049
+#: src/features/rounds/library/InstalledRoundsPage.tsx:2793
+#: src/features/rounds/library/InstalledRoundsPage.tsx:3801
 #: src/routes/playlist-workshop.tsx:5043
 msgid "Local"
 msgstr "本地"
 
-#: src/components/game/RoundVideoOverlay.tsx:1691
+#: src/components/game/RoundVideoOverlay.tsx:1935
 msgid "Preparing haptics synchronization."
 msgstr "正在准备触觉同步。"
 
@@ -4369,7 +4447,7 @@ msgstr "允许的最高负面增益概率。"
 #: src/components/ClearDataDialog.tsx:186
 #: src/components/game/GameScene.tsx:6202
 #: src/components/game/GameScene.tsx:6463
-#: src/components/game/RoundVideoOverlay.tsx:6514
+#: src/components/game/RoundVideoOverlay.tsx:6817
 #: src/components/GlobalDragOverlay.tsx:144
 #: src/components/InstallConfirmationModalHost.tsx:94
 #: src/components/PlaylistPackExportDialog.tsx:660
@@ -4414,7 +4492,7 @@ msgstr "尚未检查"
 msgid "Cum rounds play after the main playlist reaches the end. The rounds you enable here become a random selection pool, and one of them will be chosen when the run finishes."
 msgstr "Cum 回合在主播放列表播放结束后触发。你在此启用的回合将形成一个随机选择池，当运行结束时将从中选择一个。"
 
-#: src/components/game/RoundVideoOverlay.tsx:6182
+#: src/components/game/RoundVideoOverlay.tsx:6478
 msgid "Local media file not found"
 msgstr "未找到本地媒体文件"
 
@@ -4433,7 +4511,7 @@ msgid "Continue Unresolved"
 msgstr "继续未解析项"
 
 #: src/features/rounds/library/dialogs/EditRoundDialog.tsx:39
-#: src/features/rounds/library/InstalledRoundsPage.tsx:2699
+#: src/features/rounds/library/InstalledRoundsPage.tsx:2701
 msgid "Delete Round"
 msgstr "删除回合"
 
@@ -4574,7 +4652,7 @@ msgstr "对比文件名"
 msgid "Failed to sync sources."
 msgstr "同步来源失败。"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:3306
+#: src/features/rounds/library/InstalledRoundsPage.tsx:3331
 msgid "Done"
 msgstr "完毕"
 
@@ -4637,9 +4715,9 @@ msgstr "用于从 rule34/booru 站点获取加载屏幕媒体的搜索词。"
 msgid "Searching..."
 msgstr "正在搜索..."
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:1968
-#: src/features/rounds/library/InstalledRoundsPage.tsx:3286
-#: src/features/rounds/library/InstalledRoundsPage.tsx:3814
+#: src/features/rounds/library/InstalledRoundsPage.tsx:1970
+#: src/features/rounds/library/InstalledRoundsPage.tsx:3311
+#: src/features/rounds/library/InstalledRoundsPage.tsx:3839
 #: src/routes/playlist-workshop.tsx:4783
 msgid "Newest"
 msgstr "最新"
@@ -4672,7 +4750,7 @@ msgstr "准备加入或创建"
 msgid "Failed to load source catalog."
 msgstr "加载资源目录失败。"
 
-#: src/components/game/RoundVideoOverlay.tsx:3041
+#: src/components/game/RoundVideoOverlay.tsx:3286
 msgid "Hard mode is live for this round."
 msgstr "困难模式已对本回合生效。"
 
@@ -4714,8 +4792,8 @@ msgstr "启动触觉"
 #: src/features/map-editor/components/GraphSettingsPanel.tsx:1256
 #: src/features/rounds/library/components/RoundCard.tsx:257
 #: src/features/rounds/library/components/RoundCard.tsx:315
-#: src/features/rounds/library/InstalledRoundsPage.tsx:2829
-#: src/features/rounds/library/InstalledRoundsPage.tsx:3602
+#: src/features/rounds/library/InstalledRoundsPage.tsx:2848
+#: src/features/rounds/library/InstalledRoundsPage.tsx:3627
 #: src/routes/first-start.tsx:1970
 #: src/routes/playlist-workshop.tsx:2647
 #: src/routes/playlist-workshop.tsx:3525
@@ -4737,7 +4815,7 @@ msgid "TheHandy stroke maximum slider"
 msgstr "TheHandy 冲程最大滑块"
 
 #. placeholder {0}: result.updatedResources
-#: src/features/rounds/library/InstalledRoundsPage.tsx:900
+#: src/features/rounds/library/InstalledRoundsPage.tsx:902
 msgid "Updated funscript for {0} hero rounds."
 msgstr "已为{0}个英雄回合更新funscript。"
 
@@ -4752,6 +4830,10 @@ msgstr "将下载的 EroScripts funscript 和可选视频副本存储在自定�
 #: src/routes/highscores.tsx:1002
 msgid "No cum"
 msgstr "未高潮"
+
+#: src/features/rounds/library/components/MediaHealthPanel.tsx:138
+msgid "This file is damaged. It is converted while it plays, which works around most broken parts, but playback may stutter there. Downloading it again gives you a complete copy."
+msgstr "此文件已损坏。它会在播放时转换，可以绕过大部分损坏的部分，但播放到这些地方时可能会卡顿。重新下载可获得完整的副本。"
 
 #: src/routes/settings.tsx:9854
 #: src/routes/settings.tsx:10069
@@ -4779,7 +4861,7 @@ msgstr "可用关卡"
 msgid "Failed to delete playlist."
 msgstr "删除播放列表失败。"
 
-#: src/components/game/RoundVideoOverlay.tsx:2183
+#: src/components/game/RoundVideoOverlay.tsx:2427
 msgid "Generated sequence sync failed."
 msgstr "生成的序列同步失败。"
 
@@ -4850,7 +4932,7 @@ msgstr "无"
 msgid "Auto trim rounds"
 msgstr "自动修剪回合"
 
-#: src/routes/index.tsx:886
+#: src/routes/index.tsx:894
 #: src/routes/settings.tsx:8475
 msgid "Version"
 msgstr "版本"
@@ -4935,7 +5017,7 @@ msgstr "…以及另外 {hiddenCount} 项"
 msgid "Warning: This cannot be undone."
 msgstr "警告：此操作无法撤销。"
 
-#: src/components/game/RoundVideoOverlay.tsx:5406
+#: src/components/game/RoundVideoOverlay.tsx:5680
 #: src/components/GlobalHandyOverlay.tsx:283
 #: src/components/MultiFunPlayerDevicePanel.tsx:74
 #: src/routes/settings.tsx:5530
@@ -4960,25 +5042,33 @@ msgid "★ New Peak Record ★"
 msgstr "★ 新纪录 ★"
 
 #: src/features/rounds/library/dialogs/LibraryExportDialog.tsx:724
-#: src/features/rounds/library/InstalledRoundsPage.tsx:3445
+#: src/features/rounds/library/InstalledRoundsPage.tsx:3470
 #: src/routes/settings.tsx:8647
 msgid "Exporting..."
 msgstr "正在导出..."
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:3830
-#: src/features/rounds/library/InstalledRoundsPage.tsx:3845
+#: src/features/rounds/library/components/MediaHealthPanel.tsx:320
+msgid "Playback skips 1 damaged part. Your file is not changed."
+msgstr "播放时会跳过 1 处损坏部分。你的文件不会被修改。"
+
+#: src/features/rounds/library/InstalledRoundsPage.tsx:3855
+#: src/features/rounds/library/InstalledRoundsPage.tsx:3870
 #: src/routes/playlist-workshop.tsx:5115
 msgid "From"
 msgstr "从"
 
 #. placeholder {0}: result.updatedResources
-#: src/features/rounds/library/InstalledRoundsPage.tsx:1638
+#: src/features/rounds/library/InstalledRoundsPage.tsx:1640
 msgid "Attached the hard-mode script to {0} hero rounds."
 msgstr "已将困难模式脚本附加到 {0} 个主角回合。"
 
 #: src/components/MultiFunPlayerDevicePanel.tsx:223
 msgid "Hide extra axes"
 msgstr "隐藏额外轴"
+
+#: src/features/rounds/library/components/MediaHealthPanel.tsx:82
+msgid "The video stops early"
+msgstr "视频提前结束"
 
 #: src/routes/playlist-workshop.tsx:2573
 msgid "Loading the round library before saving…"
@@ -4988,15 +5078,20 @@ msgstr "在保存前加载关卡库…"
 msgid "Convert to round"
 msgstr "转换为圆形"
 
+#. placeholder {0}: skipRanges.length
+#: src/features/rounds/library/components/MediaHealthPanel.tsx:322
+msgid "Playback skips {0} damaged parts. Your file is not changed."
+msgstr "播放时会跳过 {0} 处损坏部分。你的文件不会被修改。"
+
 #: src/components/game/GameScene.tsx:6043
 msgid "Play a configured Cum Round and end this session. Your checkpoint remains ready to resume later."
 msgstr "播放已配置的 Cum 回合并结束本次会话。你的检查点会保留，可稍后继续。"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:1048
+#: src/features/rounds/library/InstalledRoundsPage.tsx:1050
 msgid "Source: {sourceLabel}"
 msgstr "来源：{sourceLabel}"
 
-#: src/components/game/RoundVideoOverlay.tsx:5369
+#: src/components/game/RoundVideoOverlay.tsx:5643
 msgid "No video resource found for this round. The board is still running underneath."
 msgstr "未找到此回合的视频资源。底层棋盘仍在继续运行。"
 
@@ -5017,6 +5112,10 @@ msgstr "草稿"
 msgid "Select a dependency to inspect its license."
 msgstr "选择一个依赖项以查看其许可证。"
 
+#: src/features/rounds/library/components/MediaHealthPanel.tsx:89
+msgid "The player had to skip {ranges}. Run a full check to find any other damaged parts."
+msgstr "播放器不得不跳过 {ranges}。运行完整检查以查找其他损坏部分。"
+
 #: src/features/converter/SegmentCard.tsx:253
 msgid "Cut Segment"
 msgstr "剪切片段"
@@ -5025,7 +5124,7 @@ msgstr "剪切片段"
 msgid "Failed to update public lobby visibility."
 msgstr "更新公共大厅可见性失败。"
 
-#: src/components/game/RoundVideoOverlay.tsx:2820
+#: src/components/game/RoundVideoOverlay.tsx:3065
 msgid "No active video to resync."
 msgstr "没有可重新同步的视频。"
 
@@ -5044,7 +5143,7 @@ msgstr "正在迁移..."
 msgid "Finish Run"
 msgstr "结束回合"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:3600
+#: src/features/rounds/library/InstalledRoundsPage.tsx:3625
 msgid "Scripts Ready"
 msgstr "脚本就绪"
 
@@ -5077,8 +5176,8 @@ msgstr "战役完成"
 
 #: src/components/ContentFormatUpdateModalHost.tsx:44
 #: src/features/converter/SourcePanel.tsx:72
-#: src/features/rounds/library/InstalledRoundsPage.tsx:2852
-#: src/features/rounds/library/InstalledRoundsPage.tsx:3725
+#: src/features/rounds/library/InstalledRoundsPage.tsx:2871
+#: src/features/rounds/library/InstalledRoundsPage.tsx:3750
 #: src/routes/playlist-workshop.tsx:5055
 #: src/routes/settings.tsx:4670
 msgid "Installed"
@@ -5093,7 +5192,7 @@ msgstr "打开最新版本"
 msgid "Device IP / Host"
 msgstr "设备 IP / 主机"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:3789
+#: src/features/rounds/library/InstalledRoundsPage.tsx:3814
 msgid "Before Date"
 msgstr "日期之前"
 
@@ -5126,7 +5225,7 @@ msgid "Failed to refresh match."
 msgstr "刷新比赛失败。"
 
 #. placeholder {0}: deleteRoundDialog?.name ?? ""
-#: src/features/rounds/library/InstalledRoundsPage.tsx:2698
+#: src/features/rounds/library/InstalledRoundsPage.tsx:2700
 msgid ""
 "Delete round entry “{0}” from the database?\n"
 "\n"
@@ -5197,7 +5296,7 @@ msgid "No source selected — review the candidates below."
 msgstr "未选择源 — 请查看下方候选项。"
 
 #: src/features/rounds/library/dialogs/EditRoundDialog.tsx:257
-#: src/features/rounds/library/InstalledRoundsPage.tsx:3758
+#: src/features/rounds/library/InstalledRoundsPage.tsx:3783
 #: src/routes/settings.tsx:6958
 msgid "Library"
 msgstr "库"
@@ -5232,7 +5331,7 @@ msgstr "EroScripts"
 msgid "Use the Advanced Map Editor"
 msgstr "使用高级地图编辑器"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:2809
+#: src/features/rounds/library/InstalledRoundsPage.tsx:2828
 msgid "No preview available"
 msgstr "没有可用的预览"
 
@@ -5319,7 +5418,7 @@ msgstr "{0} 已缓存"
 msgid "Login Status"
 msgstr "登录状态"
 
-#: src/components/game/RoundVideoOverlay.tsx:6668
+#: src/components/game/RoundVideoOverlay.tsx:6971
 msgid "Video queue"
 msgstr "视频队列"
 
@@ -5332,12 +5431,12 @@ msgstr "命名池"
 msgid "Server name: <0>{0}</0>"
 msgstr "服务器名称：<0>{0}</0>"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:2130
+#: src/features/rounds/library/InstalledRoundsPage.tsx:2132
 msgid "Import file"
 msgstr "导入文件"
 
 #: src/features/map-editor/components/TileSidebar.tsx:555
-#: src/features/rounds/library/InstalledRoundsPage.tsx:3811
+#: src/features/rounds/library/InstalledRoundsPage.tsx:3836
 msgid "Sort"
 msgstr "排序"
 
@@ -5392,7 +5491,7 @@ msgstr "播放 {displayName}"
 msgid "No gate cost"
 msgstr "无门槛消耗"
 
-#: src/components/game/RoundVideoOverlay.tsx:454
+#: src/components/game/RoundVideoOverlay.tsx:473
 #: src/routes/highscores.tsx:996
 msgid "Losses"
 msgstr "失败"
@@ -5845,7 +5944,7 @@ msgstr "安全模式启动快捷键"
 msgid "Reset position"
 msgstr "重置位置"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:2837
+#: src/features/rounds/library/InstalledRoundsPage.tsx:2856
 msgid "No description"
 msgstr "无描述"
 
@@ -5922,7 +6021,7 @@ msgid "Use Item"
 msgstr "使用物品"
 
 #. placeholder {0}: result.updatedResources
-#: src/features/rounds/library/InstalledRoundsPage.tsx:1664
+#: src/features/rounds/library/InstalledRoundsPage.tsx:1666
 msgid "Restored the previous scripts on {0} hero rounds."
 msgstr "已对 {0} 个主角回合恢复之前的脚本。"
 
@@ -5955,8 +6054,9 @@ msgid "Warn"
 msgstr "警告"
 
 #: src/features/rounds/library/components/RoundCard.tsx:152
-#: src/features/rounds/library/InstalledRoundsPage.tsx:1047
-#: src/features/rounds/library/InstalledRoundsPage.tsx:3775
+#: src/features/rounds/library/InstalledRoundsPage.tsx:1049
+#: src/features/rounds/library/InstalledRoundsPage.tsx:2792
+#: src/features/rounds/library/InstalledRoundsPage.tsx:3800
 #: src/routes/playlist-workshop.tsx:5043
 msgid "Web"
 msgstr "网页"
@@ -5965,11 +6065,11 @@ msgstr "网页"
 msgid "Add or choose your own server in the Server tab to play online."
 msgstr "在“服务器”标签页中添加或选择您自己的服务器即可在线游玩。"
 
-#: src/routes/index.tsx:855
+#: src/routes/index.tsx:863
 msgid "System notices"
 msgstr "系统通知"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:2706
+#: src/features/rounds/library/InstalledRoundsPage.tsx:2708
 msgid "Delete Selected Rounds?"
 msgstr "删除选中的轮次？"
 
@@ -6001,7 +6101,11 @@ msgstr "阻止 Chromium 将编译后的 GPU 着色器缓存到磁盘。可修复
 msgid "Create or select a playlist before hosting."
 msgstr "在主持之前创建或选择一个播放列表。"
 
-#: src/routes/index.tsx:675
+#: src/features/rounds/library/components/MediaHealthPanel.tsx:127
+msgid "Converted while playing"
+msgstr "播放时转换"
+
+#: src/routes/index.tsx:683
 #: src/routes/settings.tsx:1791
 msgid "Safe Mode"
 msgstr "安全模式"
@@ -6010,9 +6114,17 @@ msgstr "安全模式"
 msgid "Direct"
 msgstr "直接"
 
+#: src/components/game/RoundVideoOverlay.tsx:1602
+msgid "Skipped damaged parts of the video file at {at}"
+msgstr "已跳过视频文件在 {at} 处的损坏部分"
+
 #: src/routes/settings.tsx:5321
 msgid "Use Custom"
 msgstr "使用自定义"
+
+#: src/features/rounds/library/InstalledRoundsPage.tsx:2787
+msgid "Video file"
+msgstr "视频文件"
 
 #: src/features/rounds/library/dialogs/LibraryExportDialog.tsx:225
 msgid "Media included:"
@@ -6023,11 +6135,11 @@ msgstr "包含媒体："
 msgid "Failed to update skill activation."
 msgstr "无法更新技能激活状态。"
 
-#: src/components/game/RoundVideoOverlay.tsx:2786
+#: src/components/game/RoundVideoOverlay.tsx:3031
 msgid "Development: forced intermediary clip."
 msgstr "开发模式：强制中间片段。"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:3259
+#: src/features/rounds/library/InstalledRoundsPage.tsx:3284
 msgid "By"
 msgstr "作者"
 
@@ -6070,7 +6182,7 @@ msgstr "停止测试"
 msgid "Anti-perk increase"
 msgstr "反技能递增"
 
-#: src/routes/index.tsx:555
+#: src/routes/index.tsx:563
 msgid "{failed} web videos not cached"
 msgstr "{failed} 个网页视频未缓存"
 
@@ -6287,11 +6399,11 @@ msgstr "{0} 需要 {selectedPlaylistRequiredRounds} 个已安装的关卡。"
 msgid "Both devices connect through Intiface Central 3.0 or later."
 msgstr "两款设备均通过 Intiface Central 3.0 或更高版本连接。"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:1694
+#: src/features/rounds/library/InstalledRoundsPage.tsx:1696
 msgid "Restored normal funscript motion for this round."
 msgstr "已恢复此回合的正常 funscript 动作。"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:1609
+#: src/features/rounds/library/InstalledRoundsPage.tsx:1611
 msgid "Skipped 1 round without a media resource."
 msgstr "跳过了 1 个没有媒体资源的回合。"
 
@@ -6299,7 +6411,7 @@ msgstr "跳过了 1 个没有媒体资源的回合。"
 msgid "Reconnect"
 msgstr "重新连接"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:3915
+#: src/features/rounds/library/InstalledRoundsPage.tsx:3940
 msgid "Sort:"
 msgstr "排序："
 
@@ -6312,7 +6424,7 @@ msgstr "{0} 的 API 密钥"
 msgid "POS"
 msgstr "名次"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:1367
+#: src/features/rounds/library/InstalledRoundsPage.tsx:1369
 msgid "Failed to attach the selected funscript file."
 msgstr "附加所选 Funscript 文件失败。"
 
@@ -6322,11 +6434,11 @@ msgstr "复制后将删除原始文件。"
 
 #: src/components/game/GameScene.tsx:5945
 #: src/components/game/GameScene.tsx:5948
-#: src/components/game/RoundVideoOverlay.tsx:5767
+#: src/components/game/RoundVideoOverlay.tsx:6041
 msgid "Report finish (C)"
 msgstr "报告完成 (C)"
 
-#: src/routes/index.tsx:833
+#: src/routes/index.tsx:841
 #: src/routes/settings.tsx:5922
 msgid "Music"
 msgstr "音乐"
@@ -6418,6 +6530,11 @@ msgstr "自动修复损坏的 Funscript"
 msgid "Move the player instantly after each roll instead of playing the dice and movement animation. Disabled by default."
 msgstr "每次掷骰后立即移动玩家，而不是播放骰子和移动动画。默认禁用。"
 
+#. placeholder {0}: report.audioCodec
+#: src/features/rounds/library/components/MediaHealthPanel.tsx:261
+msgid "Audio: {0}"
+msgstr "音频：{0}"
+
 #: src/routes/multiplayer.tsx:720
 msgid "Finish account setup to host."
 msgstr "完成账号设置以创建房间。"
@@ -6431,7 +6548,7 @@ msgid "Select Playlist"
 msgstr "选择播放列表"
 
 #. placeholder {0}: deleteSelectedRoundsDialog.filterContext.join(", ")
-#: src/features/rounds/library/InstalledRoundsPage.tsx:2059
+#: src/features/rounds/library/InstalledRoundsPage.tsx:2061
 msgid "Current filters: {0}"
 msgstr "当前筛选器：{0}"
 
@@ -6451,7 +6568,7 @@ msgstr "移除任务"
 msgid "Connected TCode URL"
 msgstr "已连接的 TCode URL"
 
-#: src/components/game/RoundVideoOverlay.tsx:6691
+#: src/components/game/RoundVideoOverlay.tsx:6994
 msgid "System Warning"
 msgstr "系统警告"
 
@@ -6463,7 +6580,7 @@ msgstr "高潮失败"
 msgid "Repair Template Hero"
 msgstr "修复模板主角"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:2192
+#: src/features/rounds/library/InstalledRoundsPage.tsx:2194
 msgid "Link torrent/MEGA sources"
 msgstr "关联 Torrent/MEGA 源"
 
@@ -6481,7 +6598,7 @@ msgid "Queue ({0} tracks)"
 msgstr "队列（{0} 首曲目）"
 
 #. placeholder {0}: heroHardModeConversion?.heroName ?? ""
-#: src/features/rounds/library/InstalledRoundsPage.tsx:2634
+#: src/features/rounds/library/InstalledRoundsPage.tsx:2636
 msgid ""
 "Convert the attached script from “{0}” and attach the generated script to every resource-backed round in the hero?\n"
 "\n"
@@ -6495,7 +6612,7 @@ msgstr ""
 msgid "Connect: C, then choose source and target nodes."
 msgstr "连接：按 C，然后选择源节点和目标节点。"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:2947
+#: src/features/rounds/library/InstalledRoundsPage.tsx:2971
 msgid "Delete round"
 msgstr "删除回合"
 
@@ -6511,8 +6628,8 @@ msgstr "重新开始"
 msgid "Create a playlist or import one first, then start your run."
 msgstr "先创建或导入一个播放列表，然后开始您的运行。"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:3378
-#: src/features/rounds/library/InstalledRoundsPage.tsx:3445
+#: src/features/rounds/library/InstalledRoundsPage.tsx:3403
+#: src/features/rounds/library/InstalledRoundsPage.tsx:3470
 msgid "Export"
 msgstr "导出"
 
@@ -6537,7 +6654,7 @@ msgstr "背景"
 msgid "Will replace"
 msgstr "将替换"
 
-#: src/components/game/RoundVideoOverlay.tsx:6658
+#: src/components/game/RoundVideoOverlay.tsx:6961
 #: src/components/GlobalHandyOverlay.tsx:653
 msgid "Playback"
 msgstr "播放"
@@ -6559,7 +6676,7 @@ msgstr "下"
 msgid "If unchecked, only sidecars and scripts are exported."
 msgstr "如果未勾选，则仅导出附属文件和脚本。"
 
-#: src/components/game/RoundVideoOverlay.tsx:1688
+#: src/components/game/RoundVideoOverlay.tsx:1932
 msgid "The device reported a sync error. Retrying handshake..."
 msgstr "设备报告了同步错误。正在重试握手..."
 
@@ -6575,7 +6692,7 @@ msgstr "确认显示"
 msgid "Min Round (ms)"
 msgstr "最短回合（毫秒）"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:4004
+#: src/features/rounds/library/InstalledRoundsPage.tsx:4029
 msgid "Install a folder or import a portable file to start building the library."
 msgstr "安装文件夹或导入便携文件以开始构建库。"
 
@@ -6662,8 +6779,8 @@ msgid "Manage your stored perks and active effects."
 msgstr "管理你已存储的增益和当前激活的效果。"
 
 #. placeholder {0}: result.updatedResources
-#: src/features/rounds/library/InstalledRoundsPage.tsx:1691
-#: src/features/rounds/library/InstalledRoundsPage.tsx:1718
+#: src/features/rounds/library/InstalledRoundsPage.tsx:1693
+#: src/features/rounds/library/InstalledRoundsPage.tsx:1720
 msgid "Restored normal funscript motion for {0} hero rounds."
 msgstr "已恢复英雄 {0} 个回合的正常 funscript 动作。"
 
@@ -6688,7 +6805,7 @@ msgstr "重做"
 msgid "Edit Tags for {selectedCount} Rounds"
 msgstr "编辑 {selectedCount} 个回合的标签"
 
-#: src/components/game/RoundVideoOverlay.tsx:2963
+#: src/components/game/RoundVideoOverlay.tsx:3208
 #: src/features/converter/ConverterHeader.tsx:92
 #: src/features/converter/useConverterState.ts:528
 msgid "Converting attached script to hard mode..."
@@ -6787,7 +6904,7 @@ msgstr "视频和 Funscript 将被复制到导出包中，无需重新编码。"
 msgid "Device intensity capped at {intensityPercent}%"
 msgstr "设备强度上限为 {intensityPercent}%"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:1388
+#: src/features/rounds/library/InstalledRoundsPage.tsx:1390
 msgid "Wait until the website video URL support check finishes."
 msgstr "等待网站视频 URL 支持检查完成。"
 
@@ -6819,7 +6936,7 @@ msgstr "粘贴曲目 URL"
 msgid "Copy"
 msgstr "复制"
 
-#: src/components/game/RoundVideoOverlay.tsx:2654
+#: src/components/game/RoundVideoOverlay.tsx:2899
 msgid "Preparing main round resume..."
 msgstr "正在准备恢复主回合..."
 
@@ -6832,7 +6949,7 @@ msgstr "$ {0}"
 msgid "Create Plaintext Settings File"
 msgstr "创建纯文本设置文件"
 
-#: src/components/game/RoundVideoOverlay.tsx:6497
+#: src/components/game/RoundVideoOverlay.tsx:6800
 msgid "Failed instruction"
 msgstr "失败的指令"
 
@@ -6867,7 +6984,7 @@ msgstr "已存储：{0}"
 msgid "START MATCH"
 msgstr "开始比赛"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:3643
+#: src/features/rounds/library/InstalledRoundsPage.tsx:3668
 #: src/routes/playlist-workshop.tsx:4841
 msgid "Filter library"
 msgstr "过滤器库"
@@ -6920,7 +7037,7 @@ msgstr "统计"
 msgid "Filter files"
 msgstr "过滤文件"
 
-#: src/components/game/RoundVideoOverlay.tsx:5797
+#: src/components/game/RoundVideoOverlay.tsx:6071
 msgid "Test Intermediary (I)"
 msgstr "测试中间事件 (I)"
 
@@ -6928,12 +7045,12 @@ msgstr "测试中间事件 (I)"
 msgid "AppImage download ready."
 msgstr "AppImage 下载已就绪。"
 
-#: src/components/game/RoundVideoOverlay.tsx:4134
-#: src/components/game/RoundVideoOverlay.tsx:4152
+#: src/components/game/RoundVideoOverlay.tsx:4386
+#: src/components/game/RoundVideoOverlay.tsx:4404
 msgid "Playing video + funscript."
 msgstr "正在播放视频 + Funscript。"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:2057
+#: src/features/rounds/library/InstalledRoundsPage.tsx:2059
 msgid "Files on disk will be left untouched. This cannot be undone from inside the app."
 msgstr "磁盘上的文件将保持不变。此操作无法在应用内撤销。"
 
@@ -6959,7 +7076,7 @@ msgstr "等级 1000，拥有所有已设计的技能和称号、99 个重置点�
 msgid "Creating..."
 msgstr "正在创建..."
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:1903
+#: src/features/rounds/library/InstalledRoundsPage.tsx:1905
 msgid "Legacy import did not finish."
 msgstr "旧版导入未完成。"
 
@@ -7000,8 +7117,8 @@ msgstr "显示快捷键"
 msgid "Email Required"
 msgstr "需要邮箱"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:2371
-#: src/features/rounds/library/InstalledRoundsPage.tsx:2372
+#: src/features/rounds/library/InstalledRoundsPage.tsx:2373
+#: src/features/rounds/library/InstalledRoundsPage.tsx:2374
 msgid "Go to bottom"
 msgstr "转到底部"
 
@@ -7010,7 +7127,7 @@ msgstr "转到底部"
 msgid "Current"
 msgstr "当前"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:3784
+#: src/features/rounds/library/InstalledRoundsPage.tsx:3809
 #: src/routes/first-start.tsx:686
 #: src/routes/first-start.tsx:687
 #: src/routes/playlist-workshop.tsx:5089
@@ -7053,7 +7170,7 @@ msgstr "状态："
 msgid "Torrent peers and trackers can observe your IP address. Use a trusted VPN if this exposure is a concern. Enable torrent support?"
 msgstr "Torrent Peer 和 Tracker 可以看见您的 IP 地址。如果您担心泄漏，请使用受信任的 VPN。是否启用 Torrent 支持？"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:3787
+#: src/features/rounds/library/InstalledRoundsPage.tsx:3812
 msgid "Any Time"
 msgstr "任何时间"
 
@@ -7253,6 +7370,10 @@ msgstr "已导入"
 msgid "Board type"
 msgstr "板型"
 
+#: src/features/rounds/library/components/MediaHealthPanel.tsx:83
+msgid "There is nothing to play after {at}; the file was probably cut off while downloading. The round ends there."
+msgstr "{at} 之后没有可播放的内容；文件可能在下载时被截断。回合将在此处结束。"
+
 #: src/routes/playlist-workshop.tsx:5094
 msgid "Before date"
 msgstr "日期之前"
@@ -7271,7 +7392,7 @@ msgstr "打开 {0}"
 msgid "Drag to pan · Scroll to zoom · Click a node to inspect · Double-click to spend a point"
 msgstr "拖拽以平移 · 滚动以缩放 · 点击节点进行查看 · 双击以消耗技能点"
 
-#: src/components/game/RoundVideoOverlay.tsx:6568
+#: src/components/game/RoundVideoOverlay.tsx:6871
 msgid "Original"
 msgstr "原始"
 
@@ -7312,9 +7433,9 @@ msgstr "反技能初始 %"
 msgid "Credits & License"
 msgstr "版权与许可"
 
-#: src/components/game/RoundVideoOverlay.tsx:2849
-#: src/components/game/RoundVideoOverlay.tsx:3490
-#: src/components/game/RoundVideoOverlay.tsx:4409
+#: src/components/game/RoundVideoOverlay.tsx:3094
+#: src/components/game/RoundVideoOverlay.tsx:3735
+#: src/components/game/RoundVideoOverlay.tsx:4681
 msgid "Missing haptics connection settings."
 msgstr "缺少触觉连接设置。"
 
@@ -7340,7 +7461,7 @@ msgstr "显示 {0} / {1} 个包"
 msgid "Email Address"
 msgstr "电子邮箱"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:2935
+#: src/features/rounds/library/InstalledRoundsPage.tsx:2959
 msgid "Repair template"
 msgstr "维修模板"
 
@@ -7352,9 +7473,9 @@ msgstr "每次触发最大插入片段数"
 msgid "Building the export package."
 msgstr "正在构建导出包。"
 
-#: src/components/game/RoundVideoOverlay.tsx:2349
-#: src/components/game/RoundVideoOverlay.tsx:5998
-#: src/components/game/RoundVideoOverlay.tsx:6139
+#: src/components/game/RoundVideoOverlay.tsx:2594
+#: src/components/game/RoundVideoOverlay.tsx:6291
+#: src/components/game/RoundVideoOverlay.tsx:6433
 msgid "Playback paused for transition..."
 msgstr "播放已暂停，等待过渡..."
 
@@ -7368,7 +7489,7 @@ msgstr "删除 {selectionCount} 个选中项"
 
 #. placeholder {0}: formatDate(addedDateFilter.fromDate)
 #. placeholder {1}: formatDate(addedDateFilter.toDate)
-#: src/features/rounds/library/InstalledRoundsPage.tsx:1060
+#: src/features/rounds/library/InstalledRoundsPage.tsx:1062
 msgid "Added: {0} to {1}"
 msgstr "添加时间：{0} 至 {1}"
 
@@ -7384,7 +7505,7 @@ msgstr "随机排列"
 msgid "Endless"
 msgstr "无限"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:2827
+#: src/features/rounds/library/InstalledRoundsPage.tsx:2846
 msgid "Script ready"
 msgstr "脚本准备就绪"
 
@@ -7405,11 +7526,15 @@ msgstr "路径"
 msgid "that inspired this project."
 msgstr "启发此项目的人。"
 
+#: src/features/rounds/library/components/MediaHealthPanel.tsx:54
+msgid "It may be badly damaged or not a video at all. Download it again."
+msgstr "它可能严重损坏，或者根本不是视频。请重新下载。"
+
 #: src/routes/settings.tsx:9186
 msgid "No user-trusted domains yet."
 msgstr "尚无用户信任域名。"
 
-#: src/components/game/RoundVideoOverlay.tsx:3698
+#: src/components/game/RoundVideoOverlay.tsx:3943
 msgid "Running anti-perk sequence..."
 msgstr "正在运行反增益序列..."
 
@@ -7435,8 +7560,8 @@ msgstr "从任何 yt-dlp 支持的 URL 添加（通过 yt-dlp 下载为 MP3）"
 msgid "{segmentCount} Segment{0}"
 msgstr "{segmentCount} 个片段{0}"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:3214
-#: src/features/rounds/library/InstalledRoundsPage.tsx:3217
+#: src/features/rounds/library/InstalledRoundsPage.tsx:3239
+#: src/features/rounds/library/InstalledRoundsPage.tsx:3242
 msgid "Search in"
 msgstr "搜索范围"
 
@@ -7444,7 +7569,7 @@ msgstr "搜索范围"
 msgid "No match history visible."
 msgstr "没有可见的比赛历史。"
 
-#: src/routes/index.tsx:675
+#: src/routes/index.tsx:683
 msgid "Party Edition"
 msgstr "派对版"
 
@@ -7481,7 +7606,7 @@ msgstr "加入代码"
 msgid "This result is temporary. {activePlayers} player(s) still active. Final standings will auto-sync."
 msgstr "此结果为临时结果。仍有 {activePlayers} 名玩家活跃。最终排名将自动同步。"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:2123
+#: src/features/rounds/library/InstalledRoundsPage.tsx:2125
 msgid "Scan a folder for rounds"
 msgstr "扫描文件夹进行轮次"
 
@@ -7517,11 +7642,11 @@ msgstr "线性"
 
 #: src/components/CompatibleDevices.tsx:51
 #: src/features/playlist-picker/PlaylistPicker.tsx:304
-#: src/features/rounds/library/InstalledRoundsPage.tsx:2076
+#: src/features/rounds/library/InstalledRoundsPage.tsx:2078
 #: src/routes/converter.tsx:140
 #: src/routes/first-start.tsx:2973
 #: src/routes/highscores.tsx:588
-#: src/routes/index.tsx:598
+#: src/routes/index.tsx:606
 #: src/routes/multiplayer-bans.tsx:86
 #: src/routes/multiplayer-lobby.tsx:588
 #: src/routes/multiplayer.tsx:860
@@ -7539,7 +7664,7 @@ msgstr "放置：按 P 或可见的图块快捷键，然后点击画布。"
 msgid "16 strokes"
 msgstr "16 次行程"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:3207
+#: src/features/rounds/library/InstalledRoundsPage.tsx:3232
 msgid "Search…"
 msgstr "搜索…"
 
@@ -7566,7 +7691,7 @@ msgstr "EroScripts 账户"
 msgid "Vibration Sensitivity"
 msgstr "振动灵敏度"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:3618
+#: src/features/rounds/library/InstalledRoundsPage.tsx:3643
 msgid "Failed to load installed rounds"
 msgstr "加载已安装的回合失败"
 
@@ -7583,11 +7708,11 @@ msgstr "检查中"
 msgid "Playtesters"
 msgstr "测试玩家"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:1470
+#: src/features/rounds/library/InstalledRoundsPage.tsx:1472
 msgid "Funscript attached. Save the hero to apply it to all attached rounds."
 msgstr "Funscript已附加。保存英雄以将其应用到所有附加的回合。"
 
-#: src/components/game/RoundVideoOverlay.tsx:2354
+#: src/components/game/RoundVideoOverlay.tsx:2599
 msgid "Waiting for haptics sync before playback..."
 msgstr "等待触觉同步后再播放..."
 
@@ -7598,7 +7723,7 @@ msgstr "等待触觉同步后再播放..."
 msgid "{0} | Pos {1} | Score {2}"
 msgstr "{0} | 位置 {1} | 得分 {2}"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:3701
+#: src/features/rounds/library/InstalledRoundsPage.tsx:3726
 msgid "Search title, hero, author"
 msgstr "搜索标题、主角、作者"
 
@@ -7615,7 +7740,7 @@ msgstr "未知作者"
 msgid "stacks"
 msgstr "叠加"
 
-#: src/components/game/RoundVideoOverlay.tsx:6461
+#: src/components/game/RoundVideoOverlay.tsx:6764
 msgid "Finale check"
 msgstr "终章检查"
 
@@ -7628,7 +7753,7 @@ msgstr "片段播放头"
 msgid "API key"
 msgstr "API 密钥"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:899
+#: src/features/rounds/library/InstalledRoundsPage.tsx:901
 msgid "Updated funscript for 1 hero round."
 msgstr "已为1个英雄回合更新funscript。"
 
@@ -7698,7 +7823,7 @@ msgid "Leave custom mode off unless you explicitly want to override the built-in
 msgstr "除非你明确想覆盖内置应用标识，否则请保持自定义模式关闭。"
 
 #: src/components/EroScriptsFunscriptSearchDialog.tsx:238
-#: src/features/rounds/library/InstalledRoundsPage.tsx:1480
+#: src/features/rounds/library/InstalledRoundsPage.tsx:1482
 msgid "Funscript attached."
 msgstr "Funscript 已附加。"
 
@@ -7746,7 +7871,7 @@ msgstr "{0} 已隐藏"
 msgid "Video URL"
 msgstr "视频 URL"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:2890
+#: src/features/rounds/library/InstalledRoundsPage.tsx:2914
 msgid "Convert to hero"
 msgstr "转换为英雄"
 
@@ -7824,7 +7949,7 @@ msgstr "为后台哈希计算和预览生成应用快速配置。你仍然可以
 msgid "Track"
 msgstr "曲目"
 
-#: src/routes/index.tsx:822
+#: src/routes/index.tsx:830
 msgid "Handy"
 msgstr "Handy"
 
@@ -7865,7 +7990,7 @@ msgstr "下一个/上一个"
 msgid "Hardware & Sync"
 msgstr "硬件与同步"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:3680
+#: src/features/rounds/library/InstalledRoundsPage.tsx:3705
 msgid "Clear Filters"
 msgstr "清除过滤器"
 
@@ -7874,7 +7999,7 @@ msgid "A-Z"
 msgstr "A-Z（升序）"
 
 #. placeholder {0}: result.updatedResources
-#: src/components/game/RoundVideoOverlay.tsx:3309
+#: src/components/game/RoundVideoOverlay.tsx:3554
 msgid "Funscript inverted for {0} rounds in this hero."
 msgstr "已反转此英雄 {0} 个回合的 funscript。"
 
@@ -7913,7 +8038,7 @@ msgid "This will replace the saved run for \"{0}\". Resume keeps your current pr
 msgstr "这将替换 \"{0}\" 的已保存运行。继续将保留您当前的进度。"
 
 #: src/features/playlist-picker/PlaylistPicker.tsx:643
-#: src/features/rounds/library/InstalledRoundsPage.tsx:2159
+#: src/features/rounds/library/InstalledRoundsPage.tsx:2161
 msgid "More actions"
 msgstr "更多行动"
 
@@ -7944,10 +8069,10 @@ msgid "{0} hashed"
 msgstr "{0} 已哈希"
 
 #: src/features/rounds/library/dialogs/EditRoundDialog.tsx:68
-#: src/features/rounds/library/InstalledRoundsPage.tsx:1961
-#: src/features/rounds/library/InstalledRoundsPage.tsx:2842
-#: src/features/rounds/library/InstalledRoundsPage.tsx:3289
-#: src/features/rounds/library/InstalledRoundsPage.tsx:3817
+#: src/features/rounds/library/InstalledRoundsPage.tsx:1963
+#: src/features/rounds/library/InstalledRoundsPage.tsx:2861
+#: src/features/rounds/library/InstalledRoundsPage.tsx:3314
+#: src/features/rounds/library/InstalledRoundsPage.tsx:3842
 msgid "BPM"
 msgstr "BPM"
 
@@ -7963,7 +8088,7 @@ msgstr "将非 AV1 视频压缩为 AV1"
 msgid "Boot directly into recovery mode on every app launch. Use this when normal startup keeps failing. “Start Normally” in recovery still opens the app once; a full restart returns to recovery until disabled."
 msgstr "每次启动应用程序时直接启动进入恢复模式。当正常启动始终失败时使用此选项。恢复中的“正常启动”仍会打开应用程序一次；完全重新启动将返回恢复状态，直到禁用为止。"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:3926
+#: src/features/rounds/library/InstalledRoundsPage.tsx:3951
 msgid "Disabled Hidden"
 msgstr "已禁用（隐藏）"
 
@@ -7999,7 +8124,7 @@ msgid "Conversion Lab"
 msgstr "转换实验室"
 
 #. placeholder {0}: Math.round(pauseDurationMs / 1000)
-#: src/components/game/RoundVideoOverlay.tsx:5031
+#: src/components/game/RoundVideoOverlay.tsx:5305
 msgid "Manual pause active ({0}s)."
 msgstr "手动暂停激活（{0}s）。"
 
@@ -8068,7 +8193,7 @@ msgstr "最小掷骰"
 msgid "Retry sync"
 msgstr "重试同步"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:1759
+#: src/features/rounds/library/InstalledRoundsPage.tsx:1761
 msgid "Failed to convert hero group back to a round."
 msgstr "将 Hero 组转换回回合失败。"
 
@@ -8088,7 +8213,7 @@ msgstr "时间轴缩放"
 msgid "All tracks from this playlist are already in your queue."
 msgstr "此播放列表中的所有曲目已在您的队列中。"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:3790
+#: src/features/rounds/library/InstalledRoundsPage.tsx:3815
 msgid "Between Dates"
 msgstr "日期之间"
 
@@ -8102,7 +8227,7 @@ msgstr "删除数据"
 
 #: src/routes/index.tsx:522
 #: src/routes/index.tsx:531
-#: src/routes/index.tsx:540
+#: src/routes/index.tsx:548
 msgid "View"
 msgstr "查看"
 
@@ -8143,7 +8268,7 @@ msgstr "系统如何运作"
 msgid "Active Jobs"
 msgstr "活跃任务"
 
-#: src/components/game/RoundVideoOverlay.tsx:6723
+#: src/components/game/RoundVideoOverlay.tsx:7026
 msgid "Did Not Cum"
 msgstr "未完成"
 
@@ -8167,7 +8292,7 @@ msgstr "当前回合已有 funscript"
 msgid "Test map from here"
 msgstr "从此处测试地图"
 
-#: src/components/game/RoundVideoOverlay.tsx:4122
+#: src/components/game/RoundVideoOverlay.tsx:4374
 msgid "Playing video (no funscript)."
 msgstr "正在播放视频（无 Funscript）。"
 
@@ -8186,6 +8311,10 @@ msgstr "设备已连接"
 #: src/routes/highscores.tsx:952
 msgid "Cum rounds"
 msgstr "高潮回合"
+
+#: src/features/rounds/library/components/MediaHealthPanel.tsx:343
+msgid "Cancel check"
+msgstr "取消检查"
 
 #: src/components/GlobalMusicOverlay.tsx:542
 #: src/routes/first-start.tsx:2112
@@ -8224,7 +8353,7 @@ msgstr "忽略播放列表级别要求"
 
 #. placeholder {0}: filteredRounds.length
 #. placeholder {1}: rounds.length
-#: src/features/rounds/library/InstalledRoundsPage.tsx:2097
+#: src/features/rounds/library/InstalledRoundsPage.tsx:2099
 msgid "{0} of {1} rounds"
 msgstr "{0} / {1} 个回合"
 
@@ -8234,11 +8363,11 @@ msgstr "{0} / {1} 个回合"
 msgid "Map Editor"
 msgstr "地图编辑器"
 
-#: src/components/game/RoundVideoOverlay.tsx:5038
+#: src/components/game/RoundVideoOverlay.tsx:5312
 msgid "Manual pause ended."
 msgstr "手动暂停已结束。"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:1019
+#: src/features/rounds/library/InstalledRoundsPage.tsx:1021
 msgid "Enter at least one tag."
 msgstr "请至少输入一个标签。"
 
@@ -8255,7 +8384,7 @@ msgstr "已关联"
 msgid "This {mediaLabel} is hidden while safe mode is active."
 msgstr "安全模式激活时，此{mediaLabel}已被隐藏。"
 
-#: src/components/game/RoundVideoOverlay.tsx:6489
+#: src/components/game/RoundVideoOverlay.tsx:6792
 msgid "Did not cum"
 msgstr "未完成"
 
@@ -8281,7 +8410,7 @@ msgstr "在任意位置消耗 {0} 点技能点以解锁此槽位（已消耗 {cu
 msgid "Toggle {0}"
 msgstr "切换 {0}"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:1770
+#: src/features/rounds/library/InstalledRoundsPage.tsx:1772
 msgid "Select an installed round to repair this template."
 msgstr "选择一个已安装的回合来修复此模板。"
 
@@ -8299,7 +8428,7 @@ msgstr "处理中..."
 msgid "Limit preview ffmpeg to one thread"
 msgstr "将预览 ffmpeg 限制为单线程"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:3926
+#: src/features/rounds/library/InstalledRoundsPage.tsx:3951
 msgid "Disabled Included"
 msgstr "已禁用（包含）"
 
@@ -8379,11 +8508,11 @@ msgstr "从任何yt-dlp支持的URL添加"
 msgid "The audio will be downloaded as MP3 via yt-dlp and added to your queue"
 msgstr "音频将通过yt-dlp下载为MP3并添加到队列中"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:3872
+#: src/features/rounds/library/InstalledRoundsPage.tsx:3897
 msgid "Length range"
 msgstr "长度范围"
 
-#: src/components/game/RoundVideoOverlay.tsx:5405
+#: src/components/game/RoundVideoOverlay.tsx:5679
 msgid "Sync Error"
 msgstr "同步错误"
 
@@ -8431,11 +8560,11 @@ msgstr "已附加本地 Funscript：{websiteFunscriptFileLabel}"
 msgid "Drag to reorder"
 msgstr "拖拽以重新排序"
 
-#: src/components/game/RoundVideoOverlay.tsx:6652
+#: src/components/game/RoundVideoOverlay.tsx:6955
 msgid "Intermediary"
 msgstr "中间环节"
 
-#: src/components/game/RoundVideoOverlay.tsx:3307
+#: src/components/game/RoundVideoOverlay.tsx:3552
 msgid "Funscript inverted for this round."
 msgstr "已反转此回合的 funscript。"
 
@@ -8458,7 +8587,7 @@ msgid "New Playlist"
 msgstr "新播放列表"
 
 #: src/routes/first-start.tsx:2602
-#: src/routes/index.tsx:895
+#: src/routes/index.tsx:903
 #: src/routes/settings.tsx:4999
 msgid "TheHandy"
 msgstr "TheHandy"
@@ -8475,10 +8604,10 @@ msgstr "旧版登录"
 msgid "Additional intermediary chance added after each completed round. Example: 10% initial plus 5% increase becomes 15% on the next round, then 20%, until the max is reached."
 msgstr "每完成一个关卡后增加额外的中间概率。例如：10% 初始值加 5% 递增，下一关变为 15%，然后 20%，直到达到最大值。"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:1967
-#: src/features/rounds/library/InstalledRoundsPage.tsx:2830
-#: src/features/rounds/library/InstalledRoundsPage.tsx:3292
-#: src/features/rounds/library/InstalledRoundsPage.tsx:3820
+#: src/features/rounds/library/InstalledRoundsPage.tsx:1969
+#: src/features/rounds/library/InstalledRoundsPage.tsx:2849
+#: src/features/rounds/library/InstalledRoundsPage.tsx:3317
+#: src/features/rounds/library/InstalledRoundsPage.tsx:3845
 #: src/routes/playlist-workshop.tsx:5082
 msgid "Excluded"
 msgstr "已排除"
@@ -8512,7 +8641,7 @@ msgstr "解锁大厅"
 #: src/components/LibraryExportOverlay.tsx:124
 #: src/features/map-editor/components/TileSidebar.tsx:170
 #: src/features/rounds/library/dialogs/LibraryExportDialog.tsx:240
-#: src/features/rounds/library/InstalledRoundsPage.tsx:3234
+#: src/features/rounds/library/InstalledRoundsPage.tsx:3259
 #: src/routes/playlist-workshop.tsx:3174
 #: src/routes/playlist-workshop.tsx:4999
 msgid "Heroes"
@@ -8554,6 +8683,10 @@ msgstr "{0} 可用"
 #: src/components/EroScriptsFunscriptSearchDialog.tsx:620
 msgid "Open in Browser"
 msgstr "在浏览器中打开"
+
+#: src/features/rounds/library/components/MediaHealthPanel.tsx:38
+msgid "The file is missing"
+msgstr "文件丢失"
 
 #: src/routes/settings.tsx:7345
 msgid "{count} media files added"
@@ -8606,7 +8739,7 @@ msgstr "导出 Fplay"
 msgid "Redo the last undone segment edit."
 msgstr "重做上次撤销的片段编辑。"
 
-#: src/components/game/RoundVideoOverlay.tsx:6732
+#: src/components/game/RoundVideoOverlay.tsx:7035
 msgid "Convert the attached legacy script and replace the affected round attachments with the generated hard-mode script?"
 msgstr "是否转换已附加的旧版脚本，并用生成的困难模式脚本替换受影响的回合附件？"
 
@@ -8618,7 +8751,7 @@ msgstr "✕ 清除"
 msgid "Enter a valid http(s) video URL."
 msgstr "请输入有效的 http(s) 视频 URL。"
 
-#: src/components/game/RoundVideoOverlay.tsx:5241
+#: src/components/game/RoundVideoOverlay.tsx:5515
 msgid "Close ({missingMediaAutoCloseRemainingSec}s)"
 msgstr "关闭 ({missingMediaAutoCloseRemainingSec}s)"
 
@@ -8639,9 +8772,13 @@ msgstr "此处无法安装视频。"
 msgid "Device motion: inverted"
 msgstr "设备运动：反转"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:3599
+#: src/features/rounds/library/InstalledRoundsPage.tsx:3624
 msgid "Hero Groups"
 msgstr "主角组"
+
+#: src/features/rounds/library/components/MediaHealthPanel.tsx:77
+msgid "Parts of the file are empty (roughly around {ranges}), which happens when a torrent or download did not finish. This is why the parts above can’t be decoded."
+msgstr "文件的部分内容为空（大约在 {ranges}），这通常是种子或下载未完成导致的。这就是上述部分无法解码的原因。"
 
 #: src/features/map-editor/components/NodeInspectorPanel.tsx:400
 msgid "Kind"
@@ -8657,7 +8794,7 @@ msgstr "地图名称"
 msgid "Show project license"
 msgstr "显示项目许可证"
 
-#: src/components/game/RoundVideoOverlay.tsx:5754
+#: src/components/game/RoundVideoOverlay.tsx:6028
 #: src/routes/settings.tsx:5190
 msgid "Force Stop"
 msgstr "强制停止"
@@ -8687,11 +8824,11 @@ msgstr "向后退 1 秒。"
 msgid "Save: Ctrl/Cmd+S saves the current draft."
 msgstr "保存：Ctrl/Cmd+S 可保存当前草稿。"
 
-#: src/components/game/RoundVideoOverlay.tsx:6664
+#: src/components/game/RoundVideoOverlay.tsx:6967
 msgid "Current script position"
 msgstr "当前脚本位置"
 
-#: src/routes/index.tsx:1028
+#: src/routes/index.tsx:1036
 msgid "Best"
 msgstr "最佳"
 
@@ -8727,7 +8864,7 @@ msgstr "需要关联 Discord"
 msgid "These safeguards are not here to annoy you:"
 msgstr "这些安全防护不是来烦你的："
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:3357
+#: src/features/rounds/library/InstalledRoundsPage.tsx:3382
 msgid "Select matching"
 msgstr "选择匹配"
 
@@ -8763,7 +8900,7 @@ msgstr "做种时长（小时）"
 msgid "Search heroes or their rounds"
 msgstr "搜索主角或其回合"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:2957
+#: src/features/rounds/library/InstalledRoundsPage.tsx:2981
 msgid "No round hash"
 msgstr "无轮散列"
 
@@ -8804,7 +8941,7 @@ msgstr "速度"
 msgid "Remove Selected"
 msgstr "移除选中"
 
-#: src/components/game/RoundVideoOverlay.tsx:5813
+#: src/components/game/RoundVideoOverlay.tsx:6087
 msgid "End Intermediary (J)"
 msgstr "结束中间片段 (J)"
 
@@ -8846,7 +8983,7 @@ msgstr "从 URL"
 msgid "Music Cache"
 msgstr "音乐缓存"
 
-#: src/components/game/RoundVideoOverlay.tsx:5580
+#: src/components/game/RoundVideoOverlay.tsx:5854
 #: src/features/map-editor/components/NodeInspectorPanel.tsx:418
 #: src/features/map-editor/components/NodeInspectorPanel.tsx:431
 #: src/features/map-editor/components/NodeInspectorPanel.tsx:562
@@ -8880,7 +9017,7 @@ msgstr "播放列表解析结果已应用。"
 msgid "Finish setup"
 msgstr "完成设置"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:3398
+#: src/features/rounds/library/InstalledRoundsPage.tsx:3423
 msgid "Keep the main browsing tools, collection health, and import actions in one place."
 msgstr "将主要浏览工具、集合健康状态和导入操作集中在一处。"
 
@@ -8906,8 +9043,8 @@ msgstr "许可证：{0}"
 #: src/components/GlobalMusicOverlay.tsx:534
 #: src/components/PlaylistExportOverlay.tsx:130
 #: src/features/map-editor/components/GraphSettingsPanel.tsx:673
-#: src/features/rounds/library/InstalledRoundsPage.tsx:1969
-#: src/features/rounds/library/InstalledRoundsPage.tsx:3276
+#: src/features/rounds/library/InstalledRoundsPage.tsx:1971
+#: src/features/rounds/library/InstalledRoundsPage.tsx:3301
 #: src/routes/first-start.tsx:2104
 #: src/routes/multiplayer.tsx:1327
 #: src/routes/settings.tsx:6171
@@ -8915,7 +9052,7 @@ msgstr "许可证：{0}"
 msgid "Playlist"
 msgstr "播放列表"
 
-#: src/components/game/RoundVideoOverlay.tsx:6655
+#: src/components/game/RoundVideoOverlay.tsx:6958
 #: src/features/map-editor/components/TileSidebar.tsx:321
 #: src/routes/playlist-workshop.tsx:4906
 msgid "Duration"
@@ -8969,7 +9106,7 @@ msgstr "玩家到达此增益图块后立即停止移动并立即结算增益。
 msgid "Select Funscript File"
 msgstr "选择 Funscript 文件"
 
-#: src/components/game/RoundVideoOverlay.tsx:6481
+#: src/components/game/RoundVideoOverlay.tsx:6784
 #: src/routes/highscores.tsx:999
 msgid "Came as told"
 msgstr "按要求完成"
@@ -8992,7 +9129,7 @@ msgstr "在浏览公共大厅之前完成账户设置。"
 
 #: src/features/converter/ConverterSelectionCard.tsx:68
 #: src/features/rounds/library/components/RoundCard.tsx:91
-#: src/features/rounds/library/InstalledRoundsPage.tsx:2823
+#: src/features/rounds/library/InstalledRoundsPage.tsx:2842
 msgid "Finale"
 msgstr "终章"
 
@@ -9018,7 +9155,7 @@ msgstr "触发后重置插入片段概率"
 msgid "Add Section"
 msgstr "添加段落"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:2122
+#: src/features/rounds/library/InstalledRoundsPage.tsx:2124
 msgid "Install folder"
 msgstr "安装文件夹"
 
@@ -9040,11 +9177,11 @@ msgstr "Torrent Peer 和 Tracker 可以看见您的 IP 地址。如果您担心�
 msgid "Passes Chromium --disable-gpu-vsync on startup. Use for graphics timing diagnostics or vsync-related stalls. Requires an app restart."
 msgstr "启动时向 Chromium 传递 --disable-gpu-vsync。用于诊断图形时序或与垂直同步相关的卡顿。需要重启应用。"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:1169
+#: src/features/rounds/library/InstalledRoundsPage.tsx:1171
 msgid "Preparing export..."
 msgstr "正在准备导出..."
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:3876
+#: src/features/rounds/library/InstalledRoundsPage.tsx:3901
 #: src/routes/playlist-workshop.tsx:4913
 #: src/routes/playlist-workshop.tsx:4933
 #: src/routes/playlist-workshop.tsx:4936
@@ -9122,8 +9259,8 @@ msgid "Automation is still in development. Expect bugs and some things not to wo
 msgstr "自动化功能仍在开发中。可能会遇到错误，某些功能尚不可用。"
 
 #: src/features/rounds/library/dialogs/LegacyPlaylistReviewDialog.tsx:88
-#: src/features/rounds/library/InstalledRoundsPage.tsx:1287
-#: src/features/rounds/library/InstalledRoundsPage.tsx:1877
+#: src/features/rounds/library/InstalledRoundsPage.tsx:1289
+#: src/features/rounds/library/InstalledRoundsPage.tsx:1879
 msgid "Legacy Playlist"
 msgstr "旧版播放列表"
 
@@ -9157,7 +9294,7 @@ msgstr "窗口和显示偏好设置。"
 msgid "Sidecars"
 msgstr "Sidecar 文件"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:969
+#: src/features/rounds/library/InstalledRoundsPage.tsx:971
 msgid "Failed to delete round."
 msgstr "删除回合失败。"
 
@@ -9204,9 +9341,17 @@ msgstr "即使未连接触觉设备，也保留触觉主题反作用的视觉效
 msgid "No auto-scan folders configured."
 msgstr "未配置自动扫描文件夹。"
 
+#: src/features/rounds/library/components/MediaHealthPanel.tsx:63
+msgid "Uses a format the player can’t show directly"
+msgstr "使用了播放器无法直接显示的格式"
+
 #: src/features/rounds/library/dialogs/SourceLinkDialog.tsx:1079
 msgid "Load more files"
 msgstr "加载更多文件"
+
+#: src/features/rounds/library/InstalledRoundsPage.tsx:2790
+msgid "Package"
+msgstr "包"
 
 #: src/features/converter/AutoDetectionPanel.tsx:209
 msgid "Detect Pauses"
@@ -9216,7 +9361,7 @@ msgstr "检测暂停"
 msgid "Title"
 msgstr "称号"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:2089
+#: src/features/rounds/library/InstalledRoundsPage.tsx:2091
 #: src/routes/index.tsx:351
 msgid "Installed Rounds"
 msgstr "已安装回合"
@@ -9259,7 +9404,7 @@ msgstr "Funscript 链接"
 msgid "Add Folder"
 msgstr "添加文件夹"
 
-#: src/components/game/RoundVideoOverlay.tsx:6180
+#: src/components/game/RoundVideoOverlay.tsx:6474
 msgid "Stream playback failed"
 msgstr "串流播放失败"
 
@@ -9301,7 +9446,7 @@ msgstr "重置限制器默认值"
 msgid "Disable GPU Compositing"
 msgstr "禁用 GPU 合成"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:3348
+#: src/features/rounds/library/InstalledRoundsPage.tsx:3373
 msgid "Shift-click selects a visible range."
 msgstr "Shift + 点击选择可见范围。"
 
@@ -9348,7 +9493,7 @@ msgstr "正在 GitHub Releases 上检查更新版本。"
 msgid "points"
 msgstr "点数"
 
-#: src/routes/index.tsx:913
+#: src/routes/index.tsx:921
 msgid "Update checks aren't set up for this build."
 msgstr "此版本未设置更新检查。"
 
@@ -9368,7 +9513,7 @@ msgstr "将选中片段的起始端对齐到播放头。"
 msgid "No stored perks yet."
 msgstr "尚无已存储的增益。"
 
-#: src/components/game/RoundVideoOverlay.tsx:3397
+#: src/components/game/RoundVideoOverlay.tsx:3642
 msgid "Invert Funscript"
 msgstr "反转 funscript"
 
@@ -9420,8 +9565,8 @@ msgstr "未找到结果。"
 
 #. placeholder {0}: selectedRoundIds.size
 #. placeholder {1}: selectedHeroIds.size
-#: src/features/rounds/library/InstalledRoundsPage.tsx:3345
-#: src/features/rounds/library/InstalledRoundsPage.tsx:3521
+#: src/features/rounds/library/InstalledRoundsPage.tsx:3370
+#: src/features/rounds/library/InstalledRoundsPage.tsx:3546
 msgid "{0} rounds, {1} heroes selected"
 msgstr "已选择 {0} 个关卡，{1} 个角色"
 
@@ -9468,7 +9613,7 @@ msgstr "此版本不提供更新。"
 msgid "Sign In"
 msgstr "登录"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:3561
+#: src/features/rounds/library/InstalledRoundsPage.tsx:3586
 msgid "Edit Tags"
 msgstr "编辑标签"
 
@@ -9480,7 +9625,7 @@ msgstr "最佳分数使用了随处存档辅助"
 msgid "Exact:"
 msgstr "精确："
 
-#: src/components/game/RoundVideoOverlay.tsx:5403
+#: src/components/game/RoundVideoOverlay.tsx:5677
 #: src/components/GlobalHandyOverlay.tsx:282
 #: src/routes/settings.tsx:4975
 msgid "Synced"
@@ -9494,18 +9639,18 @@ msgstr "节点颜色"
 #: src/features/playlist-picker/PlaylistPicker.tsx:253
 #: src/features/rounds/library/dialogs/LibraryExportDialog.tsx:295
 #: src/features/rounds/library/dialogs/SourceLinkDialog.tsx:352
-#: src/features/rounds/library/InstalledRoundsPage.tsx:3234
-#: src/features/rounds/library/InstalledRoundsPage.tsx:3710
-#: src/features/rounds/library/InstalledRoundsPage.tsx:3724
-#: src/features/rounds/library/InstalledRoundsPage.tsx:3737
+#: src/features/rounds/library/InstalledRoundsPage.tsx:3259
+#: src/features/rounds/library/InstalledRoundsPage.tsx:3735
 #: src/features/rounds/library/InstalledRoundsPage.tsx:3749
-#: src/features/rounds/library/InstalledRoundsPage.tsx:3761
-#: src/features/rounds/library/InstalledRoundsPage.tsx:3773
+#: src/features/rounds/library/InstalledRoundsPage.tsx:3762
+#: src/features/rounds/library/InstalledRoundsPage.tsx:3774
+#: src/features/rounds/library/InstalledRoundsPage.tsx:3786
+#: src/features/rounds/library/InstalledRoundsPage.tsx:3798
 #: src/routes/map-editor.tsx:3765
 msgid "All"
 msgstr "全部"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:2795
+#: src/features/rounds/library/InstalledRoundsPage.tsx:2814
 msgid "Close details"
 msgstr "关闭详情"
 
@@ -9524,6 +9669,10 @@ msgstr "为 EroScripts 服务提取的视频和趣味脚本。"
 #: src/features/rounds/library/dialogs/EditRoundDialog.tsx:162
 msgid "Funscript Offset (ms)"
 msgstr "Funscript 偏移量 (ms)"
+
+#: src/features/rounds/library/components/MediaHealthPanel.tsx:48
+msgid "The file is incomplete"
+msgstr "文件不完整"
 
 #: src/features/converter/ConverterSelectionCard.tsx:141
 #: src/features/rounds/library/components/RoundCard.tsx:225
@@ -9549,7 +9698,7 @@ msgstr "启用 MCP"
 msgid "Preparing source analysis"
 msgstr "正在准备源分析"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:3395
+#: src/features/rounds/library/InstalledRoundsPage.tsx:3420
 msgid "Library Snapshot"
 msgstr "库快照"
 
@@ -9569,22 +9718,22 @@ msgid "Highscores and overall career progress."
 msgstr "高分和整体职业进度。"
 
 #. placeholder {0}: result.updatedResources
-#: src/components/game/RoundVideoOverlay.tsx:3312
+#: src/components/game/RoundVideoOverlay.tsx:3557
 msgid "Funscript motion restored for {0} rounds in this hero."
 msgstr "已恢复此英雄 {0} 个回合的 funscript 动作。"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:4003
+#: src/features/rounds/library/InstalledRoundsPage.tsx:4028
 msgid "Clear the current filters to get back to the full library."
 msgstr "清除当前过滤器以返回完整库。"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:1963
-#: src/features/rounds/library/InstalledRoundsPage.tsx:3290
-#: src/features/rounds/library/InstalledRoundsPage.tsx:3818
+#: src/features/rounds/library/InstalledRoundsPage.tsx:1965
+#: src/features/rounds/library/InstalledRoundsPage.tsx:3315
+#: src/features/rounds/library/InstalledRoundsPage.tsx:3843
 msgid "Length"
 msgstr "长度"
 
-#: src/components/game/RoundVideoOverlay.tsx:2652
-#: src/components/game/RoundVideoOverlay.tsx:4483
+#: src/components/game/RoundVideoOverlay.tsx:2897
+#: src/components/game/RoundVideoOverlay.tsx:4755
 msgid "RETURNING TO MAIN"
 msgstr "返回主视频"
 
@@ -9604,7 +9753,7 @@ msgstr "正在附加..."
 msgid "4. Export"
 msgstr "4. 导出"
 
-#: src/components/game/RoundVideoOverlay.tsx:1690
+#: src/components/game/RoundVideoOverlay.tsx:1934
 msgid "Aligning timeline with haptics before playback starts."
 msgstr "在播放开始前将时间轴与触觉对齐。"
 
@@ -9612,7 +9761,7 @@ msgstr "在播放开始前将时间轴与触觉对齐。"
 msgid "This playlist uses a graph board, so it opens in the Advanced Map Editor instead."
 msgstr "此播放列表使用图谱棋盘，因此会在高级地图编辑器中打开。"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:1837
+#: src/features/rounds/library/InstalledRoundsPage.tsx:1839
 msgid "Failed to repair template hero."
 msgstr "修复模板 Hero 失败。"
 
@@ -9638,7 +9787,7 @@ msgstr "在公开列表中广播"
 msgid "This will remove every file from the current moaning playlist."
 msgstr "这将从当前呻吟播放列表中移除所有文件。"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:930
+#: src/features/rounds/library/InstalledRoundsPage.tsx:932
 msgid "Failed to update hero."
 msgstr "更新 Hero 失败。"
 
@@ -9654,9 +9803,9 @@ msgstr "耐力"
 msgid "F{fieldIndex}"
 msgstr "F{fieldIndex}"
 
-#: src/components/game/RoundVideoOverlay.tsx:6733
-#: src/features/rounds/library/InstalledRoundsPage.tsx:2635
-#: src/features/rounds/library/InstalledRoundsPage.tsx:2669
+#: src/components/game/RoundVideoOverlay.tsx:7036
+#: src/features/rounds/library/InstalledRoundsPage.tsx:2637
+#: src/features/rounds/library/InstalledRoundsPage.tsx:2671
 msgid "Convert and Attach"
 msgstr "转换并附加"
 
@@ -9688,7 +9837,7 @@ msgstr "{0} 个网络关卡{1} 缓存中"
 msgid "Add the guaranteed perk to the player's inventory instead of applying it immediately."
 msgstr "将保证技能添加到玩家背包中，而不是立即应用。"
 
-#: src/components/game/RoundVideoOverlay.tsx:6178
+#: src/components/game/RoundVideoOverlay.tsx:6472
 msgid "Website stream playback failed"
 msgstr "网站流播放失败"
 
@@ -9718,7 +9867,7 @@ msgstr "测试"
 msgid "Select a search result to inspect downloadable files."
 msgstr "选择一个搜索结果以查看可下载文件。"
 
-#: src/components/game/RoundVideoOverlay.tsx:5397
+#: src/components/game/RoundVideoOverlay.tsx:5671
 #: src/components/GlobalHandyOverlay.tsx:278
 #: src/routes/settings.tsx:5530
 msgid "Stopped"
@@ -9764,8 +9913,8 @@ msgstr "EroScripts 缓存"
 msgid "Applies to all haptics sync operations. Use this if the device is slightly ahead or behind the video."
 msgstr "适用于所有触觉同步操作。如果设备略微超前或落后于视频，请使用此选项。"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:673
-#: src/features/rounds/library/InstalledRoundsPage.tsx:1383
+#: src/features/rounds/library/InstalledRoundsPage.tsx:675
+#: src/features/rounds/library/InstalledRoundsPage.tsx:1385
 msgid "Enter a valid public http(s) website video URL."
 msgstr "请输入有效的公开 http(s) 网站视频 URL。"
 
@@ -9773,8 +9922,8 @@ msgstr "请输入有效的公开 http(s) 网站视频 URL。"
 msgid "Cached Matches"
 msgstr "已缓存的比赛"
 
-#: src/components/game/RoundVideoOverlay.tsx:3326
-#: src/features/rounds/library/InstalledRoundsPage.tsx:1699
+#: src/components/game/RoundVideoOverlay.tsx:3571
+#: src/features/rounds/library/InstalledRoundsPage.tsx:1701
 msgid "Failed to invert the funscript."
 msgstr "无法反转 funscript。"
 
@@ -9811,7 +9960,7 @@ msgstr "已重建队列，但没有可用的替代排序。"
 msgid "This export is blocking. Videos and attached funscripts are being copied, downloaded, or compressed into the package."
 msgstr "此导出为阻塞操作。视频和附加的 Funscript 正在被复制、下载或压缩到包中。"
 
-#: src/components/game/RoundVideoOverlay.tsx:4805
+#: src/components/game/RoundVideoOverlay.tsx:5079
 msgid "The device reported a sync error. Retrying momentarily..."
 msgstr "设备报告了同步错误。即将重试..."
 
@@ -9854,7 +10003,7 @@ msgstr "创建建议段落"
 msgid "Renaming..."
 msgstr "重命名中..."
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:3206
+#: src/features/rounds/library/InstalledRoundsPage.tsx:3231
 msgid "Search rounds…"
 msgstr "搜索回合…"
 
@@ -9917,11 +10066,11 @@ msgstr "打开大厅控制"
 msgid "Continue your saved run"
 msgstr "继续已保存的运行"
 
-#: src/components/game/RoundVideoOverlay.tsx:6426
+#: src/components/game/RoundVideoOverlay.tsx:6729
 msgid "Prompt:"
 msgstr "搜索词："
 
-#: src/components/game/RoundVideoOverlay.tsx:6220
+#: src/components/game/RoundVideoOverlay.tsx:6523
 msgid "Seek video"
 msgstr "视频跳转"
 
@@ -9929,7 +10078,7 @@ msgstr "视频跳转"
 msgid "{count} linked"
 msgstr "已关联 {count} 个"
 
-#: src/components/game/RoundVideoOverlay.tsx:670
+#: src/components/game/RoundVideoOverlay.tsx:702
 msgid "Preparing playback..."
 msgstr "正在准备播放..."
 
@@ -10022,7 +10171,7 @@ msgstr "请先解决多人游戏就绪问题。"
 msgid "My Website Round"
 msgstr "我的网站回合"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:1153
+#: src/features/rounds/library/InstalledRoundsPage.tsx:1155
 msgid "Installed Library"
 msgstr "已安装库"
 
@@ -10050,8 +10199,8 @@ msgstr "棋盘进度"
 msgid "Cached standings let you revisit prior lobbies even when the remote service is unavailable."
 msgstr "缓存的排名让您即使远程服务不可用时也能查看之前的房间。"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:3455
-#: src/features/rounds/library/InstalledRoundsPage.tsx:3496
+#: src/features/rounds/library/InstalledRoundsPage.tsx:3480
+#: src/features/rounds/library/InstalledRoundsPage.tsx:3521
 msgid "Cancel Selection"
 msgstr "取消选择"
 
@@ -10062,7 +10211,7 @@ msgid "I understand this large job will re-encode {0}videos and may take about {
 msgstr "我了解此大型任务将重新编码 {0}个视频，可能需要约 {1}。"
 
 #. placeholder {0}: result.updatedResources
-#: src/features/rounds/library/InstalledRoundsPage.tsx:1612
+#: src/features/rounds/library/InstalledRoundsPage.tsx:1614
 msgid "Attached the hard-mode script to {0} rounds."
 msgstr "已将困难模式脚本附加到 {0} 个回合。"
 
@@ -10086,7 +10235,7 @@ msgstr "{0} 名玩家"
 msgid "Playlist imported."
 msgstr "播放列表已导入。"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:3405
+#: src/features/rounds/library/InstalledRoundsPage.tsx:3430
 #: src/routes/index.tsx:337
 msgid "Install Rounds"
 msgstr "安装回合"
@@ -10113,12 +10262,20 @@ msgstr "保持当前"
 msgid "adjust in-game"
 msgstr "在游戏中调整"
 
+#: src/features/rounds/library/components/MediaHealthPanel.tsx:72
+msgid "Around {ranges}. Playback jumps over these parts."
+msgstr "大约在 {ranges}。播放时会跳过这些部分。"
+
+#: src/features/rounds/library/components/MediaHealthPanel.tsx:58
+msgid "There is no video in this file"
+msgstr "此文件中没有视频"
+
 #: src/features/converter/ConverterSelectionCard.tsx:197
 msgid "by {displayAuthor}"
 msgstr "作者：{displayAuthor}"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:904
-#: src/features/rounds/library/InstalledRoundsPage.tsx:921
+#: src/features/rounds/library/InstalledRoundsPage.tsx:906
+#: src/features/rounds/library/InstalledRoundsPage.tsx:923
 msgid "Skipped 1 round without resources."
 msgstr "已跳过1个无资源的回合。"
 
@@ -10164,8 +10321,8 @@ msgstr "更新已禁用。在您选择发布渠道之前，您将无法保持最
 msgid "Build a global queue from local audio files. Music pauses for foreground video playback and resumes from the same spot."
 msgstr "从本地音频文件构建全局队列。前台视频播放时音乐暂停，并从相同位置恢复。"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:537
-#: src/features/rounds/library/InstalledRoundsPage.tsx:1199
+#: src/features/rounds/library/InstalledRoundsPage.tsx:539
+#: src/features/rounds/library/InstalledRoundsPage.tsx:1201
 msgid "Export canceled."
 msgstr "导出已取消。"
 
@@ -10212,7 +10369,7 @@ msgstr "{syncQueueCount} 个排队中"
 msgid "Delimited"
 msgstr "扩展行程范围"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:1377
+#: src/features/rounds/library/InstalledRoundsPage.tsx:1379
 msgid "Enter a round name before installing."
 msgstr "安装前请输入回合名称。"
 
@@ -10234,15 +10391,15 @@ msgstr "替换 {selectedCount} 个选中的回合上的所有标签。"
 msgid "Tags"
 msgstr "标签"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:1922
+#: src/features/rounds/library/InstalledRoundsPage.tsx:1924
 msgid "Failed to create legacy playlist."
 msgstr "创建旧版播放列表失败。"
 
-#: src/components/game/RoundVideoOverlay.tsx:6502
+#: src/components/game/RoundVideoOverlay.tsx:6805
 msgid "The round has ended — pick what happened to continue."
 msgstr "回合已结束 — 请选择发生的情况以继续。"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:3788
+#: src/features/rounds/library/InstalledRoundsPage.tsx:3813
 msgid "Since Date"
 msgstr "日期之后"
 
@@ -10338,7 +10495,7 @@ msgstr "最大掷骰"
 msgid "Language used across the app."
 msgstr "整个应用使用的语言。"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:220
+#: src/features/rounds/library/InstalledRoundsPage.tsx:222
 msgid "Last scan done ({summary})"
 msgstr "上次扫描完成（{summary}）"
 
@@ -10349,6 +10506,10 @@ msgstr "在未连接设备时，在回合播放期间显示断开连接的触觉
 #: src/features/converter/SegmentCard.tsx:370
 msgid "Timing:"
 msgstr "时间："
+
+#: src/features/rounds/library/components/MediaHealthPanel.tsx:118
+msgid "No problems found. The whole video decoded cleanly."
+msgstr "未发现问题。整个视频都已正常解码。"
 
 #: src/features/map-editor/components/automation/BackgroundPresetEditor.tsx:261
 msgid "Optional label"
@@ -10829,6 +10990,10 @@ msgstr "欢迎来到 Fap Land"
 msgid "Fastest"
 msgstr "最快"
 
+#: src/features/rounds/library/components/MediaHealthPanel.tsx:88
+msgid "Damage found while playing"
+msgstr "播放时发现损坏"
+
 #: src/components/LibraryExportOverlay.tsx:84
 msgid "Library Export Running"
 msgstr "库导出进行中"
@@ -11037,12 +11202,12 @@ msgstr "时间与概率"
 msgid "Delete \"{0}\"? This cannot be undone."
 msgstr "删除 \"{0}\"？此操作无法撤销。"
 
-#: src/components/game/RoundVideoOverlay.tsx:2831
+#: src/components/game/RoundVideoOverlay.tsx:3076
 msgid "Resyncing TheHandy timing..."
 msgstr "正在重新同步 TheHandy 计时..."
 
 #. placeholder {0}: roundHardModeConversion?.roundName ?? ""
-#: src/features/rounds/library/InstalledRoundsPage.tsx:2667
+#: src/features/rounds/library/InstalledRoundsPage.tsx:2669
 msgid ""
 "Convert the script attached to “{0}” and replace this round's primary funscript attachment?\n"
 "\n"
@@ -11085,11 +11250,16 @@ msgstr "上次同步已完成"
 msgid "Global Music"
 msgstr "全局音乐"
 
-#: src/components/game/RoundVideoOverlay.tsx:3232
+#: src/features/rounds/library/components/MediaHealthPanel.tsx:106
+#: src/features/rounds/library/components/MediaHealthPanel.tsx:136
+msgid "Damaged"
+msgstr "已损坏"
+
+#: src/components/game/RoundVideoOverlay.tsx:3477
 msgid "Updating funscript inversion..."
 msgstr "正在更新 funscript 反转……"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:782
+#: src/features/rounds/library/InstalledRoundsPage.tsx:784
 msgid "Failed to retry template round linking."
 msgstr "重试模板回合链接失败。"
 
@@ -11097,11 +11267,11 @@ msgstr "重试模板回合链接失败。"
 msgid "Music disabled"
 msgstr "音乐已禁用"
 
-#: src/components/game/RoundVideoOverlay.tsx:5754
+#: src/components/game/RoundVideoOverlay.tsx:6028
 msgid "Resume Haptics"
 msgstr "恢复触觉"
 
-#: src/components/game/RoundVideoOverlay.tsx:1985
+#: src/components/game/RoundVideoOverlay.tsx:2229
 msgid "Failed to initialize haptics session."
 msgstr "初始化触觉会话失败。"
 
@@ -11119,7 +11289,7 @@ msgstr "播放列表音乐 URL"
 msgid "Attach Funscript (Optional)"
 msgstr "附加 Funscript（可选）"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:1281
+#: src/features/rounds/library/InstalledRoundsPage.tsx:1283
 msgid "No supported video files found in selected folder."
 msgstr "在所选文件夹中未找到受支持的视频文件。"
 
@@ -11152,7 +11322,7 @@ msgstr "打开文件夹"
 msgid "Reset the converter timeline zoom."
 msgstr "重置转换器时间轴缩放。"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:3921
+#: src/features/rounds/library/InstalledRoundsPage.tsx:3946
 msgid "Loading…"
 msgstr "加载中…"
 
@@ -11161,12 +11331,16 @@ msgstr "加载中…"
 msgid "Checking..."
 msgstr "检查中..."
 
+#: src/features/rounds/library/InstalledRoundsPage.tsx:2789
+msgid "Hero file"
+msgstr "主角文件"
+
 #: src/features/converter/shortcuts.ts:315
 msgid "Select the segment under the playhead."
 msgstr "选择播放头下方的片段。"
 
 #: src/routes/highscores.tsx:1452
-#: src/routes/index.tsx:1021
+#: src/routes/index.tsx:1029
 msgid "This highscore was achieved with cheat mode active"
 msgstr "此高分是在作弊模式激活时获得的"
 
@@ -11227,7 +11401,7 @@ msgstr "将下载加入队列失败。"
 msgid "Display name is required."
 msgstr "显示名称为必填项。"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:3371
+#: src/features/rounds/library/InstalledRoundsPage.tsx:3396
 msgid "Link sources"
 msgstr "关联源"
 
@@ -11274,7 +11448,7 @@ msgstr "多人模式"
 msgid "Adjust the active haptics stroke range."
 msgstr "调整活动的触觉行程范围。"
 
-#: src/components/game/RoundVideoOverlay.tsx:6673
+#: src/components/game/RoundVideoOverlay.tsx:6976
 msgid "Intermediary queue"
 msgstr "中间环节队列"
 
@@ -11324,7 +11498,7 @@ msgstr "Funscript"
 msgid "Reset roads"
 msgstr "重置道路"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:1665
+#: src/features/rounds/library/InstalledRoundsPage.tsx:1667
 msgid "Restored this round's previous script."
 msgstr "已恢复本回合的上一个脚本。"
 
@@ -11352,7 +11526,7 @@ msgid "Imported \"{0}\"."
 msgstr "已导入 \"{0}\"。"
 
 #. placeholder {0}: roundControl?.pauseCharges ?? 0
-#: src/components/game/RoundVideoOverlay.tsx:5672
+#: src/components/game/RoundVideoOverlay.tsx:5946
 msgid "Pause {0}"
 msgstr "暂停 {0}"
 
@@ -11396,7 +11570,7 @@ msgid "Funscript:"
 msgstr "Funscript："
 
 #. placeholder {0}: formatDate(addedDateFilter.toDate)
-#: src/features/rounds/library/InstalledRoundsPage.tsx:1053
+#: src/features/rounds/library/InstalledRoundsPage.tsx:1055
 msgid "Added: before {0}"
 msgstr "添加时间：{0} 之前"
 
@@ -11404,7 +11578,7 @@ msgstr "添加时间：{0} 之前"
 msgid "Music Disabled"
 msgstr "音乐已禁用"
 
-#: src/routes/index.tsx:904
+#: src/routes/index.tsx:912
 #: src/routes/settings.tsx:4652
 msgid "Updates"
 msgstr "更新"
@@ -11488,8 +11662,8 @@ msgstr "https://example.com/video-or-audio"
 msgid "Disable GPU Rasterization"
 msgstr "禁用 GPU 光栅化"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:544
-#: src/features/rounds/library/InstalledRoundsPage.tsx:1202
+#: src/features/rounds/library/InstalledRoundsPage.tsx:546
+#: src/features/rounds/library/InstalledRoundsPage.tsx:1204
 msgid "Failed to export library package."
 msgstr "导出库包失败。"
 
@@ -11502,7 +11676,7 @@ msgid "{serviceName} isn't available in this build."
 msgstr "此版本不提供 {serviceName}。"
 
 #: src/features/rounds/library/components/RoundCard.tsx:118
-#: src/features/rounds/library/InstalledRoundsPage.tsx:2827
+#: src/features/rounds/library/InstalledRoundsPage.tsx:2846
 msgid "No script"
 msgstr "无脚本"
 
@@ -11512,12 +11686,12 @@ msgstr "无脚本"
 msgid "Import with Selected Resolutions"
 msgstr "以所选分辨率导入"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:3310
-#: src/features/rounds/library/InstalledRoundsPage.tsx:3311
+#: src/features/rounds/library/InstalledRoundsPage.tsx:3335
+#: src/features/rounds/library/InstalledRoundsPage.tsx:3336
 msgid "Expand all groups"
 msgstr "展开所有分组"
 
-#: src/components/game/RoundVideoOverlay.tsx:2864
+#: src/components/game/RoundVideoOverlay.tsx:3109
 msgid "Failed to initialize haptics session for resync."
 msgstr "初始化触觉会话以重新同步失败。"
 
@@ -11538,7 +11712,7 @@ msgstr "安全点"
 msgid "With Media"
 msgstr "含媒体"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:1508
+#: src/features/rounds/library/InstalledRoundsPage.tsx:1510
 msgid "Installed EroScripts video with funscript."
 msgstr "已安装带 funscript 的 EroScripts 视频。"
 
@@ -11558,13 +11732,21 @@ msgstr "打开增益库存（已存 {count} 个）"
 msgid "Server selection and self-hosted setup for multiplayer."
 msgstr "多人游戏的服务器选择和自托管设置。"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:2185
+#: src/features/rounds/library/InstalledRoundsPage.tsx:2187
 msgid "Export library"
 msgstr "导出库"
+
+#: src/features/rounds/library/components/MediaHealthPanel.tsx:64
+msgid "F-Land converts it while it plays. That works, but uses more CPU and seeking can be slower."
+msgstr "F-Land 会在播放时转换它。这样可以播放，但会占用更多 CPU，跳转也可能更慢。"
 
 #: src/components/GlobalMusicOverlay.tsx:707
 msgid "Your queue is empty"
 msgstr "你的队列为空"
+
+#: src/features/rounds/library/components/MediaHealthPanel.tsx:71
+msgid "Around {ranges}. Playback may stutter or freeze briefly at these parts."
+msgstr "大约在 {ranges}。播放到这些部分时可能会卡顿或短暂停顿。"
 
 #: src/routes/settings.tsx:4257
 #: src/routes/settings.tsx:4523
@@ -11581,7 +11763,7 @@ msgstr "重置为真实档案"
 
 #: src/features/converter/ConverterHeader.tsx:94
 #: src/features/rounds/library/components/GroupHeaders.tsx:190
-#: src/features/rounds/library/InstalledRoundsPage.tsx:2900
+#: src/features/rounds/library/InstalledRoundsPage.tsx:2924
 msgid "Convert legacy script to hard mode"
 msgstr "将旧版脚本转换为困难模式"
 
@@ -11601,7 +11783,7 @@ msgstr "重置图谱？"
 msgid "No round statistics for this filter yet."
 msgstr "此筛选条件下尚无回合统计。"
 
-#: src/components/game/RoundVideoOverlay.tsx:3381
+#: src/components/game/RoundVideoOverlay.tsx:3626
 msgid "Convert to Hard Mode"
 msgstr "转换为困难模式"
 
@@ -11631,7 +11813,7 @@ msgstr "公开"
 msgid "Only sidecars and script files will be written. Video URIs stay as references."
 msgstr "仅会写入 sidecar 和脚本文件。视频 URI 将保留为引用。"
 
-#: src/components/game/RoundVideoOverlay.tsx:6720
+#: src/components/game/RoundVideoOverlay.tsx:7023
 #: src/routes/highscores.tsx:909
 msgid "Came as Told"
 msgstr "按要求完成"
@@ -11669,7 +11851,7 @@ msgstr ".fpack 解压"
 msgid "The mark on your highscores cannot be removed later"
 msgstr "高分上的标记之后无法移除"
 
-#: src/components/game/RoundVideoOverlay.tsx:5743
+#: src/components/game/RoundVideoOverlay.tsx:6017
 msgid "Haptics stopped manually."
 msgstr "触觉已手动停止。"
 
@@ -11681,11 +11863,11 @@ msgstr "返回主菜单"
 msgid "Random selection"
 msgstr "随机选择"
 
-#: src/components/game/RoundVideoOverlay.tsx:2926
+#: src/components/game/RoundVideoOverlay.tsx:3171
 msgid "Resync failed: {message}"
 msgstr "重新同步失败：{message}"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:2352
+#: src/features/rounds/library/InstalledRoundsPage.tsx:2354
 msgid "Library scroll controls"
 msgstr "库滚动控件"
 
@@ -11793,10 +11975,10 @@ msgstr "总 XP"
 msgid "Add completed videos to library"
 msgstr "将已完成的视频添加到库"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:732
-#: src/features/rounds/library/InstalledRoundsPage.tsx:741
-#: src/features/rounds/library/InstalledRoundsPage.tsx:756
-#: src/features/rounds/library/InstalledRoundsPage.tsx:764
+#: src/features/rounds/library/InstalledRoundsPage.tsx:734
+#: src/features/rounds/library/InstalledRoundsPage.tsx:743
+#: src/features/rounds/library/InstalledRoundsPage.tsx:758
+#: src/features/rounds/library/InstalledRoundsPage.tsx:766
 msgid "Failed to load selected round media."
 msgstr "无法加载所选回合媒体。"
 
@@ -11874,7 +12056,7 @@ msgstr "关闭"
 #: src/components/PlaylistPackExportDialog.tsx:391
 #: src/components/PlaylistPackExportDialog.tsx:453
 #: src/features/map-editor/components/EditorToolbar.tsx:103
-#: src/features/rounds/library/InstalledRoundsPage.tsx:3306
+#: src/features/rounds/library/InstalledRoundsPage.tsx:3331
 msgid "Select"
 msgstr "选择"
 
@@ -11932,6 +12114,10 @@ msgstr "视频"
 msgid "{roundCount} rounds"
 msgstr "{roundCount} 个回合"
 
+#: src/features/rounds/library/components/MediaHealthPanel.tsx:285
+msgid "Checking…"
+msgstr "正在检查…"
+
 #: src/features/rounds/library/dialogs/EditRoundDialog.tsx:142
 msgid "End Time (ms)"
 msgstr "结束时间 (ms)"
@@ -11941,7 +12127,7 @@ msgid "Music Off"
 msgstr "音乐关闭"
 
 #. placeholder {0}: deleteHeroDialog?.name ?? ""
-#: src/features/rounds/library/InstalledRoundsPage.tsx:2717
+#: src/features/rounds/library/InstalledRoundsPage.tsx:2719
 msgid ""
 "Delete hero entry “{0}” from the database?\n"
 "\n"
@@ -11974,7 +12160,7 @@ msgid "Starting..."
 msgstr "启动中..."
 
 #: src/features/rounds/library/dialogs/EditRoundDialog.tsx:56
-#: src/features/rounds/library/InstalledRoundsPage.tsx:3713
+#: src/features/rounds/library/InstalledRoundsPage.tsx:3738
 #: src/routes/playlist-workshop.tsx:4525
 #: src/routes/playlist-workshop.tsx:4572
 #: src/routes/settings.tsx:7617
@@ -12002,16 +12188,16 @@ msgstr "更改仅为临时内容，只在单人模式中生效，且不会获得
 msgid "Only Checkpoint"
 msgstr "仅检查点"
 
-#: src/components/game/RoundVideoOverlay.tsx:6652
+#: src/components/game/RoundVideoOverlay.tsx:6955
 msgid "Segment"
 msgstr "片段"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:3936
-#: src/features/rounds/library/InstalledRoundsPage.tsx:3941
+#: src/features/rounds/library/InstalledRoundsPage.tsx:3961
+#: src/features/rounds/library/InstalledRoundsPage.tsx:3966
 msgid "Refreshing library"
 msgstr "正在刷新库"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:1819
+#: src/features/rounds/library/InstalledRoundsPage.tsx:1821
 msgid "Assign every unresolved hero round before saving."
 msgstr "在保存前为每个未解析的角色关卡分配来源。"
 
@@ -12048,7 +12234,7 @@ msgstr "无法加载关卡库。播放列表未更改。"
 msgid "Delete <0>{0}</0>? This cannot be undone."
 msgstr "删除 <0>{0}</0>？此操作无法撤销。"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:2131
+#: src/features/rounds/library/InstalledRoundsPage.tsx:2133
 msgid "Open a round or portable package"
 msgstr "打开圆形或便携式包装"
 
@@ -12057,8 +12243,8 @@ msgid "unknown"
 msgstr "未知"
 
 #. placeholder {0}: result.updatedResources
-#: src/features/rounds/library/InstalledRoundsPage.tsx:1688
-#: src/features/rounds/library/InstalledRoundsPage.tsx:1717
+#: src/features/rounds/library/InstalledRoundsPage.tsx:1690
+#: src/features/rounds/library/InstalledRoundsPage.tsx:1719
 msgid "Inverted funscript for {0} hero rounds."
 msgstr "已反转英雄 {0} 个回合的 funscript。"
 
@@ -12136,7 +12322,7 @@ msgid "Enabled"
 msgstr "已启用"
 
 #. placeholder {0}: result.updatedResources
-#: src/components/game/RoundVideoOverlay.tsx:3040
+#: src/components/game/RoundVideoOverlay.tsx:3285
 msgid "Hard mode is live for {0} rounds in this hero."
 msgstr "困难模式已对该主角的 {0} 个回合生效。"
 
@@ -12144,12 +12330,16 @@ msgstr "困难模式已对该主角的 {0} 个回合生效。"
 msgid "Choose a playlist to edit, or create a new playlist first."
 msgstr "选择一个播放列表进行编辑，或先创建一个新播放列表。"
 
+#: src/components/game/RoundVideoOverlay.tsx:6483
+msgid "Open Installed Rounds and run “Check file” on this round to see what is wrong."
+msgstr "打开“已安装回合”，对此回合运行“检查文件”以查看问题所在。"
+
 #: src/components/ScriptEnhancementControl.tsx:205
 msgid "Variation"
 msgstr "变化程度"
 
-#: src/components/game/RoundVideoOverlay.tsx:1055
-#: src/features/rounds/library/InstalledRoundsPage.tsx:856
+#: src/components/game/RoundVideoOverlay.tsx:1090
+#: src/features/rounds/library/InstalledRoundsPage.tsx:858
 msgid "Failed to update round."
 msgstr "更新回合失败。"
 
@@ -12214,7 +12404,7 @@ msgstr "✕ 取消"
 msgid "Endless Run Ended"
 msgstr "无限回合已结束"
 
-#: src/components/game/RoundVideoOverlay.tsx:5337
+#: src/components/game/RoundVideoOverlay.tsx:5611
 msgid "Anti-perk sequence"
 msgstr "反技能序列"
 
@@ -12271,6 +12461,10 @@ msgstr "匹配后停止"
 msgid "Failed to copy invite info."
 msgstr "复制邀请信息失败。"
 
+#: src/features/rounds/library/components/MediaHealthPanel.tsx:352
+msgid "Check file"
+msgstr "检查文件"
+
 #: src/routes/settings.tsx:8671
 msgid "Clear Log File"
 msgstr "清除日志文件"
@@ -12291,11 +12485,15 @@ msgstr "未配置"
 msgid "Layered ->"
 msgstr "分层 ->"
 
+#: src/features/rounds/library/components/MediaHealthPanel.tsx:150
+msgid "This file can’t be played or patched. It needs to be downloaded again."
+msgstr "此文件无法播放，也无法绕过损坏部分。需要重新下载。"
+
 #: src/routes/first-start.tsx:2041
 msgid "Stop Preview"
 msgstr "停止预览"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:1136
+#: src/features/rounds/library/InstalledRoundsPage.tsx:1138
 msgid "Review missing torrent and MEGA links before exporting."
 msgstr "导出前检查缺失的 Torrent 和 MEGA 链接。"
 
@@ -12620,7 +12818,7 @@ msgstr "决赛"
 msgid "Experimental Support"
 msgstr "实验性支持"
 
-#: src/routes/index.tsx:809
+#: src/routes/index.tsx:817
 msgid "Command"
 msgstr "命令"
 
@@ -12633,8 +12831,8 @@ msgstr "没有图块匹配此筛选条件。"
 #: src/features/rounds/library/dialogs/EditHeroDialog.tsx:134
 #: src/features/rounds/library/dialogs/EditRoundDialog.tsx:217
 #: src/features/rounds/library/dialogs/WebsiteRoundInstallDialog.tsx:227
-#: src/features/rounds/library/InstalledRoundsPage.tsx:2146
-#: src/features/rounds/library/InstalledRoundsPage.tsx:3435
+#: src/features/rounds/library/InstalledRoundsPage.tsx:2148
+#: src/features/rounds/library/InstalledRoundsPage.tsx:3460
 msgid "Search EroScripts"
 msgstr "搜索 EroScripts"
 
@@ -12697,7 +12895,7 @@ msgstr "预计最终大小"
 msgid "Licenses"
 msgstr "许可证"
 
-#: src/components/game/RoundVideoOverlay.tsx:6661
+#: src/components/game/RoundVideoOverlay.tsx:6964
 msgid "Funscript actions"
 msgstr "Funscript 动作"
 
@@ -12801,7 +12999,7 @@ msgstr "允许的最高中间片段概率。"
 msgid "Not Synced"
 msgstr "未同步"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:3918
+#: src/features/rounds/library/InstalledRoundsPage.tsx:3943
 msgid "Grouping:"
 msgstr "分组："
 
@@ -12809,7 +13007,7 @@ msgstr "分组："
 msgid "Log file cleared."
 msgstr "日志文件已清除。"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:1097
+#: src/features/rounds/library/InstalledRoundsPage.tsx:1099
 msgid "Failed to delete selected rounds."
 msgstr "删除选中轮次失败。"
 
@@ -12861,6 +13059,10 @@ msgstr "移除"
 #: src/routes/playlist-workshop.tsx:3557
 msgid "Trigger chance controls how often a perk choice appears. In singleplayer, the computer can also randomly hit you with one of the enabled anti-perks based on the anti-perk chance settings. The enabled lists below define what can show up during a run."
 msgstr "触发概率控制增益选择出现的频率。在单人模式中，电脑还可以根据反增益概率设置随机对你施加已启用的反增益之一。下面的已启用列表定义了运行期间可能出现的内容。"
+
+#: src/features/rounds/library/components/MediaHealthPanel.tsx:130
+msgid "No damage found. The video format needs converting while it plays."
+msgstr "未发现损坏。视频格式需要在播放时转换。"
 
 #: src/components/GlobalHandyOverlay.tsx:564
 #: src/routes/settings.tsx:5736
@@ -12935,7 +13137,7 @@ msgid "{0} / {1} videos"
 msgstr "{0} / {1} 个视频"
 
 #: src/components/game/GameScene.tsx:2606
-#: src/features/rounds/library/InstalledRoundsPage.tsx:2875
+#: src/features/rounds/library/InstalledRoundsPage.tsx:2899
 #: src/routes/index.tsx:301
 #: src/routes/settings.tsx:5984
 msgid "Play"
@@ -12949,17 +13151,17 @@ msgstr "内置服务器无法加载到编辑器中。"
 msgid "Last checked:"
 msgstr "上次检查："
 
-#: src/components/game/RoundVideoOverlay.tsx:6731
-#: src/features/rounds/library/InstalledRoundsPage.tsx:2633
-#: src/features/rounds/library/InstalledRoundsPage.tsx:2663
+#: src/components/game/RoundVideoOverlay.tsx:7034
+#: src/features/rounds/library/InstalledRoundsPage.tsx:2635
+#: src/features/rounds/library/InstalledRoundsPage.tsx:2665
 msgid "Convert Legacy Script to Hard Mode?"
 msgstr "将旧版脚本转换为困难模式？"
 
-#: src/components/game/RoundVideoOverlay.tsx:5401
+#: src/components/game/RoundVideoOverlay.tsx:5675
 msgid "Missing Settings"
 msgstr "缺少设置"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:1509
+#: src/features/rounds/library/InstalledRoundsPage.tsx:1511
 msgid "Installed EroScripts video without a funscript."
 msgstr "已安装不带 funscript 的 EroScripts 视频。"
 
@@ -12970,6 +13172,10 @@ msgstr "玩家排名"
 #: src/routes/settings.tsx:10080
 msgid "Select Portable Installation"
 msgstr "选择便携版安装"
+
+#: src/components/game/RoundVideoOverlay.tsx:6476
+msgid "This video file is damaged and can’t be played"
+msgstr "此视频文件已损坏，无法播放"
 
 #: src/components/CompatibleDevices.tsx:59
 msgid "Compatible with FapLand"
@@ -12991,7 +13197,7 @@ msgstr "搜索回合、英雄、作者……"
 msgid "Create a segment from the current IN and OUT markers."
 msgstr "从当前的入点和出点标记创建一个片段。"
 
-#: src/components/game/RoundVideoOverlay.tsx:3938
+#: src/components/game/RoundVideoOverlay.tsx:4190
 msgid "Preparing round video..."
 msgstr "正在准备回合视频..."
 
@@ -12999,7 +13205,7 @@ msgstr "正在准备回合视频..."
 msgid "Perk Rates"
 msgstr "增益概率"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:802
+#: src/features/rounds/library/InstalledRoundsPage.tsx:804
 msgid "Failed to retry template hero linking."
 msgstr "重试模板 Hero 链接失败。"
 
@@ -13021,7 +13227,7 @@ msgid "Save"
 msgstr "保存"
 
 #: src/features/rounds/library/dialogs/EditRoundDialog.tsx:55
-#: src/features/rounds/library/InstalledRoundsPage.tsx:3712
+#: src/features/rounds/library/InstalledRoundsPage.tsx:3737
 #: src/routes/playlist-workshop.tsx:4527
 #: src/routes/playlist-workshop.tsx:4574
 #: src/routes/settings.tsx:7616
@@ -13064,7 +13270,7 @@ msgstr "已更新 {0} 个回合；跳过 {1} 个。"
 msgid "Leaderboard"
 msgstr "排行榜"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:678
+#: src/features/rounds/library/InstalledRoundsPage.tsx:680
 msgid "Checking website support..."
 msgstr "正在检查网站支持..."
 
@@ -13090,7 +13296,7 @@ msgstr "反技能递增 %"
 msgid "No rounds match your filters."
 msgstr "没有符合筛选条件的回合。"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:2116
+#: src/features/rounds/library/InstalledRoundsPage.tsx:2118
 msgid "Install"
 msgstr "安装"
 
@@ -13126,7 +13332,7 @@ msgstr "外部工具"
 msgid "Toggle Handy"
 msgstr "切换 Handy"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:699
+#: src/features/rounds/library/InstalledRoundsPage.tsx:701
 msgid "This website video URL is not supported."
 msgstr "此网站视频 URL 不受支持。"
 
@@ -13141,7 +13347,7 @@ msgid "Reset Intermediary Chance After Trigger"
 msgstr "触发后重置插入片段概率"
 
 #. placeholder {0}: formatDate(addedDateFilter.fromDate)
-#: src/features/rounds/library/InstalledRoundsPage.tsx:1051
+#: src/features/rounds/library/InstalledRoundsPage.tsx:1053
 msgid "Added: since {0}"
 msgstr "添加时间：{0} 之后"
 
@@ -13203,6 +13409,10 @@ msgstr "检查新版本或打开此构建的最新可用下载。"
 msgid "Keeping existing mapping"
 msgstr "保留现有映射"
 
+#: src/features/rounds/library/components/MediaHealthPanel.tsx:144
+msgid "This file is damaged but still playable: the broken parts are skipped while it plays, without changing your file. Downloading it again gives you a complete copy."
+msgstr "此文件已损坏，但仍可播放：播放时会跳过损坏的部分，不会修改你的文件。重新下载可获得完整的副本。"
+
 #: src/features/rounds/library/dialogs/EditHeroDialog.tsx:126
 #: src/features/rounds/library/dialogs/EditRoundDialog.tsx:209
 msgid "Detach Funscript"
@@ -13224,7 +13434,7 @@ msgstr "从 {selectedCount} 个选中的回合中移除匹配的标签。"
 msgid "Torrent traffic exposes your IP address to peers and trackers. Consider using a trusted VPN. Torrent support is disabled by default."
 msgstr "Torrent 流量会将您的 IP 地址暴露给 Peer 和 Tracker。建议使用受信任的 VPN。Torrent 支持默认禁用。"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:3204
+#: src/features/rounds/library/InstalledRoundsPage.tsx:3229
 msgid "Search heroes…"
 msgstr "搜索主角…"
 
@@ -13232,7 +13442,7 @@ msgstr "搜索主角…"
 msgid "board"
 msgstr "棋盘"
 
-#: src/components/game/RoundVideoOverlay.tsx:6461
+#: src/components/game/RoundVideoOverlay.tsx:6764
 msgid "Cum Round Check"
 msgstr "Cum 回合检查"
 
@@ -13247,7 +13457,7 @@ msgstr "开发者增益"
 
 #: src/features/converter/SegmentCard.tsx:418
 #: src/features/map-editor/components/NodeInspectorPanel.tsx:408
-#: src/features/rounds/library/InstalledRoundsPage.tsx:2845
+#: src/features/rounds/library/InstalledRoundsPage.tsx:2864
 #: src/routes/playlist-workshop.tsx:3004
 msgid "Start"
 msgstr "开始"
@@ -13258,7 +13468,7 @@ msgstr "未找到候选项 — 请手动选择文件"
 
 #: src/features/map-editor/components/AutomationPanel.tsx:370
 #: src/routes/index.tsx:384
-#: src/routes/index.tsx:556
+#: src/routes/index.tsx:564
 #: src/routes/map-editor.tsx:3774
 #: src/routes/settings.tsx:3086
 #: src/routes/settings.tsx:8568
@@ -13303,7 +13513,7 @@ msgid "Browse advertised lobbies and join with one click."
 msgstr "浏览公开的房间并一键加入。"
 
 #. placeholder {0}: cumLoadCount.toLocaleString()
-#: src/routes/index.tsx:1042
+#: src/routes/index.tsx:1050
 msgid "Cum loads: {0}"
 msgstr "射精次数：{0}"
 
@@ -13340,7 +13550,7 @@ msgstr "新内容"
 msgid "Keyboard shortcut reference for the app, editor, and gameplay screens."
 msgstr "应用、编辑器和游戏界面的键盘快捷键说明。"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:3415
+#: src/features/rounds/library/InstalledRoundsPage.tsx:3440
 #: src/routes/first-start.tsx:1749
 msgid "Import File"
 msgstr "导入文件"
@@ -13456,7 +13666,7 @@ msgstr "{0} 无法以兼容的内容格式读取。应用程序更新可用，�
 msgid "This hero has no rounds with a usable video, so it can't be converted."
 msgstr "此主角没有带可用视频的回合，因此无法转换。"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:3969
+#: src/features/rounds/library/InstalledRoundsPage.tsx:3994
 msgid "Expand All Groups"
 msgstr "展开所有分组"
 
@@ -13477,7 +13687,7 @@ msgstr "同步中..."
 msgid ".fpack Extractions"
 msgstr ".fpack 提取"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:3891
+#: src/features/rounds/library/InstalledRoundsPage.tsx:3916
 msgid "Minimum round length"
 msgstr "最小回合长度"
 
@@ -13514,12 +13724,12 @@ msgstr "大厅名称"
 msgid "Maximum speed (units/s)"
 msgstr "最大速度（单位/秒）"
 
-#: src/components/game/RoundVideoOverlay.tsx:3381
+#: src/components/game/RoundVideoOverlay.tsx:3626
 #: src/features/rounds/library/dialogs/BulkAndConversionDialogs.tsx:85
 msgid "Converting..."
 msgstr "正在转换..."
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:3734
+#: src/features/rounds/library/InstalledRoundsPage.tsx:3759
 msgid "Tag"
 msgstr "标签"
 
@@ -13559,8 +13769,8 @@ msgstr "更改这些设置可能会降低性能。建议保持关闭状态，仅
 msgid "No Auth"
 msgstr "无认证"
 
-#: src/components/game/RoundVideoOverlay.tsx:3185
-#: src/features/rounds/library/InstalledRoundsPage.tsx:1669
+#: src/components/game/RoundVideoOverlay.tsx:3430
+#: src/features/rounds/library/InstalledRoundsPage.tsx:1671
 msgid "Failed to restore the previous funscript."
 msgstr "恢复上一个 Funscript 失败。"
 
@@ -13605,8 +13815,8 @@ msgstr "导出 .fplay"
 msgid "Built-in server credentials stay hidden and cannot be edited."
 msgstr "内置服务器凭据保持隐藏且无法编辑。"
 
-#: src/components/game/RoundVideoOverlay.tsx:5399
-#: src/components/game/RoundVideoOverlay.tsx:6605
+#: src/components/game/RoundVideoOverlay.tsx:5673
+#: src/components/game/RoundVideoOverlay.tsx:6908
 msgid "Paused"
 msgstr "已暂停"
 
@@ -13621,6 +13831,10 @@ msgstr "一次添加某个 Hero 的所有回合"
 #: src/components/GlobalHandyOverlay.tsx:686
 msgid "reconnect"
 msgstr "重新连接"
+
+#: src/features/rounds/library/components/MediaHealthPanel.tsx:43
+msgid "The file is empty"
+msgstr "文件为空"
 
 #: src/features/rounds/library/dialogs/LibraryExportDialog.tsx:629
 msgid "2. Media"
@@ -13665,7 +13879,7 @@ msgstr "库导出"
 msgid "This determines what media appears during loading. Keep the default if unsure."
 msgstr "这决定了加载时显示什么媒体。如果不确定，请保持默认。"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:2061
+#: src/features/rounds/library/InstalledRoundsPage.tsx:2063
 msgid "Examples: {deleteSelectedRoundExamples}"
 msgstr "示例：{deleteSelectedRoundExamples}"
 
@@ -13677,8 +13891,8 @@ msgstr "隐藏项目许可证"
 msgid "In-game HUD, anti-perks, intermediary session behavior, and gameplay modifiers."
 msgstr "游戏内 HUD、负面增益、中间片段行为和游戏修改器。"
 
-#: src/components/game/RoundVideoOverlay.tsx:2805
-#: src/components/game/RoundVideoOverlay.tsx:5598
+#: src/components/game/RoundVideoOverlay.tsx:3050
+#: src/components/game/RoundVideoOverlay.tsx:5872
 msgid "Resync is available when the pause ends."
 msgstr "暂停结束后可重新同步。"
 
@@ -13728,9 +13942,9 @@ msgstr "多人游戏服务器"
 msgid "Calculating…"
 msgstr "计算中…"
 
-#: src/components/game/RoundVideoOverlay.tsx:2800
-#: src/components/game/RoundVideoOverlay.tsx:6602
-#: src/components/game/RoundVideoOverlay.tsx:6603
+#: src/components/game/RoundVideoOverlay.tsx:3045
+#: src/components/game/RoundVideoOverlay.tsx:6905
+#: src/components/game/RoundVideoOverlay.tsx:6906
 msgid "Paused for report"
 msgstr "已暂停以便报告"
 
@@ -13753,11 +13967,11 @@ msgstr "增益是在完成回合之间提供的有利选项。启用后，反增
 msgid "Order"
 msgstr "顺序"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:3623
+#: src/features/rounds/library/InstalledRoundsPage.tsx:3648
 msgid "Failed to load installed rounds."
 msgstr "加载已安装的回合失败。"
 
-#: src/components/game/RoundVideoOverlay.tsx:3396
+#: src/components/game/RoundVideoOverlay.tsx:3641
 msgid "Uninvert Funscript"
 msgstr "取消反转 funscript"
 
@@ -13816,12 +14030,12 @@ msgstr "继续"
 msgid "Max D"
 msgstr "最大难度"
 
-#: src/components/game/RoundVideoOverlay.tsx:6012
-#: src/components/game/RoundVideoOverlay.tsx:6153
+#: src/components/game/RoundVideoOverlay.tsx:6305
+#: src/components/game/RoundVideoOverlay.tsx:6447
 msgid "Gameplay captions"
 msgstr "游戏字幕"
 
-#: src/components/game/RoundVideoOverlay.tsx:2622
+#: src/components/game/RoundVideoOverlay.tsx:2867
 msgid "LOADING INTERMEDIARY"
 msgstr "正在加载中间事件"
 
@@ -13837,7 +14051,7 @@ msgstr "已存 Cookie：{cookieCount}"
 msgid "Delete: Delete or Backspace removes the selection. X is also supported."
 msgstr "删除：Delete 或 Backspace 可移除选中项。也支持 X 键。"
 
-#: src/components/game/RoundVideoOverlay.tsx:2824
+#: src/components/game/RoundVideoOverlay.tsx:3069
 msgid "No active TheHandy timeline to resync."
 msgstr "没有可重新同步的 TheHandy 时间轴。"
 
@@ -13863,7 +14077,7 @@ msgstr "按链接状态筛选"
 
 #: src/features/rounds/library/dialogs/EditHeroDialog.tsx:43
 #: src/features/rounds/library/dialogs/EditRoundDialog.tsx:61
-#: src/features/rounds/library/InstalledRoundsPage.tsx:3746
+#: src/features/rounds/library/InstalledRoundsPage.tsx:3771
 #: src/routes/playlist-workshop.tsx:4776
 msgid "Author"
 msgstr "作者"
@@ -13930,8 +14144,8 @@ msgstr "有更新的版本可用。"
 msgid "Already mapped to a source file"
 msgstr "已关联至源文件"
 
-#: src/routes/index.tsx:874
-#: src/routes/index.tsx:947
+#: src/routes/index.tsx:882
+#: src/routes/index.tsx:955
 msgid "System details"
 msgstr "系统详情"
 
@@ -13984,7 +14198,7 @@ msgstr "自动检测"
 msgid "License Details"
 msgstr "许可证详情"
 
-#: src/components/game/RoundVideoOverlay.tsx:5746
+#: src/components/game/RoundVideoOverlay.tsx:6020
 #: src/components/GlobalHandyOverlay.tsx:173
 msgid "No connected haptics device to toggle."
 msgstr "没有已连接的触觉设备可切换。"
@@ -14084,11 +14298,12 @@ msgstr "新播放列表名称"
 msgid "Center"
 msgstr "中心"
 
-#: src/components/game/RoundVideoOverlay.tsx:6469
+#: src/components/game/RoundVideoOverlay.tsx:6772
 msgid "Did you finish as instructed?"
 msgstr "您是否按指示完成了？"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:3726
+#: src/features/rounds/library/components/MediaHealthPanel.tsx:153
+#: src/features/rounds/library/InstalledRoundsPage.tsx:3751
 #: src/routes/playlist-workshop.tsx:5056
 msgid "Missing"
 msgstr "缺失"
@@ -14104,6 +14319,10 @@ msgstr "你完成了吗？"
 #: src/features/converter/ConverterCachingOverlay.tsx:106
 msgid "Downloaded"
 msgstr "已下载"
+
+#: src/features/rounds/library/components/MediaHealthPanel.tsx:44
+msgid "It contains no data, usually because the download never really started. Download it again."
+msgstr "它不包含任何数据，通常是因为下载根本没有真正开始。请重新下载。"
 
 #: src/routes/multiplayer.tsx:705
 msgid "Preparing your multiplayer account"
@@ -14144,7 +14363,7 @@ msgstr "自动设置准备状态失败。"
 msgid "Spent: {0}"
 msgstr "已消耗: {0}"
 
-#: src/routes/index.tsx:1048
+#: src/routes/index.tsx:1056
 msgid "Level {level}"
 msgstr "等级 {level}"
 
@@ -14196,8 +14415,8 @@ msgstr "确认删除"
 msgid "Topic {0}"
 msgstr "主题 {0}"
 
-#: src/components/game/RoundVideoOverlay.tsx:6159
-#: src/components/game/RoundVideoOverlay.tsx:6360
+#: src/components/game/RoundVideoOverlay.tsx:6453
+#: src/components/game/RoundVideoOverlay.tsx:6663
 msgid "Show Video Once"
 msgstr "播放视频一次"
 
@@ -14329,8 +14548,8 @@ msgid "No stored items yet."
 msgstr "尚无已存储的物品。"
 
 #: src/features/converter/SourcePanel.tsx:39
-#: src/features/rounds/library/InstalledRoundsPage.tsx:2853
-#: src/features/rounds/library/InstalledRoundsPage.tsx:3770
+#: src/features/rounds/library/InstalledRoundsPage.tsx:2873
+#: src/features/rounds/library/InstalledRoundsPage.tsx:3795
 msgid "Source"
 msgstr "来源"
 
@@ -14338,20 +14557,20 @@ msgstr "来源"
 msgid "Local run history is stored directly in the app database, including legacy rows and newer survival-time data."
 msgstr "本地运行历史直接存储在应用数据库中，包括旧版记录和较新的存活时间数据。"
 
-#: src/components/game/RoundVideoOverlay.tsx:2910
+#: src/components/game/RoundVideoOverlay.tsx:3155
 msgid "Haptics timing resynced."
 msgstr "触觉时间已重新同步。"
 
 #: src/features/rounds/library/components/GroupHeaders.tsx:216
-#: src/features/rounds/library/InstalledRoundsPage.tsx:2938
+#: src/features/rounds/library/InstalledRoundsPage.tsx:2962
 msgid "Retry auto-link"
 msgstr "重试自动链接"
 
-#: src/components/game/RoundVideoOverlay.tsx:5607
+#: src/components/game/RoundVideoOverlay.tsx:5881
 msgid "Resync (R)"
 msgstr "重新同步 (R)"
 
-#: src/components/game/RoundVideoOverlay.tsx:3175
+#: src/components/game/RoundVideoOverlay.tsx:3420
 msgid "Previous script restored."
 msgstr "已恢复上一个脚本。"
 
@@ -14441,8 +14660,8 @@ msgstr "正在安装..."
 msgid "Weight"
 msgstr "权重"
 
-#: src/components/game/RoundVideoOverlay.tsx:4134
-#: src/components/game/RoundVideoOverlay.tsx:4152
+#: src/components/game/RoundVideoOverlay.tsx:4386
+#: src/components/game/RoundVideoOverlay.tsx:4404
 msgid "Playing video (empty funscript)."
 msgstr "正在播放视频（空 Funscript）。"
 
@@ -14450,7 +14669,7 @@ msgstr "正在播放视频（空 Funscript）。"
 msgid "Latest"
 msgstr "最新"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:1639
+#: src/features/rounds/library/InstalledRoundsPage.tsx:1641
 msgid "Attached the hard-mode script to this round."
 msgstr "已将困难模式脚本附加到本回合。"
 
@@ -14471,12 +14690,12 @@ msgstr "未登录"
 msgid "📚 Library"
 msgstr "📚 库"
 
-#: src/components/game/RoundVideoOverlay.tsx:6343
+#: src/components/game/RoundVideoOverlay.tsx:6646
 msgid "Loading captions"
 msgstr "正在加载字幕"
 
 #: src/features/converter/ConverterSourcePicker.tsx:438
-#: src/features/rounds/library/InstalledRoundsPage.tsx:1401
+#: src/features/rounds/library/InstalledRoundsPage.tsx:1403
 msgid "Funscript URL must also be a valid http(s) URL."
 msgstr "Funscript URL 也必须是有效的 http(s) URL。"
 
@@ -14494,7 +14713,7 @@ msgstr "{0} 个段落"
 msgid "Find Videos & Funscripts"
 msgstr "查找视频和 Funscript"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:1426
+#: src/features/rounds/library/InstalledRoundsPage.tsx:1428
 msgid "Failed to install the website round."
 msgstr "安装网站回合失败。"
 
@@ -14577,7 +14796,7 @@ msgstr "目标计数"
 msgid "Adds extra pause when landed on"
 msgstr "落到此处时增加额外暂停"
 
-#: src/components/game/RoundVideoOverlay.tsx:2756
+#: src/components/game/RoundVideoOverlay.tsx:3001
 msgid "Already inside an intermediary segment."
 msgstr "已在中间片段内。"
 
@@ -14663,7 +14882,7 @@ msgid "Some media metadata is incomplete, so these numbers are approximate."
 msgstr "部分媒体元数据不完整，因此这些数字是近似值。"
 
 #: src/features/rounds/library/components/GroupHeaders.tsx:195
-#: src/features/rounds/library/InstalledRoundsPage.tsx:2911
+#: src/features/rounds/library/InstalledRoundsPage.tsx:2935
 msgid "Restore previous script"
 msgstr "恢复上一个脚本"
 
@@ -14687,15 +14906,15 @@ msgstr "骰子掷点限制"
 #: src/components/GlobalMusicOverlay.tsx:698
 #: src/features/converter/MassTrimHeroesDialog.tsx:191
 #: src/features/progression/ProgressionCheatConsole.tsx:218
-#: src/features/rounds/library/InstalledRoundsPage.tsx:3534
+#: src/features/rounds/library/InstalledRoundsPage.tsx:3559
 #: src/routes/playlist-workshop.tsx:2190
 #: src/routes/settings.tsx:6130
 #: src/routes/settings.tsx:6562
 msgid "Clear"
 msgstr "清除"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:2786
-#: src/features/rounds/library/InstalledRoundsPage.tsx:2791
+#: src/features/rounds/library/InstalledRoundsPage.tsx:2805
+#: src/features/rounds/library/InstalledRoundsPage.tsx:2810
 msgid "Round details"
 msgstr "圆形细节"
 
@@ -14715,7 +14934,7 @@ msgstr "复制原始视频"
 
 #: src/features/converter/SegmentCard.tsx:429
 #: src/features/map-editor/components/NodeInspectorPanel.tsx:410
-#: src/features/rounds/library/InstalledRoundsPage.tsx:2849
+#: src/features/rounds/library/InstalledRoundsPage.tsx:2868
 #: src/routes/playlist-workshop.tsx:3005
 msgid "End"
 msgstr "结束"
@@ -14759,7 +14978,7 @@ msgstr "原因：{0}"
 msgid "Reset anti-perk chance after trigger"
 msgstr "触发后重置反增益概率"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:1784
+#: src/features/rounds/library/InstalledRoundsPage.tsx:1786
 msgid "Failed to repair template round."
 msgstr "修复模板回合失败。"
 
@@ -14771,7 +14990,7 @@ msgstr "尚无多人结果缓存。"
 msgid "Open the playlist workshop to build a linear playlist, or use the map editor if you want a graph-based board."
 msgstr "打开播放列表工坊来构建线性播放列表；如果你想使用图形棋盘，请使用地图编辑器。"
 
-#: src/components/game/RoundVideoOverlay.tsx:4300
+#: src/components/game/RoundVideoOverlay.tsx:4570
 msgid "Intermediary clip spawned."
 msgstr "中间环节片段已生成。"
 
@@ -14807,7 +15026,7 @@ msgstr "全部激活"
 msgid "Create an installed round directly from a supported public website URL. Playback starts from the web source immediately and caches in the background."
 msgstr "直接从支持的公开网站 URL 创建已安装的关卡。播放从网络源立即开始，并在后台缓存。"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:691
+#: src/features/rounds/library/InstalledRoundsPage.tsx:693
 msgid "Supported via {sourceLabel}{titleSuffix}"
 msgstr "通过 {sourceLabel}{titleSuffix} 支持"
 
@@ -14817,7 +15036,7 @@ msgid "Map editor help"
 msgstr "地图编辑器帮助"
 
 #: src/features/rounds/library/dialogs/EditHeroDialog.tsx:32
-#: src/features/rounds/library/InstalledRoundsPage.tsx:2718
+#: src/features/rounds/library/InstalledRoundsPage.tsx:2720
 msgid "Delete Hero"
 msgstr "删除 Hero"
 
@@ -14891,7 +15110,7 @@ msgstr "放弃"
 msgid " · Late join"
 msgstr " · 延迟加入"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:3545
+#: src/features/rounds/library/InstalledRoundsPage.tsx:3570
 msgid "Export Selected"
 msgstr "导出选中"
 
@@ -14911,7 +15130,7 @@ msgstr "重置文本大小"
 msgid "Click export to choose a destination and generate the package."
 msgstr "点击导出以选择目标位置并生成包。"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:217
+#: src/features/rounds/library/InstalledRoundsPage.tsx:219
 msgid "Scan aborted ({summary})"
 msgstr "扫描已中止（{summary}）"
 
@@ -14948,7 +15167,7 @@ msgstr "从 YouTube 添加"
 msgid "Applied playlist resolutions to \"{0}\"."
 msgstr "已将播放列表解析应用到 \"{0}\"。"
 
-#: src/routes/index.tsx:736
+#: src/routes/index.tsx:744
 msgid "Cheat mode is active — level progression is paused."
 msgstr "作弊模式已启用——等级进度已暂停。"
 
@@ -14985,7 +15204,7 @@ msgstr "推荐在较快的机器上使用。如果启动工作或后台 CPU 负�
 msgid "Balanced (400 units/s)"
 msgstr "均衡（400 单位/秒）"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:916
+#: src/features/rounds/library/InstalledRoundsPage.tsx:918
 msgid "Applied offset to 1 hero round."
 msgstr "已将偏移应用到 1 个主角回合。"
 
@@ -15010,8 +15229,8 @@ msgstr "打开高级地图编辑器"
 msgid "Add music"
 msgstr "添加音乐"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:3455
-#: src/features/rounds/library/InstalledRoundsPage.tsx:3496
+#: src/features/rounds/library/InstalledRoundsPage.tsx:3480
+#: src/features/rounds/library/InstalledRoundsPage.tsx:3521
 msgid "Select Items"
 msgstr "选择项目"
 
@@ -15027,7 +15246,7 @@ msgstr "MultiFunPlayer 中未配置任何输出。"
 msgid "Choose which ffmpeg and yt-dlp binaries the app uses, and check their versions."
 msgstr "选择应用使用的 ffmpeg 和 yt-dlp 二进制文件，并查看其版本。"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:2193
+#: src/features/rounds/library/InstalledRoundsPage.tsx:2195
 msgid "Match installed heroes and rounds to catalog files"
 msgstr "将已安装的 Hero 和轮次与目录文件匹配"
 
@@ -15035,7 +15254,7 @@ msgstr "将已安装的 Hero 和轮次与目录文件匹配"
 msgid "Special thanks & inspiration."
 msgstr "特别感谢与灵感来源。"
 
-#: src/components/game/RoundVideoOverlay.tsx:3752
+#: src/components/game/RoundVideoOverlay.tsx:3997
 msgid "Board sequence completed."
 msgstr "棋盘序列已完成。"
 
@@ -15060,7 +15279,7 @@ msgstr "更改此设置仅影响网站视频缓存路径。已缓存的文件不
 msgid "Save changes"
 msgstr "保存更改"
 
-#: src/components/game/RoundVideoOverlay.tsx:4737
+#: src/components/game/RoundVideoOverlay.tsx:5011
 msgid "Failed to stream sync position to haptics."
 msgstr "将同步位置流式传输到触觉失败。"
 
@@ -15086,7 +15305,7 @@ msgstr "呻吟文件已添加到游戏音频库。"
 
 #: src/components/LibraryExportOverlay.tsx:130
 #: src/features/rounds/library/dialogs/LibraryExportDialog.tsx:241
-#: src/features/rounds/library/InstalledRoundsPage.tsx:3598
+#: src/features/rounds/library/InstalledRoundsPage.tsx:3623
 msgid "Standalone"
 msgstr "独立"
 
@@ -15163,7 +15382,7 @@ msgstr "赠送保证增益"
 msgid "1 round"
 msgstr "1 个回合"
 
-#: src/components/game/RoundVideoOverlay.tsx:5830
+#: src/components/game/RoundVideoOverlay.tsx:6104
 msgid "Next Video"
 msgstr "下一个视频"
 
@@ -15193,13 +15412,17 @@ msgid "Disable Accelerated Video Encode"
 msgstr "禁用硬件加速视频编码"
 
 #. placeholder {0}: result.updatedCount
-#: src/features/rounds/library/InstalledRoundsPage.tsx:1031
+#: src/features/rounds/library/InstalledRoundsPage.tsx:1033
 msgid "Updated tags for {0} rounds."
 msgstr "已更新 {0} 个回合的标签。"
 
 #: src/routes/multiplayer-lobby.tsx:658
 msgid "Public lobbies appear in the browser when they are also open and joinable."
 msgstr "公开大厅在开放且可加入时会出现在浏览器中。"
+
+#: src/features/rounds/library/components/MediaHealthPanel.tsx:116
+msgid "Healthy"
+msgstr "正常"
 
 #: src/routes/first-start.tsx:2255
 msgid "Sign In / Create Account"
@@ -15335,8 +15558,8 @@ msgstr "加载更多"
 msgid "Edit playlist"
 msgstr "编辑播放列表"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:828
-#: src/features/rounds/library/InstalledRoundsPage.tsx:877
+#: src/features/rounds/library/InstalledRoundsPage.tsx:830
+#: src/features/rounds/library/InstalledRoundsPage.tsx:879
 msgid "Funscript offset must be between {THEHANDY_OFFSET_MIN_MS}ms and {THEHANDY_OFFSET_MAX_MS}ms."
 msgstr "Funscript 偏移量必须在 {THEHANDY_OFFSET_MIN_MS}ms 和 {THEHANDY_OFFSET_MAX_MS}ms 之间。"
 
@@ -15408,7 +15631,7 @@ msgstr "创建一个播放列表以开始构建您的地图。"
 msgid "Preview hidden"
 msgstr "预览已隐藏"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:3515
+#: src/features/rounds/library/InstalledRoundsPage.tsx:3540
 msgid "Select Matching Rounds"
 msgstr "选择匹配的回合"
 
@@ -15420,8 +15643,8 @@ msgstr "没有可用的播放列表"
 msgid "LEVEL"
 msgstr "等级"
 
-#: src/components/game/RoundVideoOverlay.tsx:6160
-#: src/components/game/RoundVideoOverlay.tsx:6361
+#: src/components/game/RoundVideoOverlay.tsx:6454
+#: src/components/game/RoundVideoOverlay.tsx:6664
 msgid "video"
 msgstr "视频"
 
@@ -15451,7 +15674,7 @@ msgstr "预计媒体大小：{0}{1}"
 msgid "Update Available"
 msgstr "有可用更新"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:2171
+#: src/features/rounds/library/InstalledRoundsPage.tsx:2173
 msgid "Refresh library"
 msgstr "刷新库"
 
@@ -15467,8 +15690,8 @@ msgstr "没有技能点"
 msgid "+ Add {availableCount}"
 msgstr "+ 添加 {availableCount}"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:3310
-#: src/features/rounds/library/InstalledRoundsPage.tsx:3311
+#: src/features/rounds/library/InstalledRoundsPage.tsx:3335
+#: src/features/rounds/library/InstalledRoundsPage.tsx:3336
 msgid "Collapse all groups"
 msgstr "折叠所有分组"
 
@@ -15480,9 +15703,9 @@ msgstr "全部清除"
 #: src/components/EroScriptsFunscriptSearchDialog.tsx:369
 #: src/components/game/GameScene.tsx:5988
 #: src/components/game/GameScene.tsx:6532
-#: src/components/game/RoundVideoOverlay.tsx:5242
-#: src/components/game/RoundVideoOverlay.tsx:5783
-#: src/components/game/RoundVideoOverlay.tsx:6514
+#: src/components/game/RoundVideoOverlay.tsx:5516
+#: src/components/game/RoundVideoOverlay.tsx:6057
+#: src/components/game/RoundVideoOverlay.tsx:6817
 #: src/components/GlobalHandyOverlay.tsx:398
 #: src/components/GlobalMusicOverlay.tsx:328
 #: src/components/PlaylistPackExportDialog.tsx:220
@@ -15508,9 +15731,9 @@ msgstr "已添加播放列表：{0} 个喘息文件{1} 已添加{2}。"
 msgid "Downloaded match results and sync queue."
 msgstr "已下载的比赛结果和同步队列。"
 
-#: src/components/game/RoundVideoOverlay.tsx:6750
-#: src/features/rounds/library/InstalledRoundsPage.tsx:2657
-#: src/features/rounds/library/InstalledRoundsPage.tsx:2691
+#: src/components/game/RoundVideoOverlay.tsx:7053
+#: src/features/rounds/library/InstalledRoundsPage.tsx:2659
+#: src/features/rounds/library/InstalledRoundsPage.tsx:2693
 msgid "Recalculate the difficulty of affected rounds from the converted hard-mode script"
 msgstr "根据转换后的困难模式脚本重新计算受影响回合的难度"
 
@@ -15589,7 +15812,7 @@ msgstr "掷骰子"
 msgid "On"
 msgstr "开启"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:1722
+#: src/features/rounds/library/InstalledRoundsPage.tsx:1724
 msgid "Failed to invert the hero funscript."
 msgstr "无法反转英雄的 funscript。"
 
@@ -15602,7 +15825,7 @@ msgstr "正在尝试重新连接…"
 msgid "Source search failed."
 msgstr "源搜索失败。"
 
-#: src/routes/index.tsx:1062
+#: src/routes/index.tsx:1070
 msgid "Level {level} progress"
 msgstr "等级 {level} 进度"
 
@@ -15622,7 +15845,11 @@ msgstr "处理中："
 msgid "state"
 msgstr "状态"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:868
+#: src/features/rounds/library/components/MediaHealthPanel.tsx:49
+msgid "The part that tells a player where everything is (the index) is missing. This happens when a download stops before it finishes. Download the file again."
+msgstr "告诉播放器各部分位置的那部分（索引）缺失。这通常发生在下载未完成就中断时。请重新下载该文件。"
+
+#: src/features/rounds/library/InstalledRoundsPage.tsx:870
 msgid "Funscript offset must be a valid integer."
 msgstr "Funscript 偏移必须是有效的整数。"
 
@@ -15689,7 +15916,7 @@ msgid "No acquisition sources configured."
 msgstr "未配置获取源。"
 
 #. placeholder {0}: result.updatedResources
-#: src/features/rounds/library/InstalledRoundsPage.tsx:917
+#: src/features/rounds/library/InstalledRoundsPage.tsx:919
 msgid "Applied offset to {0} hero rounds."
 msgstr "已将偏移应用到 {0} 个主角回合。"
 
@@ -15701,7 +15928,7 @@ msgstr "保留手动填写的回合名称，不链接到已安装的回合。"
 msgid "The folder picker opens next. Export starts after you choose the destination."
 msgstr "接下来会打开文件夹选择器。选择目标后导出即开始。"
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:3912
+#: src/features/rounds/library/InstalledRoundsPage.tsx:3937
 msgid "No Active Filters"
 msgstr "没有激活的筛选器"
 
@@ -15718,11 +15945,15 @@ msgstr "回合过渡"
 
 #: src/features/converter/ConverterSelectionCard.tsx:219
 #: src/features/rounds/library/components/RoundCard.tsx:118
-#: src/features/rounds/library/InstalledRoundsPage.tsx:3721
+#: src/features/rounds/library/InstalledRoundsPage.tsx:3746
 msgid "Script"
 msgstr "脚本"
 
-#: src/routes/index.tsx:539
+#: src/features/rounds/library/components/MediaHealthPanel.tsx:110
+msgid "Not checked"
+msgstr "未检查"
+
+#: src/routes/index.tsx:542
 msgid "{failed} items failed to import"
 msgstr "{failed} 个项目导入失败"
 
@@ -15730,11 +15961,15 @@ msgstr "{failed} 个项目导入失败"
 msgid "⏸ Pause"
 msgstr "⏸ 暂停"
 
+#: src/features/rounds/library/components/MediaHealthPanel.tsx:123
+msgid "The file opens normally. Run a full check to scan every frame."
+msgstr "文件可以正常打开。运行完整检查以扫描每一帧。"
+
 #: src/routes/single-player-setup.tsx:845
 msgid "Level {selectedRequiredLevel}"
 msgstr "等级 {selectedRequiredLevel}"
 
-#: src/components/game/RoundVideoOverlay.tsx:6469
+#: src/components/game/RoundVideoOverlay.tsx:6772
 msgid "Did you cum as instructed?"
 msgstr "你是否按照指示完成了？"
 
@@ -15815,7 +16050,7 @@ msgstr "危险区域"
 msgid "Add Folder if your packs live in one place (it is scanned now and on later starts). Import File adds a single .hero or .round file."
 msgstr "如果您的内容包集中存放在一处，请使用“添加文件夹”（会立即扫描，之后每次启动也会扫描）。“导入文件”用于添加单个 .hero 或 .round 文件。"
 
-#: src/components/game/RoundVideoOverlay.tsx:1409
+#: src/components/game/RoundVideoOverlay.tsx:1444
 msgid "Failed to save offset to round."
 msgstr "保存偏移量到回合失败。"
 
@@ -15827,9 +16062,9 @@ msgstr "物品栏"
 msgid "All cache data will be copied to:"
 msgstr "所有缓存数据将被复制到："
 
-#: src/features/rounds/library/InstalledRoundsPage.tsx:1957
-#: src/features/rounds/library/InstalledRoundsPage.tsx:3287
-#: src/features/rounds/library/InstalledRoundsPage.tsx:3815
+#: src/features/rounds/library/InstalledRoundsPage.tsx:1959
+#: src/features/rounds/library/InstalledRoundsPage.tsx:3312
+#: src/features/rounds/library/InstalledRoundsPage.tsx:3840
 #: src/routes/playlist-workshop.tsx:4784
 msgid "Oldest"
 msgstr "最旧"
@@ -15848,9 +16083,14 @@ msgid "{0} rounds required"
 msgstr "需要 {0} 个关卡"
 
 #: src/features/rounds/library/components/RoundCard.tsx:82
-#: src/features/rounds/library/InstalledRoundsPage.tsx:2782
+#: src/features/rounds/library/InstalledRoundsPage.tsx:2784
 msgid "Unknown creator"
 msgstr "未知创作者"
+
+#. placeholder {0}: firstError.reason
+#: src/routes/index.tsx:546
+msgid "{firstSource}: {0}"
+msgstr "{firstSource}：{0}"
 
 #: src/routes/highscores.tsx:932
 msgid "Round Ranking"
@@ -15915,11 +16155,11 @@ msgstr "以失败结束运行"
 msgid "author-one, author-two"
 msgstr "作者一，作者二"
 
-#: src/components/game/RoundVideoOverlay.tsx:3373
+#: src/components/game/RoundVideoOverlay.tsx:3618
 msgid "Restoring..."
 msgstr "恢复中..."
 
-#: src/components/game/RoundVideoOverlay.tsx:6708
+#: src/components/game/RoundVideoOverlay.tsx:7011
 msgid "Pause Round"
 msgstr "暂停回合"
 
@@ -15948,7 +16188,7 @@ msgstr "成功完成高潮关卡时获得的奖励分数。这仅影响得分，
 msgid "Security settings update failed."
 msgstr "安全设置更新失败。"
 
-#: src/components/game/RoundVideoOverlay.tsx:5395
+#: src/components/game/RoundVideoOverlay.tsx:5669
 #: src/components/GlobalHandyOverlay.tsx:276
 #: src/routes/index.tsx:448
 #: src/routes/settings.tsx:4970

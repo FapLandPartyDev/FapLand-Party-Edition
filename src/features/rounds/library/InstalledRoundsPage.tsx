@@ -70,6 +70,7 @@ import { DEFAULT_EXPORT_COMPRESSION_STRENGTH } from "./constants";
 import { applyRoundSelectionClick, collectVisibleSelectableRoundIds } from "./selectionRange";
 import {
   formatDate,
+  describeRoundInstallSource,
   formatRoundTypeLabel,
   isTemplateRound,
   normalizeHttpUrl,
@@ -84,6 +85,7 @@ import {
   toHeroEditDraft,
   toRoundEditDraft,
 } from "./helpers";
+import { MediaHealthPanel } from "./components/MediaHealthPanel";
 import type {
   BulkTagsDialogState,
   DeleteHeroDialogState,
@@ -2780,6 +2782,23 @@ function RoundInspector({
   const isTemplate = isTemplateRound(round);
   const hasScript = roundHasFunscript(round);
   const author = round.author ?? round.hero?.name ?? t`Unknown creator`;
+  const source = describeRoundInstallSource(round.installSourceKey);
+  const sourceLabel = {
+    "video-file": t`Video file`,
+    "round-file": t`Round file`,
+    "hero-file": t`Hero file`,
+    package: t`Package`,
+    stash: t`Stash`,
+    web: t`Web`,
+    other: t`Local`,
+  }[source.kind];
+  // Interjections play through the transition player, which converts damaged files instead
+  // of skipping parts, so the panel (which promises skipping) is only for regular rounds.
+  const showFileHealth =
+    source.kind !== "stash" &&
+    source.kind !== "web" &&
+    !isTemplate &&
+    round.type !== "Interjection";
 
   return (
     <aside
@@ -2850,8 +2869,19 @@ function RoundInspector({
             value={round.endTime ? `${Math.round(round.endTime / 1000)}s` : "—"}
           />
           <InspectorMetric label={t`Installed`} value={formatDate(round.createdAt)} />
-          <InspectorMetric label={t`Source`} value={round.installSourceKey ?? t`Local`} />
+          <InspectorMetric
+            label={t`Source`}
+            value={<span title={source.path ?? undefined}>{sourceLabel}</span>}
+          />
         </dl>
+
+        {showFileHealth && (
+          <MediaHealthPanel
+            key={`${round.id}:${round.resources[0]?.id ?? ""}`}
+            roundId={round.id}
+            resourceId={round.resources[0]?.id}
+          />
+        )}
 
         {round.tags.length > 0 && (
           <div className="mt-4 flex flex-wrap gap-1.5">
@@ -2955,6 +2985,7 @@ function RoundInspector({
           <div className="mt-3 space-y-2 break-all font-[family-name:var(--font-jetbrains-mono)] text-[10px]">
             <p>{round.id}</p>
             <p>{round.phash ?? t`No round hash`}</p>
+            {source.path && <p>{source.path}</p>}
           </div>
         </details>
       </div>

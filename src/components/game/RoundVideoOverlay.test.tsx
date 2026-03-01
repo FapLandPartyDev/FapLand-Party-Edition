@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { setupI18n } from "@lingui/core";
 import { I18nProvider } from "@lingui/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import type {
   ActiveRound,
   CompletedRoundSummary,
@@ -178,6 +178,33 @@ vi.mock("../../services/trpc", () => ({
         mutate: vi.fn(async () => undefined),
       },
     },
+  },
+}));
+
+const mediaHealthMocks = vi.hoisted(() => ({
+  getSkipRanges: vi.fn<
+    (videoUri: string) => Promise<{
+      ranges: Array<{ startSec: number; endSec: number }>;
+      fileKey: string | null;
+    }>
+  >(async () => ({ ranges: [], fileKey: "100:1" })),
+  reportPlaybackDamage: vi.fn<
+    (
+      videoUri: string,
+      range: { startSec: number; endSec: number },
+      fileKey?: string
+    ) => Promise<{ recorded: boolean }>
+  >(async () => ({ recorded: true })),
+}));
+
+vi.mock("../../services/mediaHealth", () => ({
+  mediaHealth: {
+    getSkipRanges: (videoUri: string) => mediaHealthMocks.getSkipRanges(videoUri),
+    reportPlaybackDamage: (
+      videoUri: string,
+      range: { startSec: number; endSec: number },
+      fileKey?: string
+    ) => mediaHealthMocks.reportPlaybackDamage(videoUri, range, fileKey),
   },
 }));
 
@@ -1424,6 +1451,318 @@ describe("RoundVideoOverlay", () => {
       expect(mocks.playableVideo.handleVideoError).toHaveBeenCalledWith("/video.mp4");
     });
     expect(screen.queryByText("Local media file not found")).toBeNull();
+  });
+
+  // An installed round may also keep a plain file:// path.
+  it.each(["app://media/%2Fvideos%2Fdamaged.mp4", "file:///videos/damaged.mp4"])(
+    "skips past a damaged spot in a local file instead of ending the round (%s)",
+    async (LOCAL_URI) => {
+      mediaHealthMocks.reportPlaybackDamage.mockClear();
+
+      const { container } = render(
+        <RoundVideoOverlay
+          activeRound={createActiveRound()}
+          installedRounds={[
+            createInstalledRound("round-1", null, { videoUri: LOCAL_URI, endTime: 120_000 }),
+          ]}
+          currentPlayer={undefined}
+          intermediaryProbability={0}
+          booruSearchPrompt="animated gif webm"
+          intermediaryLoadingDurationSec={10}
+          intermediaryReturnPauseSec={4}
+          onFinishRound={vi.fn()}
+        />
+      );
+      const video = container.querySelector("video") as HTMLVideoElement;
+      const load = vi.fn();
+      video.load = load;
+      Object.defineProperty(video, "currentSrc", { configurable: true, value: LOCAL_URI });
+      Object.defineProperty(video, "duration", { configurable: true, value: 120 });
+
+      // The saved damage (none here) and its file key arrive before playback gets this far.
+      await waitFor(() => expect(mediaHealthMocks.getSkipRanges).toHaveBeenCalledWith(LOCAL_URI));
+      await act(async () => {});
+      fireEvent.loadedData(video);
+      load.mockClear();
+      Object.defineProperty(video, "currentTime", {
+        configurable: true,
+        writable: true,
+        value: 34.9,
+      });
+      Object.defineProperty(video, "error", { configurable: true, value: { code: 3 } });
+      fireEvent.error(video);
+
+      expect(load).toHaveBeenCalledTimes(1);
+      await waitFor(() => {
+        expect(mocks.showToast).toHaveBeenCalledWith(
+          "Skipped damaged parts of the video file at 0:34",
+          "error"
+        );
+      });
+      expect(screen.queryByText("Local media file not found")).toBeNull();
+      expect(screen.queryByText("This video file is damaged and can\u2019t be played")).toBeNull();
+      expect(mocks.playableVideo.handleVideoError).not.toHaveBeenCalled();
+      await waitFor(() => {
+        expect(mediaHealthMocks.reportPlaybackDamage).toHaveBeenCalledWith(
+          LOCAL_URI,
+          { startSec: 34.9, endSec: 35.9 },
+          "100:1"
+        );
+      });
+
+      // The reload fails again before it even loaded: retried further on, but nothing it never
+      // reached is remembered as damage.
+      fireEvent.error(video);
+      expect(load).toHaveBeenCalledTimes(2);
+      await act(async () => {});
+      expect(mediaHealthMocks.reportPlaybackDamage).toHaveBeenCalledTimes(1);
+
+      // Nor when it has its metadata but has not started seeking to its target yet.
+      Object.defineProperty(video, "readyState", { configurable: true, value: 1 });
+      video.currentTime = 0;
+      fireEvent.error(video);
+      expect(load).toHaveBeenCalledTimes(3);
+      await act(async () => {});
+      expect(mediaHealthMocks.reportPlaybackDamage).toHaveBeenCalledTimes(1);
+
+      // The next reload lands further on: everything skipped up to there is remembered.
+      video.currentTime = 41.9;
+      fireEvent.seeked(video);
+      await waitFor(() => {
+        expect(mediaHealthMocks.reportPlaybackDamage).toHaveBeenLastCalledWith(
+          LOCAL_URI,
+          { startSec: 35.9, endSec: 41.9 },
+          "100:1"
+        );
+      });
+    }
+  );
+
+  it.each(["app://media/%2Fvideos%2Fdamaged.mp4", "file:///videos/damaged.mp4"])(
+    "remembers what failed reloads skipped when the next one fails at its target (%s)",
+    async (LOCAL_URI) => {
+      mediaHealthMocks.reportPlaybackDamage.mockClear();
+
+      const { container } = render(
+        <RoundVideoOverlay
+          activeRound={createActiveRound()}
+          installedRounds={[
+            createInstalledRound("round-1", null, { videoUri: LOCAL_URI, endTime: 120_000 }),
+          ]}
+          currentPlayer={undefined}
+          intermediaryProbability={0}
+          booruSearchPrompt="animated gif webm"
+          intermediaryLoadingDurationSec={10}
+          intermediaryReturnPauseSec={4}
+          onFinishRound={vi.fn()}
+        />
+      );
+      const video = container.querySelector("video") as HTMLVideoElement;
+      const load = vi.fn();
+      video.load = load;
+      Object.defineProperty(video, "currentSrc", { configurable: true, value: LOCAL_URI });
+      Object.defineProperty(video, "duration", { configurable: true, value: 120 });
+
+      // The saved damage (none here) and its file key arrive before playback gets this far.
+      await waitFor(() => expect(mediaHealthMocks.getSkipRanges).toHaveBeenCalledWith(LOCAL_URI));
+      await act(async () => {});
+      fireEvent.loadedData(video);
+      load.mockClear();
+      Object.defineProperty(video, "currentTime", {
+        configurable: true,
+        writable: true,
+        value: 34.9,
+      });
+      Object.defineProperty(video, "error", { configurable: true, value: { code: 3 } });
+      fireEvent.error(video);
+
+      expect(load).toHaveBeenCalledTimes(1);
+      await waitFor(() => {
+        expect(mocks.showToast).toHaveBeenCalledWith(
+          "Skipped damaged parts of the video file at 0:34",
+          "error"
+        );
+      });
+      expect(screen.queryByText("Local media file not found")).toBeNull();
+      expect(screen.queryByText("This video file is damaged and can\u2019t be played")).toBeNull();
+      expect(mocks.playableVideo.handleVideoError).not.toHaveBeenCalled();
+      await waitFor(() => {
+        expect(mediaHealthMocks.reportPlaybackDamage).toHaveBeenCalledWith(
+          LOCAL_URI,
+          { startSec: 34.9, endSec: 35.9 },
+          "100:1"
+        );
+      });
+
+      // The reload fails again before it even loaded: retried further on, but nothing it never
+      // reached is remembered as damage.
+      fireEvent.error(video);
+      expect(load).toHaveBeenCalledTimes(2);
+      await act(async () => {});
+      expect(mediaHealthMocks.reportPlaybackDamage).toHaveBeenCalledTimes(1);
+
+      // Nor when it has its metadata but has not started seeking to its target yet.
+      Object.defineProperty(video, "readyState", { configurable: true, value: 1 });
+      video.currentTime = 0;
+      fireEvent.error(video);
+      expect(load).toHaveBeenCalledTimes(3);
+      await act(async () => {});
+      expect(mediaHealthMocks.reportPlaybackDamage).toHaveBeenCalledTimes(1);
+
+      // The next reload gets to its target and fails right there, before it finished
+      // seeking: the stretch the failed reloads skipped is remembered all the same.
+      video.currentTime = 41.9;
+      fireEvent.error(video);
+      expect(load).toHaveBeenCalledTimes(4);
+      await waitFor(() => {
+        expect(mediaHealthMocks.reportPlaybackDamage).toHaveBeenCalledWith(
+          LOCAL_URI,
+          { startSec: 35.9, endSec: 41.9 },
+          "100:1"
+        );
+      });
+    }
+  );
+
+  it("jumps past a damaged opening once the known damage arrives", async () => {
+    const LOCAL_URI = "app://media/%2Fvideos%2Fbroken-start.mp4";
+    let resolveRanges: (value: {
+      ranges: Array<{ startSec: number; endSec: number }>;
+      fileKey: string | null;
+    }) => void = () => {};
+    const pendingRanges = new Promise<{
+      ranges: Array<{ startSec: number; endSec: number }>;
+      fileKey: string | null;
+    }>((resolve) => (resolveRanges = resolve));
+    mediaHealthMocks.getSkipRanges.mockImplementation(() => pendingRanges);
+    onTestFinished(() => {
+      mediaHealthMocks.getSkipRanges.mockImplementation(async () => ({
+        ranges: [],
+        fileKey: "100:1",
+      }));
+    });
+
+    const { container } = render(
+      <RoundVideoOverlay
+        activeRound={createActiveRound()}
+        installedRounds={[
+          createInstalledRound("round-1", null, { videoUri: LOCAL_URI, endTime: 120_000 }),
+        ]}
+        currentPlayer={undefined}
+        intermediaryProbability={0}
+        booruSearchPrompt="animated gif webm"
+        intermediaryLoadingDurationSec={10}
+        intermediaryReturnPauseSec={4}
+        onFinishRound={vi.fn()}
+      />
+    );
+    const video = container.querySelector("video") as HTMLVideoElement;
+    const load = vi.fn();
+    video.load = load;
+    Object.defineProperty(video, "currentSrc", { configurable: true, value: LOCAL_URI });
+    Object.defineProperty(video, "error", { configurable: true, value: { code: 3 } });
+
+    // Fails before a single frame, while the saved damage is still loading.
+    load.mockClear();
+    fireEvent.error(video);
+    expect(load).not.toHaveBeenCalled();
+    resolveRanges({ ranges: [{ startSec: 0, endSec: 4 }], fileKey: "100:1" });
+
+    await waitFor(() => {
+      expect(mocks.showToast).toHaveBeenCalledWith(
+        "Skipped damaged parts of the video file at 0:00",
+        "error"
+      );
+    });
+    expect(load).toHaveBeenCalled();
+    expect(mocks.playableVideo.handleVideoError).not.toHaveBeenCalled();
+    expect(screen.queryByText("This video file is damaged and can\u2019t be played")).toBeNull();
+  });
+
+  it("leaves a source that recovered alone when late damage info arrives", async () => {
+    const LOCAL_URI = "app://media/%2Fvideos%2Fbroken-start-recovered.mp4";
+    let resolveRanges: (value: {
+      ranges: Array<{ startSec: number; endSec: number }>;
+      fileKey: string | null;
+    }) => void = () => {};
+    const pendingRanges = new Promise<{
+      ranges: Array<{ startSec: number; endSec: number }>;
+      fileKey: string | null;
+    }>((resolve) => (resolveRanges = resolve));
+    mediaHealthMocks.getSkipRanges.mockImplementation(() => pendingRanges);
+    onTestFinished(() => {
+      mediaHealthMocks.getSkipRanges.mockImplementation(async () => ({
+        ranges: [],
+        fileKey: "100:1",
+      }));
+    });
+
+    mediaHealthMocks.reportPlaybackDamage.mockClear();
+    mocks.showToast.mockClear();
+
+    const { container } = render(
+      <RoundVideoOverlay
+        activeRound={createActiveRound()}
+        installedRounds={[
+          createInstalledRound("round-1", null, { videoUri: LOCAL_URI, endTime: 120_000 }),
+        ]}
+        currentPlayer={undefined}
+        intermediaryProbability={0}
+        booruSearchPrompt="animated gif webm"
+        intermediaryLoadingDurationSec={10}
+        intermediaryReturnPauseSec={4}
+        onFinishRound={vi.fn()}
+      />
+    );
+    const video = container.querySelector("video") as HTMLVideoElement;
+    Object.defineProperty(video, "currentSrc", { configurable: true, value: LOCAL_URI });
+    Object.defineProperty(video, "error", { configurable: true, value: { code: 3 } });
+
+    fireEvent.error(video);
+    // Meanwhile the player moved on, e.g. to a working conversion of the file.
+    Object.defineProperty(video, "error", { configurable: true, value: null });
+    resolveRanges({ ranges: [{ startSec: 0, endSec: 4 }], fileKey: "100:1" });
+    await act(async () => {
+      await pendingRanges;
+      await Promise.resolve();
+    });
+
+    expect(mediaHealthMocks.reportPlaybackDamage).not.toHaveBeenCalled();
+    expect(mocks.showToast).not.toHaveBeenCalledWith(
+      "Skipped damaged parts of the video file at 0:00",
+      "error"
+    );
+  });
+
+  it("says a local file is damaged, not missing, when it cannot be decoded at all", async () => {
+    const LOCAL_URI = "app://media/%2Fvideos%2Fbroken.mp4";
+    mocks.playableVideo.handleVideoError.mockResolvedValue(null);
+
+    const { container } = render(
+      <RoundVideoOverlay
+        activeRound={createActiveRound()}
+        installedRounds={[createInstalledRound("round-1", null, { videoUri: LOCAL_URI })]}
+        currentPlayer={undefined}
+        intermediaryProbability={0}
+        booruSearchPrompt="animated gif webm"
+        intermediaryLoadingDurationSec={10}
+        intermediaryReturnPauseSec={4}
+        onFinishRound={vi.fn()}
+      />
+    );
+    const video = container.querySelector("video") as HTMLVideoElement;
+    Object.defineProperty(video, "currentSrc", { configurable: true, value: LOCAL_URI });
+    Object.defineProperty(video, "error", { configurable: true, value: { code: 3 } });
+
+    // No frame ever played, so this is not a skippable spot: the transcode fallback runs.
+    fireEvent.error(video);
+
+    await waitFor(() => {
+      expect(mocks.playableVideo.handleVideoError).toHaveBeenCalledWith(LOCAL_URI);
+    });
+    expect(
+      await screen.findByText("This video file is damaged and can\u2019t be played")
+    ).not.toBeNull();
   });
 
   it("shows the failure panel when a stream errors and the fallback is the same source", async () => {
@@ -2984,6 +3323,58 @@ describe("RoundVideoOverlay", () => {
     });
   });
 
+  it("lands past known damage when a cut ends inside it", async () => {
+    const animationFrameCallbacks: FrameRequestCallback[] = [];
+    vi.stubGlobal(
+      "requestAnimationFrame",
+      vi.fn((callback: FrameRequestCallback) => {
+        animationFrameCallbacks.push(callback);
+        return animationFrameCallbacks.length;
+      })
+    );
+    vi.stubGlobal("cancelAnimationFrame", vi.fn());
+    const LOCAL_URI = "app://media/%2Fvideos%2Fcut-into-damage.mp4";
+    mediaHealthMocks.getSkipRanges.mockImplementation(async () => ({
+      ranges: [{ startSec: 9.5, endSec: 12 }],
+      fileKey: "100:1",
+    }));
+    onTestFinished(() => {
+      mediaHealthMocks.getSkipRanges.mockImplementation(async () => ({
+        ranges: [],
+        fileKey: "100:1",
+      }));
+    });
+
+    const mainTime = { value: 4.9 };
+    const mainRound = {
+      ...createInstalledRound("round-1", null, { videoUri: LOCAL_URI, durationMs: 30_000 }),
+      cutRangesJson: JSON.stringify([{ startTimeMs: 5_000, endTimeMs: 10_000 }]),
+    } as InstalledRound;
+    const { container } = renderOverlay({ installedRounds: [mainRound] });
+    const video = container.querySelector("video") as HTMLVideoElement;
+    primeVideoElement(video, { duration: 30, currentTimeRef: mainTime });
+    Object.defineProperty(video, "currentSrc", { configurable: true, value: LOCAL_URI });
+    // Like Chromium: right after the cut seek the video is still seeking, so the per-frame
+    // damage check waits.
+    Object.defineProperty(video, "seeking", {
+      configurable: true,
+      get: () => mainTime.value === 10,
+    });
+    fireEvent.loadedMetadata(video);
+    await waitFor(() => expect(mediaHealthMocks.getSkipRanges).toHaveBeenCalledWith(LOCAL_URI));
+    await act(async () => {});
+
+    mainTime.value = 5.1;
+    await waitFor(() => expect(animationFrameCallbacks.length).toBeGreaterThan(0));
+    const pendingAnimationFrames = animationFrameCallbacks.splice(0);
+    act(() => {
+      for (const callback of pendingAnimationFrames) callback(performance.now());
+    });
+
+    expect(mainTime.value).toBeGreaterThanOrEqual(12);
+    expect(mainTime.value).toBeLessThan(13);
+  });
+
   it("renders an accessible scrubber only when timeline seeking is enabled", async () => {
     const { container, rerender } = renderOverlay();
 
@@ -3037,6 +3428,44 @@ describe("RoundVideoOverlay", () => {
     expect(mainTime.value).toBe(15);
     expect(screen.getByText("0:10 / 0:20")).not.toBeNull();
     expect(video.paused).toBe(wasPaused);
+  });
+
+  it("scrubs past known damage instead of into it", async () => {
+    const LOCAL_URI = "app://media/%2Fvideos%2Fdamaged-scrub.mp4";
+    mediaHealthMocks.getSkipRanges.mockImplementation(async () => ({
+      ranges: [{ startSec: 14, endSec: 17 }],
+      fileKey: "100:1",
+    }));
+    onTestFinished(() => {
+      mediaHealthMocks.getSkipRanges.mockImplementation(async () => ({
+        ranges: [],
+        fileKey: "100:1",
+      }));
+    });
+    const mainRound = createInstalledRound("round-1", null, {
+      videoUri: LOCAL_URI,
+      startTime: 0,
+      endTime: 30_000,
+      durationMs: 30_000,
+    });
+    const mainTime = { value: 0 };
+    const { container } = renderOverlay({
+      installedRounds: [mainRound],
+      allowTimelineSeeking: true,
+    });
+    const video = container.querySelector("video") as HTMLVideoElement;
+    primeVideoElement(video, { duration: 30, currentTimeRef: mainTime });
+    Object.defineProperty(video, "currentSrc", { configurable: true, value: LOCAL_URI });
+    fireEvent.loadedMetadata(video);
+    await waitFor(() => expect(mediaHealthMocks.getSkipRanges).toHaveBeenCalledWith(LOCAL_URI));
+    await act(async () => {});
+
+    fireEvent.input(screen.getByRole("slider", { name: "Seek video" }), {
+      target: { value: "0.5" },
+    });
+
+    expect(mainTime.value).toBeGreaterThanOrEqual(17);
+    expect(mainTime.value).toBeLessThan(18);
   });
 
   it("clamps preview scrubbing to the actual video duration", async () => {

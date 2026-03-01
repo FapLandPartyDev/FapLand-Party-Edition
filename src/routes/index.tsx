@@ -533,10 +533,18 @@ const Home = () => {
       });
     } else if (library && library.state !== "idle" && library.stats.failed > 0) {
       const failed = library.stats.failed;
+      // Say which item failed and why; the count alone left players guessing which file it was.
+      const firstError = library.lastErrors[0];
+      const firstSource = firstError?.source.split(/[\\/]/).filter(Boolean).pop() ?? "";
       issues.push({
         id: "library-failed",
         tone: "warning",
         title: t`${failed} items failed to import`,
+        detail: firstError
+          ? failed > 1
+            ? t`${firstSource}: ${firstError.reason} (and ${failed - 1} more)`
+            : t`${firstSource}: ${firstError.reason}`
+          : undefined,
         actionLabel: t`View`,
         onSelect: () => void navigate({ to: "/rounds" }),
       });

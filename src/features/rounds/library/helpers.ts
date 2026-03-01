@@ -287,3 +287,38 @@ export function summarizeHeroGroupPreviewState(
 
   return { pendingCacheCount, pendingPreviewCount };
 }
+
+export type RoundInstallSourceKind =
+  "video-file" | "round-file" | "hero-file" | "package" | "stash" | "web" | "other";
+
+/**
+ * Turns an install source key into something a player can read. Keys are internal ids:
+ * "legacy:<path>" only means "imported straight from a video file, without a .round file"
+ * and says nothing about the round being outdated or broken.
+ */
+export function describeRoundInstallSource(installSourceKey: string | null | undefined): {
+  kind: RoundInstallSourceKind;
+  path: string | null;
+} {
+  const key = installSourceKey?.trim() ?? "";
+  if (!key) return { kind: "other", path: null };
+  if (key.startsWith("stash:")) return { kind: "stash", path: null };
+  if (key.startsWith("website:")) return { kind: "web", path: null };
+  if (key.startsWith("fpack-entry:")) {
+    return { kind: "package", path: key.slice("fpack-entry:".length).replace(/#\d+$/, "") };
+  }
+  if (key.startsWith("legacy:")) {
+    const rawPath = key.slice("legacy:".length);
+    return {
+      kind: "video-file",
+      path: rawPath.startsWith("portable-data:") ? rawPath.slice("portable-data:".length) : rawPath,
+    };
+  }
+  const withoutPortable = key.startsWith("portable-data:")
+    ? key.slice("portable-data:".length)
+    : key;
+  const withoutIndex = withoutPortable.replace(/#\d+$/, "");
+  if (/\.hero$/i.test(withoutIndex)) return { kind: "hero-file", path: withoutIndex };
+  if (/\.round$/i.test(withoutIndex)) return { kind: "round-file", path: withoutIndex };
+  return { kind: "other", path: withoutIndex };
+}

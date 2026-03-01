@@ -43,6 +43,7 @@ import {
   stopContinuousWebsiteVideoScan,
 } from "./services/webVideoScanService";
 import { createMediaResponse } from "./services/protocol/mediaResponse";
+import { cancelAllMediaHealthInspections } from "./services/mediaHealth";
 import { initializeAppUpdater, subscribeToUpdateState } from "./services/updater";
 import { subscribeToEroScriptsLoginStatus } from "./services/eroscripts";
 import {
@@ -1911,6 +1912,8 @@ app.on("window-all-closed", () => {
 
 let bridgeStopped = false;
 app.on("before-quit", (event) => {
+  // A file health check runs FFmpeg for minutes; it must not outlive the app.
+  cancelAllMediaHealthInspections();
   // Give MultiFunPlayer the bridge's goodbye before quitting, so its connect
   // card disappears at once. A hub that does not answer delays quitting by at
   // most the request timeout.

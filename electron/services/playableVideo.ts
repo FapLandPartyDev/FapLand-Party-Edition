@@ -21,6 +21,7 @@ import {
 } from "./webVideo";
 import { resolveMediaUri } from "./integrations";
 import { debugLog } from "./debugLogging";
+import { DAMAGE_TOLERANT_AUDIO_ARGS, DAMAGE_TOLERANT_INPUT_ARGS } from "./ffmpegDamageTolerance";
 
 export type ResolvePlayableVideoUriResult = {
   videoUri: string;
@@ -136,7 +137,7 @@ type VideoStreamInfo = {
   pixFmt: string | null;
 };
 
-function isLikelyChromiumSupportedStream(info: VideoStreamInfo): boolean {
+export function isChromiumPlayableStream(info: VideoStreamInfo): boolean {
   const { codecName, pixFmt } = info;
   if (!codecName) return false;
   const normalized = codecName.trim().toLowerCase();
@@ -213,13 +214,14 @@ async function transcodeToPlayableMp4(input: {
     if (useHardware) {
       args.push("-hwaccel", "cuda", "-hwaccel_output_format", "cuda", "-c:v", "hevc_cuvid");
     }
-    args.push("-i", input.sourcePath, "-map", "0:v:0", "-map", "0:a?");
+    args.push(...DAMAGE_TOLERANT_INPUT_ARGS, "-i", input.sourcePath, "-map", "0:v:0", "-map", "0:a?");
     if (useHardware) {
       args.push("-c:v", "h264_nvenc", "-preset", "p4", "-b:v", "0");
     }
     if (!useHardware) {
       args.push("-c:v", "libx264", "-pix_fmt", "yuv420p", "-preset", "ultrafast");
     }
+    args.push(...DAMAGE_TOLERANT_AUDIO_ARGS);
     args.push("-movflags", "+faststart", "-c:a", "aac", "-b:a", "192k", tempPath);
     return args;
   };
@@ -365,7 +367,7 @@ export async function resolvePlayableVideoUri(
   const pending = (async () => {
     const binaries = await resolvePhashBinaries();
     const streamInfo = await probePrimaryVideoStream(binaries.ffprobePath, normalizedPath);
-    if (isLikelyChromiumSupportedStream(streamInfo)) {
+    if (isChromiumPlayableStream(streamInfo)) {
       const passthroughResult = {
         videoUri,
         transcoded: false,

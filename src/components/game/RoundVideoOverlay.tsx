@@ -1,4 +1,13 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+} from "react";
 import {
   createLiveTextStore,
   createPlaybackTimeLabelFormatter,
@@ -6,6 +15,17 @@ import {
 import { LiveText, ManualPauseCountdownLabel } from "./RoundVideoOverlayLiveText";
 import { useStableOverlayProps } from "./useStableOverlayProps";
 import { useModalFocusScope } from "./useModalFocusScope";
+import {
+  createDamageSkipState,
+  decideDamageSkip,
+  findKnownRangeJump,
+  formatSkipTime,
+  noteKnownRangeResume,
+  retargetResume,
+  splitForReport,
+  type SkipRange,
+} from "./damagedMediaSkip";
+import { mediaHealth } from "../../services/mediaHealth";
 import { getInputModality } from "./inputModality";
 import { shouldWakeToolbarOnKey } from "./toolbarWake";
 
@@ -269,11 +289,16 @@ const HANDY_PUSH_INTERVAL_MS = 60;
 const INTIFACE_PUSH_INTERVAL_MS = 10;
 const HANDY_SYNC_STALE_MS = 4_000;
 const MAIN_WINDOW_SEEK_EPSILON_SEC = 0.05;
+/** How long a damaged opening waits for the saved damage ranges before giving up on them. */
+const SKIP_RANGES_WAIT_MS = 3_000;
 const MAIN_WINDOW_END_TOLERANCE_SEC = 0.04;
 const INTERMEDIARY_WINDOW_SEEK_EPSILON_SEC = 0.05;
 const MANUAL_PAUSE_DURATION_MS = 15_000;
 const BOARD_VIDEO_VOLUME = 1;
 const MEDIA_NOT_FOUND_AUTO_CLOSE_MS = 10_000;
+// HTMLMediaElement error code for "the file is there but a packet could not be decoded".
+const MEDIA_ERR_DECODE = 3;
+const DAMAGE_SKIP_TOAST_THROTTLE_MS = 5_000;
 // A remote stream (e.g. Stash) that keeps buffering without any progress for this long is
 // treated as broken, so the player shows the "playback failed" panel and can end the round.
 const REMOTE_STREAM_STALL_TIMEOUT_MS = 30_000;
@@ -355,6 +380,18 @@ function isIgnorableVideoPlayError(error: unknown): boolean {
 
 function isStreamVideoSrc(uri: string): boolean {
   return /^https?:\/\//i.test(uri) || uri.startsWith("app://external/") || uri === "remote-stream";
+}
+
+/** The original local file played directly (not a live transcode), so it can be seeked freely. */
+function isDirectLocalVideoSrc(src: string | null | undefined): boolean {
+  if (typeof src !== "string") return false;
+  if (src.startsWith("file://")) return true;
+  return src.startsWith("app://media/") && !src.includes("transcode=");
+}
+
+/** A local file the health check can map (an installed round may keep a file:// path). */
+function isLocalFileVideoUri(uri: string | null | undefined): uri is string {
+  return typeof uri === "string" && (uri.startsWith("app://media/") || uri.startsWith("file://"));
 }
 
 function isWebsiteVideoProxySrc(uri: string | null | undefined): boolean {
@@ -594,6 +631,29 @@ function RoundVideoOverlayBody({
   const initializedRoundKeyRef = useRef<string | null>(null);
   const forceHandySyncMsRef = useRef<number | null>(null);
   const pendingVideoSeekSecRef = useRef<number | null>(null);
+  // In-flight patch for damaged files (see damagedMediaSkip.ts).
+  const damageSkipStateRef = useRef(createDamageSkipState());
+  const knownDamageRangesRef = useRef<SkipRange[]>([]);
+  // Whether the main video plays the original file (not a conversion); kept current below.
+  const mainPlaysOriginalFileRef = useRef(false);
+  const mainHadPlayableDataRef = useRef(false);
+  // Set while a reload after damage is pending; TheHandy is resynced once that seek lands.
+  const damageResumeSyncPendingRef = useRef(false);
+  // A main-video error that arrived while the main video was hidden (an interjection or a
+  // transition screen played); handled once the main video is shown again.
+  const mainErrorWhileHiddenRef = useRef(false);
+  const mainVideoShownRef = useRef(true);
+  // The last damage recorded while its reload has not landed yet: if further reloads fail
+  // before reaching their targets, the stretch up to where playback finally resumes was
+  // skipped as well.
+  const openDamageRangeRef = useRef<SkipRange | null>(null);
+  const lastDamageToastAtRef = useRef(0);
+  // Identifies the file version the skip ranges belong to; sent back with damage reports.
+  const mainFileKeyRef = useRef<string | null>(null);
+  // Set while the skip ranges for the current main video are still loading.
+  const skipRangesLoadRef = useRef<Promise<void> | null>(null);
+  const skipRangesGenerationRef = useRef(0);
+  const damageRoundGenerationRef = useRef(0);
   const mainResumePositionSecRef = useRef<number | null>(null);
   const allowPauseRef = useRef(false);
   const firedTriggersRef = useRef(new Set<string>());
@@ -668,6 +728,9 @@ function RoundVideoOverlayBody({
   const [difficultySavingRoundId, setDifficultySavingRoundId] = useState<string | null>(null);
   const [activeVideoUri, setActiveVideoUri] = useState<string | null>(null);
   const [status, setStatus] = useState(t`Preparing playback...`);
+  // The original file URI that failed with a decode error. Kept even if the live-conversion
+  // fallback fails afterwards, so the message still says the file is damaged.
+  const [damagedVideoUri, setDamagedVideoUri] = useState<string | null>(null);
   const [playbackRateLabel, setPlaybackRateLabel] = useState("1.00");
   // The playback timer changes every second; it lives in a tiny store read by leaf
   // components so the tick never re-renders this whole overlay.
@@ -1422,6 +1485,11 @@ function RoundVideoOverlayBody({
   }, [canSaveOffsetToRound, handleSaveOffsetToRound]);
 
   const isIntermediaryScreenActive = loadingCountdown !== null;
+  const isMainVideoShown = segment.kind === "main" && !isIntermediaryScreenActive;
+  // A layout effect, so a callback resolving right after a commit already sees the new state.
+  useLayoutEffect(() => {
+    mainVideoShownRef.current = isMainVideoShown;
+  }, [isMainVideoShown]);
   const handleTimelineSeek = useCallback(
     (progress: number) => {
       if (!allowTimelineSeeking || segment.kind !== "main" || isIntermediaryScreenActive) return;
@@ -1445,10 +1513,17 @@ function RoundVideoOverlayBody({
       const requestedTimeSec = startSec + windowDurationSec * clampedProgress;
       const cutAdjustedTimeSec =
         skipCutIfNeeded(requestedTimeSec, resolvedMainResource?.cutRanges) ?? requestedTimeSec;
-      const targetTimeSec = clampToPlaybackWindow(cutAdjustedTimeSec, {
-        startSec,
-        endSec: windowEndSec,
-      });
+      const playbackWindow = { startSec, endSec: windowEndSec };
+      const scrubbedTimeSec = clampToPlaybackWindow(cutAdjustedTimeSec, playbackWindow);
+      // Seeking into known damage would stop playback before the frame loop can jump it.
+      const damageJumpSec =
+        mainPlaysOriginalFileRef.current && isDirectLocalVideoSrc(video.currentSrc || video.src)
+          ? findKnownRangeJump(scrubbedTimeSec, knownDamageRangesRef.current)
+          : null;
+      const targetTimeSec =
+        damageJumpSec === null
+          ? scrubbedTimeSec
+          : clampToPlaybackWindow(damageJumpSec, playbackWindow);
 
       video.currentTime = targetTimeSec;
       forceHandySyncMsRef.current = Math.max(0, targetTimeSec * 1000);
@@ -1488,6 +1563,23 @@ function RoundVideoOverlayBody({
   const resolvedMainVideoSrc = resolvedMainResource
     ? getVideoSrc(resolvedMainResource.videoUri)
     : undefined;
+  const isMainVideoKnownDamaged =
+    damagedVideoUri !== null && damagedVideoUri === resolvedMainResource?.videoUri;
+  // The patch is for the original file: a cached or live conversion already decoded around
+  // its damage, so its times must not be skipped or reported against the original.
+  const mainPlaysOriginalFile = Boolean(
+    resolvedMainResource && resolvedMainVideoSrc === resolvedMainResource.videoUri
+  );
+  useEffect(() => {
+    mainPlaysOriginalFileRef.current = mainPlaysOriginalFile;
+  }, [mainPlaysOriginalFile]);
+  const isPlayingOriginalFile = useCallback(
+    (video: HTMLVideoElement | null | undefined) =>
+      Boolean(video) &&
+      mainPlaysOriginalFileRef.current &&
+      isDirectLocalVideoSrc(video!.currentSrc || video!.src),
+    []
+  );
   const resolvedIntermediaryVideoSrc =
     segment.kind === "intermediary" ? getVideoSrc(segment.trigger.resource.videoUri) : undefined;
   const activeResolvedVideoSrc = activeSegmentResource
@@ -1537,6 +1629,231 @@ function RoundVideoOverlayBody({
     },
     [getVideoSrc, handleVideoError]
   );
+
+  // A red toast each time damaged parts are skipped, at most one per few seconds so a run of
+  // nearby skips (the back-off sequence) reads as one event.
+  const showDamageSkipNotice = useCallback(
+    (atSec: number) => {
+      const now = Date.now();
+      if (now - lastDamageToastAtRef.current < DAMAGE_SKIP_TOAST_THROTTLE_MS) return;
+      lastDamageToastAtRef.current = now;
+      const at = formatSkipTime(atSec);
+      showToast(t`Skipped damaged parts of the video file at ${at}`, "error");
+    },
+    [showToast, t]
+  );
+
+  const jumpPastKnownDamage = useCallback(
+    (
+      video: HTMLVideoElement,
+      targetSec: number,
+      window: { startSec: number; endSec: number | null }
+    ) => {
+      if (!isPlayingOriginalFile(video)) return targetSec;
+      const jumpSec = findKnownRangeJump(targetSec, knownDamageRangesRef.current);
+      return jumpSec === null ? targetSec : clampToPlaybackWindow(jumpSec, window);
+    },
+    [isPlayingOriginalFile]
+  );
+
+  // Each new main video starts with a fresh back-off and the damage map known for its file.
+  const mainOriginalVideoUri = resolvedMainResource?.videoUri ?? null;
+  // Every playlist entry looks the ranges up again, even for the same video: the file may have
+  // been replaced (e.g. a download finished) since the previous entry played it.
+  const mainPlaybackEntryKey = `${activeRound?.roundId}:${activeRound?.fieldId}:${playlistIndex}`;
+  useEffect(() => {
+    damageSkipStateRef.current = createDamageSkipState();
+    knownDamageRangesRef.current = [];
+    mainHadPlayableDataRef.current = false;
+    damageResumeSyncPendingRef.current = false;
+    openDamageRangeRef.current = null;
+    mainFileKeyRef.current = null;
+    skipRangesLoadRef.current = null;
+    const generation = ++skipRangesGenerationRef.current;
+    if (!isLocalFileVideoUri(mainOriginalVideoUri)) return;
+    const isCurrent = () => skipRangesGenerationRef.current === generation;
+    const load = Promise.resolve()
+      .then(() => mediaHealth.getSkipRanges(mainOriginalVideoUri))
+      .then((result) => {
+        if (!isCurrent() || !result || !Array.isArray(result.ranges)) return;
+        // Merge: a skip may already have been recorded while this request was in flight.
+        knownDamageRangesRef.current = [...result.ranges, ...knownDamageRangesRef.current];
+        mainFileKeyRef.current = result.fileKey;
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (isCurrent()) skipRangesLoadRef.current = null;
+      });
+    skipRangesLoadRef.current = load;
+    return () => {
+      skipRangesGenerationRef.current += 1;
+    };
+  }, [mainOriginalVideoUri, mainPlaybackEntryKey]);
+
+  /**
+   * Chromium ends playback for good at a packet it cannot decode. For a local file that
+   * already played, reload it and resume a little past the damage instead of ending the
+   * round, and remember the spot so the next playthrough jumps over it smoothly.
+   * Returns false when the error is not damage (e.g. the file cannot be opened at all).
+   */
+  const failMainVideo = useCallback(() => {
+    const video = mainVideoRef.current;
+    const originalUri = resolvedMainResource?.videoUri;
+    if (!originalUri) return;
+    finishPlaybackTelemetry("main", "abandoned");
+    damageResumeSyncPendingRef.current = false;
+    // Only the original file can be "damaged"; a failed live conversion is not.
+    if (video?.error?.code === MEDIA_ERR_DECODE && isPlayingOriginalFile(video)) {
+      setDamagedVideoUri(originalUri);
+    }
+    void handlePlayableVideoError(originalUri, video?.currentSrc);
+  }, [
+    finishPlaybackTelemetry,
+    handlePlayableVideoError,
+    isPlayingOriginalFile,
+    resolvedMainResource?.videoUri,
+  ]);
+
+  /** Remembers damage for this playthrough and saves it for the file's next one. */
+  const rememberMainDamage = useCallback((originalUri: string, range: SkipRange) => {
+    knownDamageRangesRef.current = [...knownDamageRangesRef.current, range];
+    // The file key arrives with the skip ranges; wait for it so the report is not dropped.
+    const generation = skipRangesGenerationRef.current;
+    void Promise.resolve(skipRangesLoadRef.current)
+      .then(() => {
+        if (skipRangesGenerationRef.current !== generation || !mainFileKeyRef.current) return;
+        const fileKey = mainFileKeyRef.current;
+        return Promise.all(
+          splitForReport(range).map((piece) =>
+            mediaHealth.reportPlaybackDamage(originalUri, piece, fileKey)
+          )
+        );
+      })
+      .catch(() => {});
+  }, []);
+
+  const resumePastDamagedMainVideo = useCallback((): boolean => {
+    const video = mainVideoRef.current;
+    const originalUri = resolvedMainResource?.videoUri;
+    if (!video || !originalUri) return false;
+    if (video.error?.code !== MEDIA_ERR_DECODE) return false;
+    // A conversion (live or cached) already decodes around damage itself.
+    if (!isPlayingOriginalFile(video)) return false;
+
+    const reloadAt = (resumeAtSec: number, skippedFromSec: number) => {
+      showDamageSkipNotice(skippedFromSec);
+      setFailedVideoUri(null);
+      pendingVideoSeekSecRef.current = resumeAtSec;
+      damageResumeSyncPendingRef.current = true;
+      video.load();
+    };
+
+    // Unexpected damage: skip a little further each time it repeats (see damagedMediaSkip.ts).
+    const resumeWithBackoff = (): boolean => {
+      // Where the pending reload was sent; read before the decision moves it on.
+      const pendingTargetSec = damageSkipStateRef.current.lastResumeAtSec;
+      const durationSec =
+        Number.isFinite(video.duration) && video.duration > 0 ? video.duration : 0;
+      const playbackWindow = resolveMainWindowForDuration(durationSec);
+      const decision = decideDamageSkip(damageSkipStateRef.current, {
+        errorAtSec: video.currentTime,
+        endSec: playbackWindow.endSec ?? (durationSec > 0 ? durationSec : null),
+        hadPlayableData: mainHadPlayableDataRef.current,
+        resumePending: damageResumeSyncPendingRef.current,
+      });
+      if (decision.action !== "resume") return false;
+
+      // A reload that failed before it got to the spot it was sent to (no metadata yet, or
+      // not seeking there yet) is retried further on, but nothing is remembered as damage
+      // nobody saw.
+      const reachedTarget =
+        !damageResumeSyncPendingRef.current ||
+        (video.readyState >= HTMLMediaElement.HAVE_METADATA &&
+          pendingTargetSec !== null &&
+          Math.abs(video.currentTime - pendingTargetSec) <= 1);
+      if (!reachedTarget) {
+        reloadAt(decision.resumeAtSec, decision.skippedFromSec);
+        return true;
+      }
+
+      // The reload got to its target and failed there: everything the failed reloads before
+      // it skipped, since the last recorded damage, was skipped too.
+      const openRange = openDamageRangeRef.current;
+      if (openRange && decision.skippedFromSec > openRange.endSec + 0.5) {
+        rememberMainDamage(originalUri, {
+          startSec: openRange.endSec,
+          endSec: decision.skippedFromSec,
+        });
+      }
+      const range = { startSec: decision.skippedFromSec, endSec: decision.resumeAtSec };
+      rememberMainDamage(originalUri, range);
+      openDamageRangeRef.current = range;
+      reloadAt(decision.resumeAtSec, decision.skippedFromSec);
+      return true;
+    };
+
+    // Nothing played yet: the start itself is damaged. A full check may already know where
+    // the file becomes playable, even if that answer is still on its way. Only once: if the
+    // reload fails as well, the bounded back-off below takes over.
+    if (!mainHadPlayableDataRef.current && !damageResumeSyncPendingRef.current) {
+      const errorAtSec = video.currentTime;
+      const knownJumpSec = () => findKnownRangeJump(errorAtSec, knownDamageRangesRef.current);
+      const jumpPastKnownRange = (jumpSec: number) => {
+        noteKnownRangeResume(damageSkipStateRef.current, jumpSec);
+        reloadAt(jumpSec, errorAtSec);
+      };
+      const jumpSec = knownJumpSec();
+      if (jumpSec !== null) {
+        jumpPastKnownRange(jumpSec);
+        return true;
+      }
+      const pendingLoad = skipRangesLoadRef.current;
+      if (pendingLoad) {
+        const generation = skipRangesGenerationRef.current;
+        const roundGeneration = damageRoundGenerationRef.current;
+        // A lookup stuck on an unreachable drive must not leave the player hanging.
+        let giveUpTimer = 0;
+        const giveUpAfter = new Promise<void>((resolve) => {
+          giveUpTimer = window.setTimeout(resolve, SKIP_RANGES_WAIT_MS);
+        });
+        void Promise.race([pendingLoad, giveUpAfter]).then(() => {
+          window.clearTimeout(giveUpTimer);
+          // Stale once the video or the round changed (the next playlist entry can reuse it).
+          if (
+            skipRangesGenerationRef.current !== generation ||
+            damageRoundGenerationRef.current !== roundGeneration
+          ) {
+            return;
+          }
+          // Meanwhile the player may have moved on (e.g. to a working conversion).
+          if (
+            mainVideoRef.current !== video ||
+            video.error?.code !== MEDIA_ERR_DECODE ||
+            !isPlayingOriginalFile(video)
+          ) {
+            return;
+          }
+          if (!mainVideoShownRef.current) {
+            mainErrorWhileHiddenRef.current = true;
+            return;
+          }
+          const lateJumpSec = knownJumpSec();
+          if (lateJumpSec !== null) jumpPastKnownRange(lateJumpSec);
+          else if (!resumeWithBackoff()) failMainVideo();
+        });
+        return true;
+      }
+    }
+
+    return resumeWithBackoff();
+  }, [
+    failMainVideo,
+    isPlayingOriginalFile,
+    rememberMainDamage,
+    resolveMainWindowForDuration,
+    resolvedMainResource?.videoUri,
+    showDamageSkipNotice,
+  ]);
 
   const hasUsableActiveTimeline =
     Boolean(activeSegmentResource?.funscriptUri) &&
@@ -1909,6 +2226,25 @@ function RoundVideoOverlayBody({
       // ignore teardown failures
     }
   }, [handyConnected, hapticsConfig, hasRequiredHapticsConnection]);
+
+  const handleMainVideoError = useCallback(() => {
+    // Skipping past damage keeps the same play going, so it is not "abandoned".
+    if (resumePastDamagedMainVideo()) {
+      // The video stalls until the reload lands; play() resumes the device.
+      void pauseHandyIfNeeded();
+      return;
+    }
+    failMainVideo();
+  }, [failMainVideo, pauseHandyIfNeeded, resumePastDamagedMainVideo]);
+
+  // The main video stays loaded behind an interjection or a transition screen; an error it
+  // raised meanwhile is handled when it is shown again, so whatever plays (and drives the
+  // device) in between is left alone.
+  useEffect(() => {
+    if (!isMainVideoShown || !mainErrorWhileHiddenRef.current) return;
+    mainErrorWhileHiddenRef.current = false;
+    if (mainVideoRef.current?.error) handleMainVideoError();
+  }, [isMainVideoShown, handleMainVideoError]);
 
   const resumeHandyIfNeeded = useCallback(async () => {
     if (!handyConnected) return;
@@ -2342,6 +2678,7 @@ function RoundVideoOverlayBody({
       !video.currentSrc &&
       originalUri
     ) {
+      setDamagedVideoUri(null);
       void handlePlayableVideoError(originalUri, video.currentSrc);
       return;
     }
@@ -3928,6 +4265,15 @@ function RoundVideoOverlayBody({
 
     forceHandySyncMsRef.current = null;
     pendingVideoSeekSecRef.current = null;
+    // A new round (even of the same video) starts with a fresh damage back-off; the known
+    // damaged ranges of the file stay.
+    damageResumeSyncPendingRef.current = false;
+    damageSkipStateRef.current = createDamageSkipState();
+    damageRoundGenerationRef.current += 1;
+    openDamageRangeRef.current = null;
+    mainHadPlayableDataRef.current = false;
+    mainErrorWhileHiddenRef.current = false;
+    setDamagedVideoUri(null);
     mainResumePositionSecRef.current = null;
     handyBootstrapKeyRef.current = null;
     handyBootstrapInFlightRef.current = null;
@@ -4096,16 +4442,32 @@ function RoundVideoOverlayBody({
 
     const mainWindow = resolveMainWindowForDuration(video.duration);
     const pendingSeek = pendingVideoSeekSecRef.current;
-    const targetSec =
+    const requestedSec =
       pendingSeek != null ? clampToPlaybackWindow(pendingSeek, mainWindow) : mainWindow.startSec;
+    const targetSec = jumpPastKnownDamage(video, requestedSec, mainWindow);
     if (Math.abs(video.currentTime - targetSec) > MAIN_WINDOW_SEEK_EPSILON_SEC) {
+      if (targetSec !== requestedSec) {
+        showDamageSkipNotice(requestedSec);
+        if (damageResumeSyncPendingRef.current) {
+          retargetResume(damageSkipStateRef.current, targetSec);
+        }
+        forceHandySyncMsRef.current = Math.max(0, targetSec * 1000);
+        handyForceTimeSyncRef.current = true;
+      }
       video.currentTime = targetSec;
     }
     needsMainWindowSeekRef.current = false;
     if (pendingSeek != null) {
       pendingVideoSeekSecRef.current = null;
     }
-  }, [activeRound, isIntermediaryScreenActive, resolveMainWindowForDuration, segment.kind]);
+  }, [
+    activeRound,
+    isIntermediaryScreenActive,
+    jumpPastKnownDamage,
+    resolveMainWindowForDuration,
+    segment.kind,
+    showDamageSkipNotice,
+  ]);
 
   useEffect(() => {
     if (boardSequence && !activeRound) return;
@@ -4222,10 +4584,15 @@ function RoundVideoOverlayBody({
           video.currentTime = startSec;
         }
 
-        const skippedToSec = skipCutIfNeeded(
+        const cutEndSec = skipCutIfNeeded(
           Math.max(video.currentTime, startSec),
           resolvedMainResource?.cutRanges
         );
+        // A cut that ends inside known damage lands past it: the frame check below waits
+        // while seeking, and the decoder could fail at the cut's end first.
+        const skippedToSec =
+          cutEndSec === null ? null : jumpPastKnownDamage(video, cutEndSec, { startSec, endSec });
+        if (cutEndSec !== null && skippedToSec !== cutEndSec) showDamageSkipNotice(cutEndSec);
         if (skippedToSec !== null) {
           video.currentTime = skippedToSec;
           // A cut is a discontinuous seek in the source timeline. The regular
@@ -4235,6 +4602,24 @@ function RoundVideoOverlayBody({
           // target until it has been sent and bypass the runtime time filter.
           forceHandySyncMsRef.current = Math.max(0, skippedToSec * 1000);
           handyForceTimeSyncRef.current = true;
+        }
+
+        // Jump over parts of the file known to be damaged before the decoder reaches them.
+        if (
+          !video.seeking &&
+          // While a reload is in flight the video reads 0 s; its own seek target applies.
+          !damageResumeSyncPendingRef.current &&
+          knownDamageRangesRef.current.length > 0 &&
+          isPlayingOriginalFile(video)
+        ) {
+          const damageJumpSec = findKnownRangeJump(video.currentTime, knownDamageRangesRef.current);
+          if (damageJumpSec !== null && damageJumpSec > video.currentTime) {
+            const targetSec = endSec !== null ? Math.min(damageJumpSec, endSec) : damageJumpSec;
+            showDamageSkipNotice(video.currentTime);
+            video.currentTime = targetSec;
+            forceHandySyncMsRef.current = Math.max(0, targetSec * 1000);
+            handyForceTimeSyncRef.current = true;
+          }
         }
 
         const mainCurrentTimeSec = Math.max(video.currentTime, startSec);
@@ -4360,6 +4745,7 @@ function RoundVideoOverlayBody({
     endIntermediaryAndResume,
     fullIntermediaryQueue,
     isIntermediaryScreenActive,
+    jumpPastKnownDamage,
     offsetMs,
     onFunscriptFrame,
     segment.kind,
@@ -4372,6 +4758,8 @@ function RoundVideoOverlayBody({
     timelineUri,
     updateHandyPreview,
     formatPlaybackTimeLabel,
+    showDamageSkipNotice,
+    isPlayingOriginalFile,
     playbackTimeLabelStore,
   ]);
 
@@ -4625,6 +5013,8 @@ function RoundVideoOverlayBody({
       const video = segment.kind === "main" ? mainVideoRef.current : intermediaryVideoRef.current;
       const actions = timeline?.actions ?? [];
       if (!video || actions.length === 0) return;
+      // During a reload past damage the video reads 0 until its seek lands; onSeeked resyncs.
+      if (segment.kind === "main" && damageResumeSyncPendingRef.current) return;
 
       const forcedSyncTimeMs = forceHandySyncMsRef.current;
       const timeMs = forcedSyncTimeMs ?? Math.max(0, video.currentTime * 1000);
@@ -4842,7 +5232,22 @@ function RoundVideoOverlayBody({
     const pendingSeek = pendingVideoSeekSecRef.current;
     if (pendingSeek != null && segment.kind === "main") {
       if (video.readyState >= HTMLMediaElement.HAVE_METADATA) {
-        video.currentTime = pendingSeek;
+        // E.g. back from an interjection: a resume point inside known damage would fail
+        // while seeking, before the frame loop could jump it.
+        const targetSec = jumpPastKnownDamage(
+          video,
+          pendingSeek,
+          resolveMainWindowForDuration(video.duration)
+        );
+        if (targetSec !== pendingSeek) {
+          showDamageSkipNotice(pendingSeek);
+          if (damageResumeSyncPendingRef.current) {
+            retargetResume(damageSkipStateRef.current, targetSec);
+          }
+          forceHandySyncMsRef.current = Math.max(0, targetSec * 1000);
+          handyForceTimeSyncRef.current = true;
+        }
+        video.currentTime = targetSec;
         pendingVideoSeekSecRef.current = null;
         return;
       }
@@ -4854,6 +5259,7 @@ function RoundVideoOverlayBody({
     activeRound?.roundId,
     activeVideoUri,
     isIntermediaryScreenActive,
+    jumpPastKnownDamage,
     segment.kind,
     resolvedMainVideoSrc,
     resolvedIntermediaryVideoSrc,
@@ -5865,15 +6271,15 @@ function RoundVideoOverlayBody({
               src={resolvedMainVideoSrc}
               onContextMenu={(event) => event.preventDefault()}
               onError={() => {
-                finishPlaybackTelemetry("main", "abandoned");
                 recordVideoDiagnosticEvent("error", {
                   role: "main",
                   src: mainVideoRef.current?.currentSrc ?? resolvedMainVideoSrc,
                 });
-                void handlePlayableVideoError(
-                  resolvedMainResource.videoUri,
-                  mainVideoRef.current?.currentSrc
-                );
+                if (!isMainVideoShown) {
+                  mainErrorWhileHiddenRef.current = true;
+                  return;
+                }
+                handleMainVideoError();
               }}
               onEmptied={() => {
                 recordVideoDiagnosticEvent("emptied", {
@@ -5916,16 +6322,25 @@ function RoundVideoOverlayBody({
                 if (video) {
                   const mainWindow = resolveMainWindowForDuration(video.duration);
                   const pendingSeek = pendingVideoSeekSecRef.current;
-                  const targetSec =
+                  // A start or resume point inside known damage would fail at once, so the
+                  // first seek already lands past it.
+                  const requestedSec =
                     pendingSeek != null
                       ? clampToPlaybackWindow(pendingSeek, mainWindow)
                       : mainWindow.startSec;
+                  const targetSec = jumpPastKnownDamage(video, requestedSec, mainWindow);
                   if (
                     needsMainWindowSeekRef.current ||
                     pendingSeek != null ||
                     video.currentTime < mainWindow.startSec - MAIN_WINDOW_SEEK_EPSILON_SEC
                   ) {
                     if (Math.abs(video.currentTime - targetSec) > MAIN_WINDOW_SEEK_EPSILON_SEC) {
+                      if (targetSec !== requestedSec) {
+                        showDamageSkipNotice(requestedSec);
+                        if (damageResumeSyncPendingRef.current) {
+                          retargetResume(damageSkipStateRef.current, targetSec);
+                        }
+                      }
                       video.currentTime = targetSec;
                     }
                     needsMainWindowSeekRef.current = false;
@@ -5942,16 +6357,25 @@ function RoundVideoOverlayBody({
                 if (video) {
                   const mainWindow = resolveMainWindowForDuration(video.duration);
                   const pendingSeek = pendingVideoSeekSecRef.current;
-                  const targetSec =
+                  // A start or resume point inside known damage would fail at once, so the
+                  // first seek already lands past it.
+                  const requestedSec =
                     pendingSeek != null
                       ? clampToPlaybackWindow(pendingSeek, mainWindow)
                       : mainWindow.startSec;
+                  const targetSec = jumpPastKnownDamage(video, requestedSec, mainWindow);
                   if (
                     needsMainWindowSeekRef.current ||
                     pendingSeek != null ||
                     video.currentTime < mainWindow.startSec - MAIN_WINDOW_SEEK_EPSILON_SEC
                   ) {
                     if (Math.abs(video.currentTime - targetSec) > MAIN_WINDOW_SEEK_EPSILON_SEC) {
+                      if (targetSec !== requestedSec) {
+                        showDamageSkipNotice(requestedSec);
+                        if (damageResumeSyncPendingRef.current) {
+                          retargetResume(damageSkipStateRef.current, targetSec);
+                        }
+                      }
                       video.currentTime = targetSec;
                     }
                     needsMainWindowSeekRef.current = false;
@@ -5963,6 +6387,29 @@ function RoundVideoOverlayBody({
               }}
               onSeeked={() => {
                 if (segment.kind !== "main") return;
+                if (damageResumeSyncPendingRef.current && mainVideoRef.current) {
+                  damageResumeSyncPendingRef.current = false;
+                  // Reloads that failed before landing skipped on past the recorded damage;
+                  // the stretch up to here was skipped too.
+                  const openRange = openDamageRangeRef.current;
+                  openDamageRangeRef.current = null;
+                  const landedSec = mainVideoRef.current.currentTime;
+                  if (
+                    openRange &&
+                    landedSec > openRange.endSec + 0.5 &&
+                    isPlayingOriginalFile(mainVideoRef.current)
+                  ) {
+                    rememberMainDamage(resolvedMainResource.videoUri, {
+                      startSec: openRange.endSec,
+                      endSec: landedSec,
+                    });
+                  }
+                  forceHandySyncMsRef.current = Math.max(
+                    0,
+                    mainVideoRef.current.currentTime * 1000
+                  );
+                  handyForceTimeSyncRef.current = true;
+                }
                 const telemetry = playbackTelemetryRef.current.main;
                 if (telemetry) telemetry.lastTimeSec = mainVideoRef.current?.currentTime ?? null;
                 tryPlayVideo();
@@ -5977,6 +6424,7 @@ function RoundVideoOverlayBody({
               }}
               onLoadedData={() => {
                 if (segment.kind !== "main") return;
+                mainHadPlayableDataRef.current = true;
                 clearDelayedVideoDiagnosticEvent("main");
                 recordVideoDiagnosticEvent("loadeddata", {
                   role: "main",
@@ -6026,6 +6474,7 @@ function RoundVideoOverlayBody({
               onContextMenu={(event) => event.preventDefault()}
               onError={() => {
                 finishPlaybackTelemetry("intermediary", "abandoned");
+                setDamagedVideoUri(null);
                 recordVideoDiagnosticEvent("error", {
                   role: "intermediary",
                   src: intermediaryVideoRef.current?.currentSrc ?? resolvedIntermediaryVideoSrc,
@@ -6178,10 +6627,19 @@ function RoundVideoOverlayBody({
                     ? t`Website stream playback failed`
                     : isStreamVideoSrc(failedVideoUri)
                       ? t`Stream playback failed`
-                      : isLocalVideoUriForFallback(failedVideoUri)
-                        ? t`Local media file not found`
-                        : t`Remote media file not found`}
+                      : isMainVideoKnownDamaged
+                        ? t`This video file is damaged and can’t be played`
+                        : isLocalVideoUriForFallback(failedVideoUri)
+                          ? t`Local media file not found`
+                          : t`Remote media file not found`}
                 </p>
+                {isMainVideoKnownDamaged && (
+                  <p className="mt-1 max-w-xs text-center text-xs text-red-100/70">
+                    <Trans>
+                      Open Installed Rounds and run “Check file” on this round to see what is wrong.
+                    </Trans>
+                  </p>
+                )}
                 <button
                   className="mt-4 rounded-md border border-red-300/60 bg-red-700/80 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-red-600"
                   onClick={() => {

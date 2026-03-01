@@ -10,6 +10,7 @@ import {
 import { resolvePhashBinaries } from "../phash/binaries";
 import { debugLog } from "../debugLogging";
 import { getFfmpegGpuEnv, resolveGpuIndex } from "../ffmpegEnv";
+import { DAMAGE_TOLERANT_AUDIO_ARGS, DAMAGE_TOLERANT_INPUT_ARGS } from "../ffmpegDamageTolerance";
 
 function resolveMediaContentType(filePath: string): string {
   const extension = path.extname(filePath).toLowerCase();
@@ -109,7 +110,7 @@ export async function createMediaResponse(
         args.push("-hwaccel", "qsv", "-hwaccel_output_format", "qsv");
       }
 
-      args.push("-i", filePath);
+      args.push(...DAMAGE_TOLERANT_INPUT_ARGS, "-i", filePath);
 
       if (strategy === "cuda") {
         args.push(
@@ -134,6 +135,7 @@ export async function createMediaResponse(
       }
 
       args.push(
+        ...DAMAGE_TOLERANT_AUDIO_ARGS,
         "-c:a", "aac",
         "-f", "mp4",
         "-movflags", "frag_keyframe+empty_moov+faststart",

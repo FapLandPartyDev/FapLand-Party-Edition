@@ -1,5 +1,17 @@
 # What's New
 
+## v0.6.36
+
+### Fixed
+
+- **Damaged video files** — a round video that is partly downloaded or corrupted no longer stops the round at the first broken spot. The player jumps over the unreadable parts, remembers them for next time, and shows a red notice that damaged parts were skipped. The file itself is never changed or copied.
+
+### Added
+
+- **File health** — the round inspector in the library has a new File health panel. Check file explains in plain words what is wrong with a local round video (incomplete download, damaged or missing parts, a video that stops early, a format that needs converting) and which parts playback will skip.
+
+---
+
 ## v0.6.35
 
 ### Changed
