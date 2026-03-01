@@ -1,5 +1,13 @@
 # What's New
 
+## v0.6.32-beta.8
+
+### Changed
+
+- **Open device link protocol** — FapLand's link with RustyFunPlayer is now an open protocol, `ofs-ws-extended`, that other players can implement too. FapLand announces it as `ofs-ws-fapland` and keeps answering RustyFunPlayer and MultiFunPlayer builds that use the earlier names, so nothing changes for you.
+
+---
+
 ## v0.6.32-beta.7
 
 ### Added

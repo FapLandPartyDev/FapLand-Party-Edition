@@ -5,10 +5,12 @@ import { z } from "zod";
 import { fromLocalMediaUri } from "./localMedia";
 import { FunlinkAnnouncer } from "./funlink";
 
-// RustyFunPlayer opens FapLand's native extension with rfp_hello. Builds from
-// before its rename from MultiFunPlayer send mfp_hello. Other players,
-// including the Windows MultiFunPlayer, never send it and keep the plain OFS
-// stream below.
+// Players open the ofs-ws-extended extension with device_hello, specified at
+// https://github.com/FapLandPartyDev/funlink/blob/main/OFS-WS-EXTENDED.md.
+// Older RustyFunPlayer builds send rfp_hello, and builds from before its rename
+// from MultiFunPlayer send mfp_hello; they get the earlier FapLand names back.
+// Other players, including the Windows MultiFunPlayer, never send a hello and
+// keep the plain OFS stream below.
 export const MFP_NATIVE_PROTOCOL = 1;
 
 const axisId = z.string().regex(/^[A-Z][0-9]$/);
@@ -179,7 +181,9 @@ export class MultiFunPlayerBridge {
   private port = 8080;
   private error: string | null = null;
   private native = new Map<WebSocket, MfpNativePeer>();
-  /** Announced to native players in fapland_hello. */
+  /** Whether each native player uses the ofs-ws-extended names or the earlier ones. */
+  private legacy = new Map<WebSocket, boolean>();
+  /** Announced to native players in device_hello. */
   version: string | null = null;
   /** Lets MultiFunPlayer offer to connect; unset until the install ID is known. */
   funlink: { id: string; icon?: string } | null = null;
@@ -218,7 +222,8 @@ export class MultiFunPlayerBridge {
       // Reflect the request until the player reports the applied range.
       target.minimum = minimum;
       target.maximum = maximum;
-      this.send(client, event("fapland_set_range", { output, axis, minimum, maximum }));
+      const name = this.legacy.get(client) ? "fapland_set_range" : "device_set_range";
+      this.send(client, event(name, { output, axis, minimum, maximum }));
       sent = true;
     }
     return sent;
@@ -234,26 +239,35 @@ export class MultiFunPlayerBridge {
     }
     // F-Land owns playback. OFS playback commands are deliberately ignored.
     if (message?.type !== "command") return;
-    if (message.name === "rfp_hello" || message.name === "mfp_hello") {
+    const legacyHello = message.name === "rfp_hello" || message.name === "mfp_hello";
+    if (message.name === "device_hello" || legacyHello) {
       const hello = nativeHelloSchema.safeParse(message.data);
       if (!hello.success) return;
+      // A player may send both hellos; the new names win once it sends device_hello.
+      if (legacyHello && this.legacy.get(client) === false) return;
+      this.legacy.set(client, legacyHello);
+      const known = this.native.get(client);
       this.native.set(client, {
         application: hello.data.application,
         version: hello.data.version ?? null,
         protocol: Math.min(hello.data.protocol, MFP_NATIVE_PROTOCOL),
-        state: null,
-        updatedAt: null,
-        driftMs: null,
+        state: known?.state ?? null,
+        updatedAt: known?.updatedAt ?? null,
+        driftMs: known?.driftMs ?? null,
       });
       this.send(
         client,
-        event("fapland_hello", {
+        event(legacyHello ? "fapland_hello" : "device_hello", {
           protocol: MFP_NATIVE_PROTOCOL,
           application: "FapLand",
           version: this.version,
         })
       );
-    } else if (message.name === "rfp_state" || message.name === "mfp_state") {
+    } else if (
+      message.name === "device_state" ||
+      message.name === "rfp_state" ||
+      message.name === "mfp_state"
+    ) {
       const peer = this.native.get(client);
       const state = nativeStateSchema.safeParse(message.data);
       if (!peer || !state.success) return;
@@ -292,7 +306,10 @@ export class MultiFunPlayerBridge {
       // A real OFS connection carries the user's intent; listening alone does not.
       if (server.clients.size === 1) this.connectionId++;
       client.on("error", () => client.terminate());
-      client.on("close", () => this.native.delete(client));
+      client.on("close", () => {
+        this.native.delete(client);
+        this.legacy.delete(client);
+      });
       client.on("message", (data, isBinary) => this.receive(client, data, isBinary));
       this.sendMedia(client);
       this.sendFrame(client);
@@ -328,7 +345,10 @@ export class MultiFunPlayerBridge {
       name: "FapLand (Funlink test)",
       ...(this.version ? { version: this.version } : {}),
       ...(this.funlink.icon ? { icon: this.funlink.icon } : {}),
+      // Hubs that know ofs-ws-extended use the first service; older ones the
+      // second, where fapland-native is the extension's earlier name.
       services: [
+        { protocol: "ofs-ws-fapland", endpoint: `ws://127.0.0.1:${address.port}/ofs` },
         {
           protocol: "ofs-ws",
           endpoint: `ws://127.0.0.1:${address.port}/ofs`,

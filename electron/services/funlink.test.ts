@@ -129,6 +129,7 @@ describe("Funlink announcer", () => {
       name: "FapLand (Funlink test)",
       version: "0.6.31",
       services: [
+        { protocol: "ofs-ws-fapland", endpoint: `ws://127.0.0.1:${address.port}/ofs` },
         {
           protocol: "ofs-ws",
           endpoint: `ws://127.0.0.1:${address.port}/ofs`,

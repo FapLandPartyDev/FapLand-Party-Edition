@@ -323,6 +323,48 @@ describe("MultiFunPlayer OFS bridge", () => {
     expect(bridge.status().native).toMatchObject({ application: "MultiFunPlayer" });
   });
 
+  it("speaks ofs-ws-extended with players that send device_hello", async () => {
+    const bridge = await start();
+    bridge.version = "0.6.32";
+    const { client, messages } = await connect(bridge);
+    const hello = { protocol: 1, application: "RustyFunPlayer", version: "0.2.0" };
+    // New players send both hellos so older FapLand builds still answer.
+    client.send(JSON.stringify({ type: "command", name: "device_hello", data: hello }));
+    client.send(JSON.stringify({ type: "command", name: "rfp_hello", data: hello }));
+    await vi.waitFor(() =>
+      expect(messages.find((message) => message.name === "device_hello")?.data).toEqual({
+        protocol: 1,
+        application: "FapLand",
+        version: "0.6.32",
+      })
+    );
+    const state = {
+      outputs: [
+        {
+          id: "serial:0",
+          kind: "Serial",
+          status: "connected",
+          axes: [{ axis: "L0", enabled: true, minimum: 0, maximum: 1 }],
+        },
+      ],
+      axes: [],
+      playback: { playing: false, speed: 1 },
+    };
+    client.send(JSON.stringify({ type: "command", name: "device_state", data: state }));
+    await vi.waitFor(() => expect(bridge.status().native?.state?.outputs).toHaveLength(1));
+    expect(bridge.setRange("serial:0", "L0", 0.2, 0.8)).toBe(true);
+    await vi.waitFor(() =>
+      expect(messages.find((message) => message.name === "device_set_range")?.data).toEqual({
+        output: "serial:0",
+        axis: "L0",
+        minimum: 0.2,
+        maximum: 0.8,
+      })
+    );
+    expect(messages.some((message) => message.name === "fapland_hello")).toBe(false);
+    expect(messages.some((message) => message.name === "fapland_set_range")).toBe(false);
+  });
+
   it("keeps legacy OFS players on the plain stream", async () => {
     const bridge = await start();
     const { client, messages } = await connect(bridge);
