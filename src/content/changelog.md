@@ -1,5 +1,13 @@
 # What's New
 
+## v0.6.32-beta.6
+
+### Fixed
+
+- **Linux release of the beta.5 fix** — beta.5 shipped without a Linux build. This release brings its fix to Linux: pressing Cum in a normal round no longer leaves every later round on the board waiting for haptics sync forever.
+
+---
+
 ## v0.6.32-beta.5
 
 ### Fixed
