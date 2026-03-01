@@ -1,5 +1,13 @@
 # What's New
 
+## v0.6.39
+
+### Fixed
+
+- Reopening a video in Installed Rounds could leave playback stuck at 0:00 / 0:00 or make the total duration count up from zero.
+
+---
+
 ## v0.6.38
 
 ### Fixed

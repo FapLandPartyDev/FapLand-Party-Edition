@@ -1427,6 +1427,24 @@ describe("RoundVideoOverlay", () => {
     expect(container.querySelector(".animate-spin")).toBeNull();
   });
 
+  it("plays a cached round while Chromium is still selecting its source", async () => {
+    const uri = "app://media/%2Fvideos%2Fclip.mp4";
+    const networkState = vi
+      .spyOn(HTMLMediaElement.prototype, "networkState", "get")
+      .mockReturnValue(HTMLMediaElement.NETWORK_NO_SOURCE);
+    onTestFinished(() => networkState.mockRestore());
+    const { container } = renderOverlay({
+      installedRounds: [createInstalledRound("round-1", null, { videoUri: uri })],
+    });
+    const video = container.querySelector("video") as HTMLVideoElement;
+    expect(video.currentSrc).toBe("");
+    await waitFor(() => expect(video.play).toHaveBeenCalled());
+    expect(mocks.playableVideo.handleVideoError).not.toHaveBeenCalled();
+
+    fireEvent.error(video);
+    await waitFor(() => expect(mocks.playableVideo.handleVideoError).toHaveBeenCalledWith(uri));
+  });
+
   it("shows a close button when local main media fails to load", async () => {
     const { container } = renderOverlay();
     const video = container.querySelector("video");

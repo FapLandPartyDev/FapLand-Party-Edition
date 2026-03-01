@@ -2686,17 +2686,8 @@ function RoundVideoOverlayBody({
     if (manualPauseTimerRef.current !== null) return;
     const video = segment.kind === "main" ? mainVideoRef.current : intermediaryVideoRef.current;
     if (!video) return;
-    const originalUri =
-      segment.kind === "main" ? resolvedMainResource?.videoUri : activeSegmentResource?.videoUri;
-    if (
-      video.networkState === HTMLMediaElement.NETWORK_NO_SOURCE &&
-      !video.currentSrc &&
-      originalUri
-    ) {
-      setDamagedVideoUri(null);
-      void handlePlayableVideoError(originalUri, video.currentSrc);
-      return;
-    }
+    // Chromium can report NETWORK_NO_SOURCE with an empty currentSrc while selecting
+    // a newly mounted video. Let the media error handlers decide when to convert.
     if (isIntermediaryScreenActive) {
       setStatus(t`Playback paused for transition...`);
       return;
@@ -2759,12 +2750,9 @@ function RoundVideoOverlayBody({
         console.warn("Video autoplay failed", error);
       });
   }, [
-    activeSegmentResource?.videoUri,
     activeVideoUri,
-    handlePlayableVideoError,
     isIntermediaryScreenActive,
     shouldGatePlaybackForHandyStart,
-    resolvedMainResource?.videoUri,
     segment.kind,
     shouldUseHandySync,
     handyManuallyStopped,
