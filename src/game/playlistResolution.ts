@@ -290,6 +290,13 @@ export function collectPlaylistRefs(
 
     return [
       ...normalOrder,
+      ...(config.boardConfig.heroSources ?? []).flatMap((source, i) =>
+        source.roundRefs.map((ref, j) => ({
+          key: `linear.heroSources.${i}.${j}`,
+          label: source.heroName,
+          ref,
+        }))
+      ),
       ...normalByIndex,
       ...(config.excludeCumRounds && !includeExclusions ? [] : cumRefs),
     ];
@@ -439,6 +446,12 @@ export function applyPlaylistResolutionMapping<T extends PlaylistResolutionRound
   const roundById = new Map(installedRounds.map((round) => [round.id, round]));
 
   if (nextConfig.boardConfig.mode === "linear") {
+    nextConfig.boardConfig.heroSources?.forEach((source, i) => {
+      source.roundRefs = source.roundRefs.map((ref, j) => {
+        const round = roundById.get(mapping[`linear.heroSources.${i}.${j}`] ?? "");
+        return round ? toPortableRoundRefFromRound(round) : ref;
+      });
+    });
     nextConfig.boardConfig.normalRoundOrder = nextConfig.boardConfig.normalRoundOrder.map(
       (ref, index) => {
         const round = roundById.get(mapping[`linear.normalRoundOrder.${index}`] ?? "");

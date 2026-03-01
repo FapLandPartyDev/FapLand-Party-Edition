@@ -657,6 +657,9 @@ async function resolveLocalSourcePath(uri: string): Promise<string | null> {
 function collectPortableRefs(config: PlaylistConfig): PortableRefEntry[] {
   if (config.boardConfig.mode === "linear") {
     const refs: PortableRefEntry[] = [];
+    config.boardConfig.heroSources?.forEach((source, i) => {
+      source.roundRefs.forEach((ref, j) => refs.push({ key: `linear.heroSources.${i}.${j}`, ref }));
+    });
     for (const [index, ref] of config.boardConfig.normalRoundOrder.entries()) {
       refs.push({ key: `linear.normalRoundOrder.${index}`, ref });
     }

@@ -846,6 +846,11 @@ export function InstalledRoundsPage({
         startTime,
         endTime,
         funscriptUri: editingRound.resourceId ? editingRound.funscriptUri : undefined,
+        syncAnchors:
+          editingRound.sync?.uri === editingRound.funscriptUri &&
+          editingRound.sync?.inverted === editingRound.invertFunscript
+            ? editingRound.sync?.anchors
+            : undefined,
         funscriptOffsetMs: editingRound.resourceId ? funscriptOffsetMs : undefined,
         invertFunscript: editingRound.resourceId ? editingRound.invertFunscript : undefined,
         type: editingRound.type,
@@ -1476,7 +1481,12 @@ export function InstalledRoundsPage({
   const attachEroScriptsFunscript = useCallback(
     async (result: { funscriptUri: string; filename: string }) => {
       if (eroscriptsDialogContext === "edit-round") {
-        setEditingRound((prev) => (prev ? { ...prev, funscriptUri: result.funscriptUri } : prev));
+        setEditingRound((prev) => prev ? {
+          ...prev,
+          sync: undefined,
+          funscriptOffsetMs: prev.sync?.previousOffset ?? prev.funscriptOffsetMs,
+          funscriptUri: result.funscriptUri,
+        } : prev);
         showToast(t`Funscript attached. Save the round to keep it.`, "success");
         return;
       }

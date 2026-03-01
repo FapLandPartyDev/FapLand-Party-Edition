@@ -1,3 +1,4 @@
+import { drawPlaylistSources, type DrawHistory } from "./heroSources";
 import type { InstalledRound } from "../services/db";
 import {
   CURRENT_PLAYLIST_VERSION,
@@ -126,7 +127,8 @@ function normalizeSafePoints(indices: number[], totalIndices: number): number[] 
 function buildLinearConfig(
   config: LinearBoardConfig,
   installedRounds: ReadonlyArray<InstalledRound>,
-  randomValue: () => number
+  randomValue: () => number,
+  sourceDraw = drawPlaylistSources(config, installedRounds, randomValue)
 ): GameConfig {
   const totalIndices = clamp(config.totalIndices, 1, 500);
   const safePointIndices = normalizeSafePoints(config.safePointIndices, totalIndices);
@@ -135,7 +137,7 @@ function buildLinearConfig(
   const orderedRounds = config.normalRoundOrder
     .map((ref) => resolvePortableRoundRef(ref, installedRounds))
     .filter((round): round is InstalledRound => Boolean(round));
-  const orderedRoundIds = orderedRounds.map((round) => round.id);
+  const orderedRoundIds = sourceDraw?.previous ?? orderedRounds.map((round) => round.id);
 
   const explicitByIndex = Object.entries(config.normalRoundRefsByIndex).reduce<
     Record<number, string>
@@ -148,7 +150,7 @@ function buildLinearConfig(
     return acc;
   }, {});
 
-  const normalRoundIdsByIndex: Record<number, string> = { ...explicitByIndex };
+  const normalRoundIdsByIndex: Record<number, string> = sourceDraw ? {} : { ...explicitByIndex };
   const board: BoardField[] = [{ id: "start", name: "Start", kind: "start" }];
   let orderedCursor = 0;
 
@@ -192,7 +194,7 @@ function buildLinearConfig(
     kind: "end",
   });
 
-  if (config.shuffleDifficultyBandRoundsOnRun) {
+  if (!sourceDraw && config.shuffleDifficultyBandRoundsOnRun) {
     // Checkpoints and configured band edges divide the virtual board into independent groups.
     const boundaries = new Set<number>();
     for (const section of config.difficultySections ?? []) {
@@ -655,12 +657,13 @@ export function normalizePlaylistConfig(input: unknown): PlaylistConfig {
 export function toGameConfigFromPlaylist(
   playlistConfig: PlaylistConfig,
   installedRounds: ReadonlyArray<InstalledRound>,
-  randomValue: () => number = Math.random
+  randomValue: () => number = Math.random,
+  sourceDraw?: DrawHistory
 ): GameConfig {
   const boardConfig = playlistConfig.boardConfig;
   const config =
     boardConfig.mode === "linear"
-      ? buildLinearConfig(boardConfig, installedRounds, randomValue)
+      ? buildLinearConfig(boardConfig, installedRounds, randomValue, sourceDraw)
       : boardConfig.mode === "graph"
         ? buildGraphConfig(boardConfig, installedRounds)
         : buildEndlessConfig(boardConfig, installedRounds);

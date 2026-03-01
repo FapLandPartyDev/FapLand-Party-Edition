@@ -1,5 +1,15 @@
 # What's New
 
+## v0.6.42
+
+### Added
+
+- During local video playback, open More → Sync to beat indicator. Place the detector on the target and adjust the search range to correct timing as you play.
+- Preview timing changes in Edit Round and save a corrected copy of the funscript. The original stays intact.
+- In Playlist Workshop, choose heroes and rounds as sources, set difficulty ranges by stage and keep selected rounds in fixed positions.
+
+---
+
 ## v0.6.41
 
 ### Added

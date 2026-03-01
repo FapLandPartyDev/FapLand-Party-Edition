@@ -186,6 +186,7 @@ export const db = {
       startTime?: number | null;
       endTime?: number | null;
       funscriptUri?: string | null;
+      syncAnchors?: import("../utils/beatSync").Anchor[];
       funscriptOffsetMs?: number | null;
       invertFunscript?: boolean;
       type: "Normal" | "Interjection" | "Cum";

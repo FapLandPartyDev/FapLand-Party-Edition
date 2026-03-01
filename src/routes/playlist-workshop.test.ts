@@ -17,6 +17,7 @@ function makeSetup(
     shuffleDifficultySectionRounds: false,
     shuffleDifficultyBandRoundsOnRun: false,
     saveMode: "none",
+    roundMode: "concrete",
     normalRoundOrder: [],
     enabledCumRoundIds: [],
     enabledPerkIds: [],

@@ -151,6 +151,28 @@ export const ZLinearBoardConfig = z
     safePointRestMsByIndex: z.record(z.string(), z.number().int().min(0)).default({}),
     normalRoundRefsByIndex: z.record(z.string(), ZPortableRoundRef).default({}),
     normalRoundOrder: z.array(ZPortableRoundRef).default([]),
+    heroSources: z
+      .array(
+        z
+          .object({
+            heroId: z.string().min(1),
+            heroName: z.string(),
+            specific: z.boolean(),
+            roundRefs: z.array(ZPortableRoundRef).min(1),
+            // Read previously saved hero bounds, but only board stages govern new draws.
+            minDifficulty: z.number().optional(),
+            maxDifficulty: z.number().optional(),
+          })
+          .strict()
+          .transform(({ heroId, heroName, specific, roundRefs }) => ({
+            heroId,
+            heroName,
+            specific,
+            roundRefs,
+          }))
+      )
+      .max(500)
+      .optional(),
     cumRoundRefs: z.array(ZPortableRoundRef).default([]),
     difficultySections: z.array(ZDifficultySection).optional(),
     shuffleDifficultySectionRounds: z.boolean().optional(),

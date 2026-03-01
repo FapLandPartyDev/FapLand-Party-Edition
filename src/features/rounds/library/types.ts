@@ -24,6 +24,13 @@ export type RoundEditDraft = {
   endTime: string;
   type: EditableRoundType;
   resourceId: string | null;
+  videoUri?: string;
+  sync?: {
+    inverted: boolean;
+    previousOffset?: string;
+    uri: string;
+    anchors: import("@/utils/beatSync").Anchor[];
+  };
   funscriptUri: string | null;
   funscriptOffsetMs: string;
   invertFunscript: boolean;

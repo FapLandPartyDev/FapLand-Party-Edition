@@ -60,6 +60,7 @@ export function toRoundEditDraft(
     endTime: round.endTime == null ? "" : `${round.endTime}`,
     type: round.type ?? "Normal",
     resourceId: primaryResource?.id ?? null,
+    videoUri: mediaResources?.resources[0]?.videoUri,
     funscriptUri,
     funscriptOffsetMs:
       (primaryResource as { funscriptOffsetMs?: number | null } | null)?.funscriptOffsetMs == null

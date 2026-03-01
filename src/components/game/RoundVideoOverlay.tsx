@@ -3,6 +3,7 @@ import {
   useCallback,
   useEffect,
   useLayoutEffect,
+  useId,
   useMemo,
   useRef,
   useState,
@@ -58,6 +59,8 @@ import { db, type InstalledRound } from "../../services/db";
 import { trpc } from "../../services/trpc";
 import { useToast } from "../ui/ToastHost";
 import { ConfirmDialog } from "../ui/ConfirmDialog";
+import { normalizeHandyOffsetMs } from "../../services/theHandyConfig";
+import { LiveBeatSync } from "./LiveBeatSync";
 import { LiveAntiPerkBeatbar } from "./AntiPerkBeatbar";
 import ControllerHints from "./ControllerHints";
 import {
@@ -604,7 +607,7 @@ function RoundVideoOverlayBody({
     tcodeUdpHost,
     tcodePrecision,
     tcodeAxis,
-    offsetMs,
+    offsetMs: baseOffsetMs,
     strokeMin,
     strokeMax,
     connected: handyConnected,
@@ -712,7 +715,7 @@ function RoundVideoOverlayBody({
   const handyLastPushPosRef = useRef<number | null>(null);
   const handyLastSuccessAtRef = useRef(0);
   const handyOffsetRevisionRef = useRef(0);
-  const handyOffsetMsRef = useRef(offsetMs);
+  const handyOffsetMsRef = useRef(baseOffsetMs);
   const pushHandySyncRef = useRef<(() => void) | null>(null);
   const handyForceTimeSyncRef = useRef(false);
   const handySyncStateRef = useRef<HandySyncState>("disconnected");
@@ -802,7 +805,37 @@ function RoundVideoOverlayBody({
   const [loadingMediaIndex, setLoadingMediaIndex] = useState(0);
   const [isUiVisible, setIsUiVisible] = useState(true);
   const isUiVisibleRef = useRef(true);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const moreButtonRef = useRef<HTMLButtonElement>(null);
+  const moreId = useId();
+  const beatSyncBack = useRef<(() => void) | null>(null);
+  const registerBeatSyncBack = useCallback((handler: (() => void) | null) => {
+    beatSyncBack.current = handler;
+  }, []);
   const toolbarRef = useRef<HTMLDivElement | null>(null);
+  const closeMore = useCallback(() => {
+    setMoreOpen(false);
+    moreButtonRef.current?.focus({ preventScroll: true });
+  }, []);
+  useEffect(() => {
+    if (!moreOpen) return;
+    const dismiss = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || anyModalDialogOpen()) return;
+      event.preventDefault();
+      event.stopPropagation();
+      closeMore();
+    };
+    const outside = (event: PointerEvent) => {
+      if (!toolbarRef.current?.contains(event.target as Node)) setMoreOpen(false);
+    };
+    window.addEventListener("keydown", dismiss, true);
+    document.addEventListener("pointerdown", outside, true);
+    return () => {
+      window.removeEventListener("keydown", dismiss, true);
+      document.removeEventListener("pointerdown", outside, true);
+    };
+  }, [moreOpen, closeMore]);
+  const [beatSyncSlot, setBeatSyncSlot] = useState<HTMLSpanElement | null>(null);
   const [showProgressBarAlways, setShowProgressBarAlways] = useState(initialShowProgressBarAlways);
   const [showAntiPerkBeatbar, setShowAntiPerkBeatbar] = useState(initialShowAntiPerkBeatbar);
   const [showDisconnectedHapticsStatus, setShowDisconnectedHapticsStatus] = useState(
@@ -949,6 +982,23 @@ function RoundVideoOverlayBody({
     number | null
   >(null);
   const [playlistIndex, setPlaylistIndex] = useState(0);
+  const liveSyncKey = JSON.stringify([
+    reportRoundKey,
+    playlistIndex,
+    segment.kind,
+    activeVideoUri,
+    timelineUri,
+    overrideInvertFunscript,
+  ]);
+  const [liveSync, setLiveSync] = useState<{ key: string; ms: number } | null>(null);
+  const applyLiveCorrection = useCallback(
+    (ms: number) => {
+      setLiveSync(ms === 0 ? null : { key: liveSyncKey, ms });
+    },
+    [liveSyncKey]
+  );
+  const liveCorrectionMs = liveSync?.key === liveSyncKey ? liveSync.ms : 0;
+  const offsetMs = normalizeHandyOffsetMs(baseOffsetMs + liveCorrectionMs);
   const [awaitingPlaybackUnmute, setAwaitingPlaybackUnmute] = useState(false);
   const { getVideoSrc, ensurePlayableVideo, handleVideoError } = usePlayableVideoFallback(
     undefined,
@@ -1478,10 +1528,10 @@ function RoundVideoOverlayBody({
       .updateResourceFunscriptOffset({
         resourceId,
         roundId: activeSegmentResource.roundId ?? activeRound.roundId,
-        offsetMs,
+        offsetMs: baseOffsetMs,
       })
       .then(() => {
-        setResourceOffsetOverride(offsetMs);
+        setResourceOffsetOverride(baseOffsetMs);
         showToast(t`Offset saved to round.`, "success");
       })
       .catch((error) => {
@@ -1491,7 +1541,7 @@ function RoundVideoOverlayBody({
           "error"
         );
       });
-  }, [activeRound, activeSegmentResource, offsetMs, setResourceOffsetOverride, showToast, t]);
+  }, [activeRound, activeSegmentResource, baseOffsetMs, setResourceOffsetOverride, showToast, t]);
 
   const canSaveOffsetToRound = Boolean(
     activeRound && activeSegmentResource?.id && activeSegmentResource.funscriptUri
@@ -2148,17 +2198,19 @@ function RoundVideoOverlayBody({
       const hideLater = () => {
         uiHideTimerRef.current = window.setTimeout(() => {
           // Stay visible while a paid pause counts down on the toolbar, or while keyboard /
-          // controller focus is inside the toolbar (focus left there by a mouse click does
+          // controller focus is inside a player control (focus left by a mouse click does
           // not pin it).
           if (
             manualPauseTimerRef.current !== null ||
-            (toolbarRef.current?.contains(document.activeElement) &&
+            ((toolbarRef.current?.contains(document.activeElement) ||
+              document.activeElement?.closest("[data-live-sync-control]")) &&
               getInputModality() !== "pointer")
           ) {
             hideLater();
             return;
           }
           isUiVisibleRef.current = false;
+          setMoreOpen(false);
           setIsUiVisible(false);
         }, durationMs);
       };
@@ -3978,6 +4030,7 @@ function RoundVideoOverlayBody({
     if (!activeRound) {
       clearUiHideTimer();
       queueMicrotask(() => {
+        setMoreOpen(false);
         setIsUiVisible(false);
       });
       return;
@@ -5281,7 +5334,10 @@ function RoundVideoOverlayBody({
       const target = event.target as HTMLElement | null;
       if (
         target &&
-        (target.isContentEditable || target.tagName === "INPUT" || target.tagName === "TEXTAREA")
+        (target.isContentEditable ||
+          target.tagName === "INPUT" ||
+          target.tagName === "SELECT" ||
+          target.tagName === "TEXTAREA")
       )
         return;
       if (event.repeat) return;
@@ -5482,14 +5538,22 @@ function RoundVideoOverlayBody({
       ? cumOutcomeDismissible
         ? "round-cum-outcome-close"
         : "round-cum-outcome-title"
-      : handyConnected
-        ? "round-overlay-handy-toggle"
-        : "round-overlay-progress-bar",
+      : "round-overlay-handy-menu",
     // The press that opened the outcome dialog must not also pick an answer.
-    onBeforeDomAction: (action) =>
-      Boolean(pendingCumRoundSummary) &&
-      action === "PRIMARY" &&
-      performance.now() - cumOutcomeOpenedAtRef.current < CUM_OUTCOME_INPUT_GRACE_MS,
+    onBeforeDomAction: (action) => {
+      if (!pendingCumRoundSummary && (action === "SECONDARY" || action === "BACK")) {
+        if (moreOpen) {
+          closeMore();
+          return true;
+        }
+        if (beatSyncBack.current) {
+          beatSyncBack.current();
+          return true;
+        }
+      }
+      return Boolean(pendingCumRoundSummary) && action === "PRIMARY" &&
+        performance.now() - cumOutcomeOpenedAtRef.current < CUM_OUTCOME_INPUT_GRACE_MS;
+    },
     onBack: pendingCumRoundSummary
       ? () => {
           dismissCumOutcomeDialog();
@@ -5990,279 +6054,328 @@ function RoundVideoOverlayBody({
           // Hidden toolbar: no pointer input, out of the tab order and hidden from AT.
           inert={!isUiVisible}
           aria-hidden={!isUiVisible || undefined}
-          className={`absolute inset-x-0 top-0 z-30 flex items-center justify-between gap-3 px-4 py-3 text-xs tracking-wide text-fuchsia-100 transition-opacity duration-250 ${isUiVisible ? "pointer-events-auto opacity-100" : "pointer-events-none opacity-0"}`}
+          className={`absolute inset-x-0 top-0 z-30 px-4 py-3 text-xs tracking-wide text-fuchsia-100 transition-opacity duration-250 ${isUiVisible ? "pointer-events-auto opacity-100" : "pointer-events-none opacity-0"}`}
         >
-          <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-            <span>{resolvedRound?.name ?? activeRound?.roundName ?? t`Round`}</span>
-            {onPlaybackTelemetry && displayedRoundId && (
-              <RoundLossCount
-                key={JSON.stringify([activeRound?.fieldId, displayedRoundId])}
-                roundId={displayedRoundId}
-              />
-            )}
-          </div>
-          <div className="flex flex-wrap items-center justify-end gap-2">
-            <span>{status}</span>
-
-            <button
-              className={`pointer-events-auto rounded-md border px-2 py-1 text-[10px] font-semibold uppercase tracking-wide transition-colors ${
-                canResyncHandy && !manualPauseActive
-                  ? "border-cyan-300/60 bg-cyan-500/20 text-cyan-100 hover:bg-cyan-500/35"
-                  : "border-zinc-500/40 bg-zinc-700/20 text-zinc-300"
-              }`}
-              disabled={!canResyncHandy || manualPauseActive}
-              title={manualPauseActive ? t`Resync is available when the pause ends.` : undefined}
-              onClick={() => {
-                playSelectSound();
-                void resyncHandyTiming();
-              }}
-              onMouseEnter={() => playHoverSound()}
-              type="button"
-              data-controller-focus-id="round-overlay-resync"
-            >
-              {t`Resync (R)`}
-            </button>
-            <button
-              className="pointer-events-auto rounded-md border border-cyan-300/45 bg-cyan-500/15 px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-cyan-100 transition-colors hover:bg-cyan-500/30"
-              onClick={() => {
-                playSelectSound();
-                openGlobalHandyOverlay();
-              }}
-              onMouseEnter={() => playHoverSound()}
-              type="button"
-              data-controller-focus-id="round-overlay-handy-menu"
-            >
-              {t`Haptics Menu`}
-            </button>
-            {activeSegmentResource?.funscriptUri && (
-              <ScriptEnhancementControl
-                key={activeSegmentResource.funscriptUri}
-                scriptUri={activeSegmentResource.funscriptUri}
-              />
-            )}
-            <button
-              className={`pointer-events-auto rounded-md border px-2 py-1 text-[10px] font-semibold uppercase tracking-wide transition-colors ${
-                showDisconnectedHapticsStatus
-                  ? "border-cyan-300/45 bg-cyan-500/15 text-cyan-100 hover:bg-cyan-500/30"
-                  : "border-zinc-500/40 bg-zinc-700/20 text-zinc-300 hover:bg-zinc-700/35"
-              }`}
-              onClick={() => {
-                playSelectSound();
-                setShowDisconnectedHapticsStatus((current) => {
-                  const next = !current;
-                  void trpc.store.set
-                    .mutate({ key: HAPTICS_DISCONNECTED_STATUS_VISIBLE_KEY, value: next })
-                    .catch((error) => {
-                      console.warn("Failed to save haptics status visibility", error);
-                    });
-                  return next;
-                });
-              }}
-              onMouseEnter={() => playHoverSound()}
-              type="button"
-              data-controller-focus-id="round-overlay-haptics-status"
-            >
-              {showDisconnectedHapticsStatus ? t`Haptics Status On` : t`Haptics Status Off`}
-            </button>
-            {canUsePauseControl && (
-              <button
-                className={`pointer-events-auto rounded-md border px-2 py-1 text-[10px] font-semibold uppercase tracking-wide transition-colors ${
-                  hasAvailablePause && !manualPauseActive
-                    ? "border-violet-300/60 bg-violet-500/20 text-violet-100 hover:bg-violet-500/35"
-                    : "cursor-default border-zinc-500/40 bg-zinc-700/20 text-zinc-300"
-                }`}
-                disabled={!hasAvailablePause || isIntermediaryScreenActive || manualPauseActive}
-                onClick={() => {
-                  playSelectSound();
-                  handleUsePauseControl();
-                }}
-                onMouseEnter={() => playHoverSound()}
-                type="button"
-                data-controller-focus-id="round-overlay-pause"
-              >
-                {manualPauseActive ? (
-                  <ManualPauseCountdownLabel endsAtMs={manualPauseEndsAtMs} />
-                ) : hasUnlimitedFinalCumPauses ? (
-                  t`Pause ∞`
-                ) : roundControl?.limits ? (
-                  t`Pause ${roundControl.pauseCharges}/${roundControl.limits.pauses}`
-                ) : (
-                  t`Pause ${roundControl?.pauseCharges ?? 0}`
-                )}
-              </button>
-            )}
-            {canUseSkipControl && (
-              <button
-                className={`pointer-events-auto rounded-md border px-2 py-1 text-[10px] font-semibold uppercase tracking-wide transition-colors ${
-                  (roundControl?.skipCharges ?? 0) > 0
-                    ? "border-amber-300/60 bg-amber-500/20 text-amber-100 hover:bg-amber-500/35"
-                    : "border-zinc-500/40 bg-zinc-700/20 text-zinc-300"
-                }`}
-                disabled={(roundControl?.skipCharges ?? 0) <= 0}
-                onClick={() => {
-                  playSelectSound();
-                  handleUseSkipControl();
-                }}
-                onMouseEnter={() => playHoverSound()}
-                type="button"
-                data-controller-focus-id="round-overlay-skip"
-              >
-                {roundControl?.limits
-                  ? t`Skip ${roundControl.skipCharges}/${roundControl.limits.skips}`
-                  : t`Skip ${roundControl?.skipCharges ?? 0}`}
-              </button>
-            )}
-            {onOpenOptions && (
-              <button
-                className="pointer-events-auto rounded-md border border-indigo-300/60 bg-indigo-500/25 px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-indigo-100 transition-colors hover:bg-indigo-500/40"
-                onClick={() => {
-                  playSelectSound();
-                  onOpenOptions();
-                }}
-                onMouseEnter={() => playHoverSound()}
-                type="button"
-                data-controller-focus-id="round-overlay-options"
-              >
-                {t`Options`}
-              </button>
-            )}
-            <button
-              className={`pointer-events-auto rounded-md border px-2 py-1 text-[10px] font-semibold uppercase tracking-wide transition-colors ${
-                showProgressBarAlways
-                  ? "border-emerald-300/60 bg-emerald-500/20 text-emerald-100 hover:bg-emerald-500/35"
-                  : "border-zinc-500/40 bg-zinc-700/20 text-zinc-300 hover:bg-zinc-700/35"
-              }`}
-              onClick={() => {
-                playSelectSound();
-                setShowProgressBarAlways((current) => !current);
-              }}
-              onMouseEnter={() => playHoverSound()}
-              type="button"
-              data-controller-focus-id="round-overlay-progress-bar"
-            >
-              {t`Bar ${showProgressBarAlways ? "Pinned" : "Auto"}`}
-            </button>
-            <button
-              className={`pointer-events-auto rounded-md border px-2 py-1 text-[10px] font-semibold uppercase tracking-wide transition-colors ${
-                handyConnected
-                  ? "border-rose-300/60 bg-rose-500/20 text-rose-100 hover:bg-rose-500/35"
-                  : "border-zinc-500/40 bg-zinc-700/20 text-zinc-300"
-              }`}
-              disabled={!handyConnected}
-              onClick={() => {
-                playSelectSound();
-                if (!handyManuallyStopped) {
-                  abortHandySyncLocally();
-                }
-                void toggleManualStop().then((result) => {
-                  if (result === "resumed") {
-                    setStatus(t`Haptics resumed.`);
-                    return;
-                  }
-                  if (result === "stopped") {
-                    setStatus(t`Haptics stopped manually.`);
-                    return;
-                  }
-                  setStatus(t`No connected haptics device to toggle.`);
-                });
-              }}
-              onMouseEnter={() => playHoverSound()}
-              type="button"
-              data-controller-focus-id="round-overlay-handy-toggle"
-              data-controller-initial="true"
-            >
-              {handyManuallyStopped ? t`Resume Haptics` : t`Force Stop`}
-            </button>
-            {onRequestCum && (
-              <button
-                className="pointer-events-auto rounded-md border border-rose-300/70 bg-rose-500/25 px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-rose-50 transition-colors hover:bg-rose-500/40"
-                onClick={() => {
-                  playSelectSound();
-                  handleCumRequest();
-                }}
-                onMouseEnter={() => playHoverSound()}
-                type="button"
-                data-controller-focus-id="round-overlay-cum"
-              >
-                {sfwMode ? t`Report finish (C)` : t`Cum (C)`}
-              </button>
-            )}
-            {showCloseButton && onClose && (
-              <button
-                className="pointer-events-auto rounded-md border border-rose-300/70 bg-rose-500/25 px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-rose-50 transition-colors hover:bg-rose-500/40"
-                onClick={() => {
-                  playSelectSound();
-                  void stopHandyIfNeeded();
-                  onClose();
-                }}
-                onMouseEnter={() => playHoverSound()}
-                type="button"
-                data-controller-focus-id="round-overlay-close"
-                data-controller-back="true"
-              >
-                {t`Close`}
-              </button>
-            )}
-            {canUseDebugRoundControls && (
-              <>
-                <button
-                  className="pointer-events-auto rounded-md border border-sky-300/60 bg-sky-500/20 px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-sky-100 transition-colors hover:bg-sky-500/35"
-                  onClick={() => {
-                    playSelectSound();
-                    triggerTestIntermediary();
-                  }}
-                  onMouseEnter={() => playHoverSound()}
-                  type="button"
-                >
-                  {t`Test Intermediary (I)`}
-                </button>
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+            <div className="flex min-w-0 flex-1 items-baseline gap-2">
+              <span className="truncate font-semibold">
+                {resolvedRound?.name ?? activeRound?.roundName ?? t`Round`}
+              </span>
+              {onPlaybackTelemetry && displayedRoundId && (
+                <RoundLossCount
+                  key={JSON.stringify([activeRound?.fieldId, displayedRoundId])}
+                  roundId={displayedRoundId}
+                />
+              )}
+              <span className="truncate text-white/75" title={status}>
+                {status}
+              </span>
+            </div>
+            <div className="flex max-w-full flex-wrap items-center justify-end gap-2">
+              {canUsePauseControl && (
                 <button
                   className={`pointer-events-auto rounded-md border px-2 py-1 text-[10px] font-semibold uppercase tracking-wide transition-colors ${
-                    segment.kind === "intermediary"
-                      ? "border-emerald-300/60 bg-emerald-500/20 text-emerald-100 hover:bg-emerald-500/35"
-                      : "border-zinc-500/50 bg-zinc-700/20 text-zinc-300"
+                    hasAvailablePause && !manualPauseActive
+                      ? "border-violet-300/60 bg-violet-500/20 text-violet-100 hover:bg-violet-500/35"
+                      : "cursor-default border-zinc-500/40 bg-zinc-700/20 text-zinc-300"
                   }`}
-                  disabled={segment.kind !== "intermediary"}
+                  disabled={!hasAvailablePause || isIntermediaryScreenActive || manualPauseActive}
                   onClick={() => {
                     playSelectSound();
-                    endIntermediaryAndResume(t`Development: intermediary ended early.`);
+                    handleUsePauseControl();
                   }}
                   onMouseEnter={() => playHoverSound()}
                   type="button"
+                  data-controller-focus-id="round-overlay-pause"
                 >
-                  {t`End Intermediary (J)`}
+                  {manualPauseActive ? (
+                    <ManualPauseCountdownLabel endsAtMs={manualPauseEndsAtMs} />
+                  ) : hasUnlimitedFinalCumPauses ? (
+                    t`Pause ∞`
+                  ) : roundControl?.limits ? (
+                    t`Pause ${roundControl.pauseCharges}/${roundControl.limits.pauses}`
+                  ) : (
+                    t`Pause ${roundControl?.pauseCharges ?? 0}`
+                  )}
                 </button>
-                {playlistRoundIds.length > 1 && (
+              )}
+              {canUseSkipControl && (
+                <button
+                  className={`pointer-events-auto rounded-md border px-2 py-1 text-[10px] font-semibold uppercase tracking-wide transition-colors ${
+                    (roundControl?.skipCharges ?? 0) > 0
+                      ? "border-amber-300/60 bg-amber-500/20 text-amber-100 hover:bg-amber-500/35"
+                      : "border-zinc-500/40 bg-zinc-700/20 text-zinc-300"
+                  }`}
+                  disabled={(roundControl?.skipCharges ?? 0) <= 0}
+                  onClick={() => {
+                    playSelectSound();
+                    handleUseSkipControl();
+                  }}
+                  onMouseEnter={() => playHoverSound()}
+                  type="button"
+                  data-controller-focus-id="round-overlay-skip"
+                >
+                  {roundControl?.limits
+                    ? t`Skip ${roundControl.skipCharges}/${roundControl.limits.skips}`
+                    : t`Skip ${roundControl?.skipCharges ?? 0}`}
+                </button>
+              )}
+              {onRequestCum && (
+                <button
+                  className="pointer-events-auto rounded-md border border-rose-300/70 bg-rose-500/25 px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-rose-50 transition-colors hover:bg-rose-500/40"
+                  onClick={() => {
+                    playSelectSound();
+                    handleCumRequest();
+                  }}
+                  onMouseEnter={() => playHoverSound()}
+                  type="button"
+                  data-controller-focus-id="round-overlay-cum"
+                >
+                  {sfwMode ? t`Report finish (C)` : t`Cum (C)`}
+                </button>
+              )}
+              <button
+                className="pointer-events-auto rounded-md border border-cyan-300/45 bg-cyan-500/15 px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-cyan-100 transition-colors hover:bg-cyan-500/30"
+                onClick={() => {
+                  playSelectSound();
+                  openGlobalHandyOverlay();
+                }}
+                onMouseEnter={() => playHoverSound()}
+                type="button"
+                data-controller-focus-id="round-overlay-handy-menu"
+              >
+                {t`Haptics Menu`}
+              </button>
+              {handyConnected && (
+                <button
+                  className={`pointer-events-auto rounded-md border px-2 py-1 text-[10px] font-semibold uppercase tracking-wide transition-colors ${
+                    handyConnected
+                      ? "border-rose-300/60 bg-rose-500/20 text-rose-100 hover:bg-rose-500/35"
+                      : "border-zinc-500/40 bg-zinc-700/20 text-zinc-300"
+                  }`}
+                  disabled={!handyConnected}
+                  onClick={() => {
+                    playSelectSound();
+                    if (!handyManuallyStopped) {
+                      abortHandySyncLocally();
+                    }
+                    void toggleManualStop().then((result) => {
+                      if (result === "resumed") {
+                        setStatus(t`Haptics resumed.`);
+                        return;
+                      }
+                      if (result === "stopped") {
+                        setStatus(t`Haptics stopped manually.`);
+                        return;
+                      }
+                      setStatus(t`No connected haptics device to toggle.`);
+                    });
+                  }}
+                  onMouseEnter={() => playHoverSound()}
+                  type="button"
+                  data-controller-focus-id="round-overlay-handy-toggle"
+                >
+                  {handyManuallyStopped ? t`Resume Haptics` : t`Force Stop`}
+                </button>
+              )}
+              <button
+                type="button"
+                ref={moreButtonRef}
+                aria-expanded={moreOpen}
+                aria-controls={moreId}
+                data-controller-focus-id="round-overlay-more"
+                className="inline-flex items-center gap-1.5 rounded-md border border-white/30 bg-black/40 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wide text-white transition-colors hover:bg-white/20 aria-expanded:border-fuchsia-300/60 aria-expanded:bg-fuchsia-500/25"
+                onMouseEnter={() => playHoverSound()}
+                onClick={() => {
+                  playSelectSound();
+                  beatSyncBack.current?.();
+                  setMoreOpen((open) => !open);
+                }}
+              >
+                {t`More`}
+                <svg
+                  aria-hidden="true"
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  className={`size-3 transition-transform duration-200 motion-reduce:transition-none ${moreOpen ? "rotate-180" : ""}`}
+                >
+                  <path d="m3 6 5 5 5-5" />
+                </svg>
+              </button>
+            </div>
+          </div>
+          <div
+            id={moreId}
+            inert={!moreOpen}
+            aria-hidden={!moreOpen}
+            data-controller-skip={moreOpen ? undefined : "true"}
+            className={`grid transition-[grid-template-rows,opacity,translate,visibility] duration-200 ease-out motion-reduce:transition-none ${moreOpen ? "visible grid-rows-[1fr] translate-y-0 opacity-100" : "invisible grid-rows-[0fr] -translate-y-2 opacity-0"}`}
+          >
+            <div className="min-h-0 overflow-clip has-[details[open]]:overflow-visible">
+              <div className="ml-auto mt-2 flex w-fit max-w-full flex-wrap items-center justify-end gap-2 rounded-xl border border-white/15 bg-zinc-950/90 p-2 shadow-lg backdrop-blur-md">
+                <button
+                  className={`pointer-events-auto rounded-md border px-2 py-1 text-[10px] font-semibold uppercase tracking-wide transition-colors ${
+                    canResyncHandy && !manualPauseActive
+                      ? "border-cyan-300/60 bg-cyan-500/20 text-cyan-100 hover:bg-cyan-500/35"
+                      : "border-zinc-500/40 bg-zinc-700/20 text-zinc-300"
+                  }`}
+                  disabled={!canResyncHandy || manualPauseActive}
+                  title={
+                    manualPauseActive ? t`Resync is available when the pause ends.` : undefined
+                  }
+                  onClick={() => {
+                    playSelectSound();
+                    void resyncHandyTiming();
+                  }}
+                  onMouseEnter={() => playHoverSound()}
+                  type="button"
+                  data-controller-focus-id="round-overlay-resync"
+                >
+                  {t`Resync (R)`}
+                </button>
+                <span className="contents" ref={setBeatSyncSlot} />
+                <button
+                  className={`pointer-events-auto rounded-md border px-2 py-1 text-[10px] font-semibold uppercase tracking-wide transition-colors ${
+                    showDisconnectedHapticsStatus
+                      ? "border-cyan-300/45 bg-cyan-500/15 text-cyan-100 hover:bg-cyan-500/30"
+                      : "border-zinc-500/40 bg-zinc-700/20 text-zinc-300 hover:bg-zinc-700/35"
+                  }`}
+                  onClick={() => {
+                    playSelectSound();
+                    setShowDisconnectedHapticsStatus((current) => {
+                      const next = !current;
+                      void trpc.store.set
+                        .mutate({ key: HAPTICS_DISCONNECTED_STATUS_VISIBLE_KEY, value: next })
+                        .catch((error) => {
+                          console.warn("Failed to save haptics status visibility", error);
+                        });
+                      return next;
+                    });
+                  }}
+                  onMouseEnter={() => playHoverSound()}
+                  type="button"
+                  data-controller-focus-id="round-overlay-haptics-status"
+                >
+                  {showDisconnectedHapticsStatus ? t`Haptics Status On` : t`Haptics Status Off`}
+                </button>
+                {onOpenOptions && (
                   <button
-                    className={`pointer-events-auto rounded-md border px-2 py-1 text-[10px] font-semibold uppercase tracking-wide transition-colors ${
-                      hasNextPlaylistVideo && segment.kind === "main"
-                        ? "border-cyan-300/60 bg-cyan-500/20 text-cyan-100 hover:bg-cyan-500/35"
-                        : "border-zinc-500/50 bg-zinc-700/20 text-zinc-300"
-                    }`}
-                    disabled={!hasNextPlaylistVideo || segment.kind !== "main"}
+                    className="pointer-events-auto rounded-md border border-indigo-300/60 bg-indigo-500/25 px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-indigo-100 transition-colors hover:bg-indigo-500/40"
                     onClick={() => {
                       playSelectSound();
-                      skipToNextPlaylistVideo();
+                      onOpenOptions();
                     }}
                     onMouseEnter={() => playHoverSound()}
                     type="button"
+                    data-controller-focus-id="round-overlay-options"
                   >
-                    {t`Next Video`}
+                    {t`Options`}
                   </button>
                 )}
                 <button
-                  className="pointer-events-auto rounded-md border border-amber-300/60 bg-amber-500/20 px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-amber-100 transition-colors hover:bg-amber-500/35"
+                  className={`pointer-events-auto rounded-md border px-2 py-1 text-[10px] font-semibold uppercase tracking-wide transition-colors ${
+                    showProgressBarAlways
+                      ? "border-emerald-300/60 bg-emerald-500/20 text-emerald-100 hover:bg-emerald-500/35"
+                      : "border-zinc-500/40 bg-zinc-700/20 text-zinc-300 hover:bg-zinc-700/35"
+                  }`}
                   onClick={() => {
                     playSelectSound();
-                    finishWithSummary();
+                    setShowProgressBarAlways((current) => !current);
                   }}
                   onMouseEnter={() => playHoverSound()}
                   type="button"
+                  data-controller-focus-id="round-overlay-progress-bar"
                 >
-                  {t`Dev Skip (K)`}
+                  {t`Bar ${showProgressBarAlways ? "Pinned" : "Auto"}`}
                 </button>
-              </>
-            )}
+                {showCloseButton && onClose && (
+                  <button
+                    className="pointer-events-auto rounded-md border border-rose-300/70 bg-rose-500/25 px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-rose-50 transition-colors hover:bg-rose-500/40"
+                    onClick={() => {
+                      playSelectSound();
+                      void stopHandyIfNeeded();
+                      onClose();
+                    }}
+                    onMouseEnter={() => playHoverSound()}
+                    type="button"
+                    data-controller-focus-id="round-overlay-close"
+                    data-controller-back="true"
+                  >
+                    {t`Close`}
+                  </button>
+                )}
+                {canUseDebugRoundControls && (
+                  <>
+                    <button
+                      className="pointer-events-auto rounded-md border border-sky-300/60 bg-sky-500/20 px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-sky-100 transition-colors hover:bg-sky-500/35"
+                      onClick={() => {
+                        playSelectSound();
+                        triggerTestIntermediary();
+                      }}
+                      onMouseEnter={() => playHoverSound()}
+                      type="button"
+                    >
+                      {t`Test Intermediary (I)`}
+                    </button>
+                    <button
+                      className={`pointer-events-auto rounded-md border px-2 py-1 text-[10px] font-semibold uppercase tracking-wide transition-colors ${
+                        segment.kind === "intermediary"
+                          ? "border-emerald-300/60 bg-emerald-500/20 text-emerald-100 hover:bg-emerald-500/35"
+                          : "border-zinc-500/50 bg-zinc-700/20 text-zinc-300"
+                      }`}
+                      disabled={segment.kind !== "intermediary"}
+                      onClick={() => {
+                        playSelectSound();
+                        endIntermediaryAndResume(t`Development: intermediary ended early.`);
+                      }}
+                      onMouseEnter={() => playHoverSound()}
+                      type="button"
+                    >
+                      {t`End Intermediary (J)`}
+                    </button>
+                    {playlistRoundIds.length > 1 && (
+                      <button
+                        className={`pointer-events-auto rounded-md border px-2 py-1 text-[10px] font-semibold uppercase tracking-wide transition-colors ${
+                          hasNextPlaylistVideo && segment.kind === "main"
+                            ? "border-cyan-300/60 bg-cyan-500/20 text-cyan-100 hover:bg-cyan-500/35"
+                            : "border-zinc-500/50 bg-zinc-700/20 text-zinc-300"
+                        }`}
+                        disabled={!hasNextPlaylistVideo || segment.kind !== "main"}
+                        onClick={() => {
+                          playSelectSound();
+                          skipToNextPlaylistVideo();
+                        }}
+                        onMouseEnter={() => playHoverSound()}
+                        type="button"
+                      >
+                        {t`Next Video`}
+                      </button>
+                    )}
+                    <button
+                      className="pointer-events-auto rounded-md border border-amber-300/60 bg-amber-500/20 px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-amber-100 transition-colors hover:bg-amber-500/35"
+                      onClick={() => {
+                        playSelectSound();
+                        finishWithSummary();
+                      }}
+                      onMouseEnter={() => playHoverSound()}
+                      type="button"
+                    >
+                      {t`Dev Skip (K)`}
+                    </button>
+                  </>
+                )}
+                {activeSegmentResource?.funscriptUri && (
+                  <ScriptEnhancementControl
+                    key={activeSegmentResource.funscriptUri}
+                    scriptUri={activeSegmentResource.funscriptUri}
+                  />
+                )}
+              </div>
+            </div>
           </div>
         </div>
 
@@ -6993,6 +7106,27 @@ function RoundVideoOverlayBody({
             </div>
           )}
 
+          {isMainVideoShown &&
+            unsafeMediaUnlocked &&
+            !pendingCumRoundSummary &&
+            hasUsableActiveTimeline &&
+            timeline &&
+            isLocalFileVideoUri(resolvedMainResource?.videoUri) && (
+              <LiveBeatSync
+                key={liveSyncKey}
+                toolbarSlot={beatSyncSlot}
+                moreButton={moreButtonRef}
+                registerBack={registerBeatSyncBack}
+                onOpen={() => setMoreOpen(false)}
+                roundOffsetMs={resolvedMainResource.funscriptOffsetMs ?? 0}
+                video={mainVideoRef}
+                videoUri={resolvedMainResource.videoUri}
+                actions={timeline.actions}
+                visible={isUiVisible}
+                onCorrection={applyLiveCorrection}
+              />
+            )}
+
           {showHandySyncCard ? (
             <>
               {canSaveOffsetToRound && (
@@ -7003,7 +7137,9 @@ function RoundVideoOverlayBody({
                   className={`absolute bottom-10 right-10 z-40 rounded-md border border-cyan-300/35 bg-cyan-500/15 px-3 py-1.5 text-[10px] font-semibold uppercase tracking-[0.16em] text-cyan-100 backdrop-blur transition hover:border-cyan-200/70 hover:bg-cyan-500/25 ${isUiVisible ? "opacity-100" : "pointer-events-none opacity-0"}`}
                   onClick={handleSaveOffsetToRound}
                 >
-                  <Trans>Save Offset to Round</Trans>
+                  {liveCorrectionMs
+                    ? t`Save base offset (${baseOffsetMs} ms)`
+                    : t`Save Offset to Round`}
                 </button>
               )}
               <div

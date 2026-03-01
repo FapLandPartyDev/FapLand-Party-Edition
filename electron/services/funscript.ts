@@ -1,3 +1,4 @@
+import { retime, type Anchor } from "../../src/utils/beatSync";
 import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -462,4 +463,29 @@ export async function calculateFunscriptDifficultyFromUri(
   } catch {
     return null;
   }
+}
+
+export async function saveSyncedScript(uri: string, anchors: Anchor[]) {
+  const { content, basename } = await readSourceFunscript(uri);
+  const document = parseFunscriptDocument(content);
+  if (!Array.isArray(document.actions) || !document.actions.length)
+    throw new Error("Missing script actions");
+  // Match playback's timestamp normalization. Last action wins on collisions.
+  const byTime = new Map<number, Record<string, unknown>>();
+  for (const action of document.actions) {
+    const timestamp = Number(action?.at);
+    if (!Number.isFinite(timestamp) || action?.at == null)
+      throw new Error("Cannot sync an action without a valid timestamp.");
+    const at = retime(Math.round(timestamp), anchors);
+    byTime.set(at, { ...action, at });
+  }
+  document.actions = [...byTime.entries()].sort(([a], [b]) => a - b).map(([, action]) => action);
+  const root = resolveDefaultStoragePath("synced-funscripts");
+  await fs.mkdir(root, { recursive: true });
+  const file = path.join(
+    root,
+    `${sanitizeFunscriptBasename(basename)}-synced-${crypto.randomUUID()}.funscript`
+  );
+  await fs.writeFile(file, JSON.stringify(document), { flag: "wx" });
+  return toLocalMediaUri(file);
 }

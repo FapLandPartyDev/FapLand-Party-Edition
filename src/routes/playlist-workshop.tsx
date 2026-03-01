@@ -32,6 +32,11 @@ import { PlaylistExportOverlay } from "../components/PlaylistExportOverlay";
 import { PlaylistResolutionModal } from "../components/PlaylistResolutionModal";
 import { RoundVideoOverlay } from "../components/game/RoundVideoOverlay";
 import { PlaylistPicker } from "../features/playlist-picker/PlaylistPicker";
+import { RoundModeSwitch, type RoundMode } from "../features/playlist-workshop/RoundModeSwitch";
+import { HeroSourceBuilder } from "../features/playlist-workshop/HeroSourceBuilder";
+import { SourceStageEditor } from "../features/playlist-workshop/SourceStageEditor";
+import { getSourceStages, stageLayout, evenlySpacedStages } from "../game/sourceStages";
+import { getHeroSources, playableSpaces, planSourceDraw } from "../game/heroSources";
 import { DifficultySectionNumberInput } from "../features/playlist-workshop/DifficultySectionNumberInput";
 import {
   buildDifficultySectionRoundOrder,
@@ -102,6 +107,8 @@ type EditableLinearSetup = {
   shuffleDifficultySectionRounds: boolean;
   shuffleDifficultyBandRoundsOnRun: boolean;
   saveMode: "none" | "checkpoint" | "everywhere";
+  heroSources?: LinearBoardConfig["heroSources"];
+  roundMode: RoundMode;
   normalRoundOrder: string[];
   pauseOverflow?: Overflow;
   excludeCumRounds?: boolean;
@@ -148,7 +155,8 @@ const DEFAULT_INTERMEDIARY_RETURN_PAUSE_SEC = 4;
 const AVAILABLE_ROUND_ROW_ESTIMATE_PX = 58;
 const AVAILABLE_ROUNDS_INITIAL_RECT_HEIGHT_PX = 352;
 const LARGE_AVAILABLE_LIST_THRESHOLD = 50;
-type NewPlaylistMode = "fully-random" | "progressive-random" | "endless";
+type ConcretePreset = "fully-random" | "progressive-random";
+type NewPlaylistMode = ConcretePreset | "sources" | "endless";
 type RoundOrderConfirmAction =
   "difficulty" | "random" | "progressive" | "clear" | "suggested-sections";
 type WorkshopInstalledRound = InstalledRound | InstalledRoundCatalogEntry;
@@ -383,7 +391,7 @@ export function getRequiredLinearRoundCount(
 export function ensureLinearSetupCapacity(setup: EditableLinearSetup): EditableLinearSetup {
   const normalizedRoundCount = Math.max(1, Math.min(500, Math.floor(setup.roundCount)));
   const requiredRoundCount = getRequiredLinearRoundCount(
-    setup.normalRoundOrder.length,
+    setup.roundMode === "sources" ? 0 : setup.normalRoundOrder.length,
     setup.safePointIndices,
     setup.safePointsEnabled
   );
@@ -452,17 +460,12 @@ function useVisibilityGate<T extends Element>({
   rootMargin?: string;
 }) {
   const elementRef = useRef<T | null>(null);
-  const [isVisible, setIsVisible] = useState(false);
+  const [isVisible, setIsVisible] = useState(() => typeof IntersectionObserver === "undefined");
 
   useEffect(() => {
     if (isVisible) return;
     const element = elementRef.current;
     if (!element) return;
-
-    if (typeof IntersectionObserver === "undefined") {
-      setIsVisible(true);
-      return;
-    }
 
     const observer = new IntersectionObserver(
       (entries) => {
@@ -529,6 +532,7 @@ function toEditableSetup(
       shuffleDifficultySectionRounds: false,
       shuffleDifficultyBandRoundsOnRun: false,
       saveMode: config.saveMode ?? "none",
+      roundMode: "concrete",
       normalRoundOrder: [],
       enabledCumRoundIds: [],
       enabledPerkIds: [...config.perkPool.enabledPerkIds],
@@ -588,6 +592,8 @@ function toEditableSetup(
     shuffleDifficultySectionRounds: board.shuffleDifficultySectionRounds ?? false,
     shuffleDifficultyBandRoundsOnRun: board.shuffleDifficultyBandRoundsOnRun ?? false,
     saveMode: config.saveMode ?? "none",
+    heroSources: board.heroSources,
+    roundMode: board.heroSources ? "sources" : "concrete",
     normalRoundOrder,
     enabledCumRoundIds,
     enabledPerkIds: [...config.perkPool.enabledPerkIds],
@@ -651,7 +657,8 @@ function toLinearBoardConfig(
       : [],
     safePointRestMsByIndex: {},
     normalRoundRefsByIndex: {},
-    normalRoundOrder,
+    heroSources: setup.roundMode === "sources" ? setup.heroSources : undefined,
+    normalRoundOrder: setup.roundMode === "sources" ? [] : normalRoundOrder,
     cumRoundRefs,
     difficultySections: setup.difficultySections,
     shuffleDifficultySectionRounds: setup.shuffleDifficultySectionRounds,
@@ -937,6 +944,7 @@ function PlaylistWorkshopPage() {
       setInstalledRoundsStatus("idle");
       return;
     }
+    setRoundsSubTab("library");
     if (hasLoadedInstalledRoundsRef.current) {
       const next = toEditableSetup(activePlaylist, installedRounds);
       hydratedSetupRef.current = next;
@@ -1039,6 +1047,43 @@ function PlaylistWorkshopPage() {
       ),
     [installedRounds]
   );
+  const sourceCatalog = useMemo(
+    () => (setup.roundMode === "sources" ? getHeroSources(defaultNormalRounds) : null),
+    [defaultNormalRounds, setup.roundMode]
+  );
+  const sourcePlan = useMemo(
+    () =>
+      sourceCatalog
+        ? planSourceDraw(
+            getSourceStages({
+              totalIndices: setup.roundCount,
+              safePointIndices: setup.safePointsEnabled ? setup.safePointIndices : [],
+              difficultySections: setup.difficultySections,
+            }),
+            setup.heroSources ?? [],
+            sourceCatalog
+          )
+        : [],
+    [
+      sourceCatalog,
+      setup.roundCount,
+      setup.safePointsEnabled,
+      setup.safePointIndices,
+      setup.difficultySections,
+      setup.heroSources,
+    ]
+  );
+  const updateSourceStages = (stages: DifficultySection[]) => {
+    const layout = stageLayout(stages);
+    setSafePointsInput(formatSafePointsInput(layout.safePointIndices));
+    setSetup((prev) => ({
+      ...prev,
+      roundCount: layout.totalIndices,
+      safePointsEnabled: layout.safePointIndices.length > 0,
+      safePointIndices: layout.safePointIndices,
+      difficultySections: stages,
+    }));
+  };
   const normalRoundById = useMemo(
     () => new Map(queueCandidateRounds.map((round) => [round.id, round])),
     [queueCandidateRounds]
@@ -1272,6 +1317,18 @@ function PlaylistWorkshopPage() {
     }
 
     const base = createDefaultPlaylistConfig(installedRounds);
+    if (mode === "sources") {
+      return ZPlaylistConfig.parse({
+        ...base,
+        boardConfig: {
+          ...base.boardConfig,
+          mode: "linear",
+          ...stageLayout(evenlySpacedStages(100, 4)),
+          heroSources: [],
+          normalRoundOrder: [],
+        },
+      });
+    }
     const normalRounds = installedRounds.filter(
       (round: WorkshopInstalledRound) => (round.type ?? "Normal") === "Normal"
     );
@@ -1288,6 +1345,21 @@ function PlaylistWorkshopPage() {
         normalRoundOrder: ordered.map(toPortableRoundRef),
       },
     });
+  }
+
+  async function createPlaylist({ name, mode }: { name: string; mode: NewPlaylistMode }) {
+    try {
+      const created = await playlists.create({ name, config: buildNewPlaylistConfig(mode) });
+      await playlists.setActive(created.id);
+      await refreshPlaylists();
+      setActivePlaylistId(created.id);
+      setActiveSectionId(mode === "sources" ? "rounds" : "playlist");
+      setNewPlaylistDialogOpen(false);
+      showImportNotice(t`Playlist created.`);
+    } catch (error) {
+      console.error("Failed to create playlist", error);
+      showImportNotice(t`Failed to create playlist.`, "error");
+    }
   }
 
   async function refreshPlaylists() {
@@ -1434,21 +1506,7 @@ function PlaylistWorkshopPage() {
         {newPlaylistDialogOpen && (
           <NewPlaylistDialog
             onClose={() => setNewPlaylistDialogOpen(false)}
-            onSubmit={async ({ name, mode }) => {
-              try {
-                const config = buildNewPlaylistConfig(mode);
-                const created = await playlists.create({ name, config });
-                await playlists.setActive(created.id);
-                await refreshPlaylists();
-                setActivePlaylistId(created.id);
-                setNewPlaylistDialogOpen(false);
-                showImportNotice(t`Playlist created.`);
-              } catch (error) {
-                console.error("Failed to create playlist", error);
-                showImportNotice(t`Failed to create playlist.`, "error");
-                throw error;
-              }
-            }}
+            onSubmit={createPlaylist}
             onEmptyName={() => showImportNotice(t`Playlist name cannot be empty.`, "error")}
           />
         )}
@@ -1652,6 +1710,46 @@ function PlaylistWorkshopPage() {
       ...setup,
       safePointIndices: parseSafePointsInput(safePointsInput),
     });
+    if (normalizedSetup.roundMode === "sources") {
+      const sources = normalizedSetup.heroSources ?? [];
+      const catalog = getHeroSources(defaultNormalRounds);
+      const capacity = playableSpaces(
+        normalizedSetup.roundCount,
+        normalizedSetup.safePointsEnabled ? normalizedSetup.safePointIndices : []
+      );
+      if (
+        !sources.length ||
+        sources.length > capacity ||
+        sources.some((source) => !catalog.selected(source).length)
+      ) {
+        showImportNotice(
+          t`Check Sources. Each entry needs a playable space and at least one matching round.`,
+          "error"
+        );
+        return null;
+      }
+      normalizedSetup.difficultySections = getSourceStages({
+        totalIndices: normalizedSetup.roundCount,
+        safePointIndices: normalizedSetup.safePointsEnabled ? normalizedSetup.safePointIndices : [],
+        difficultySections: normalizedSetup.difficultySections,
+      });
+      const missing = planSourceDraw(
+        normalizedSetup.difficultySections,
+        sources,
+        catalog
+      ).findIndex((stage) => !stage.ids.length);
+      if (missing >= 0) {
+        showImportNotice(
+          t`Stage ${missing + 1} has no matching rounds. Adjust the difficulty or add another source.`,
+          "error"
+        );
+        return null;
+      }
+      normalizedSetup.heroSources = sources.map((source) => ({
+        ...source,
+        roundRefs: catalog.selected(source).map(toPortableRoundRef),
+      }));
+    }
     setSetup(normalizedSetup);
     setSafePointsInput(formatSafePointsInput(normalizedSetup.safePointIndices));
 
@@ -1660,6 +1758,8 @@ function PlaylistWorkshopPage() {
     const hydratedSetup = hydratedSetupRef.current;
     if (originalBoard.mode === "linear" && hydratedSetup) {
       const normalOrderDirty =
+        normalizedSetup.roundMode === "sources" ||
+        hydratedSetup.roundMode === "sources" ||
         normalizedSetup.normalRoundOrder.length !== hydratedSetup.normalRoundOrder.length ||
         normalizedSetup.normalRoundOrder.some(
           (roundId, index) => roundId !== hydratedSetup.normalRoundOrder[index]
@@ -2116,7 +2216,7 @@ function PlaylistWorkshopPage() {
     );
   };
 
-  const applyNormalRoundOrdering = (mode: NewPlaylistMode) => {
+  const applyNormalRoundOrdering = (mode: ConcretePreset) => {
     setSetup((prev) => {
       const selectedRoundIds = prev.normalRoundOrder.filter((roundId) =>
         queueCandidateRounds.some((round) => round.id === roundId)
@@ -2329,16 +2429,41 @@ function PlaylistWorkshopPage() {
 
         {/* ── Content area ── */}
         <div className="flex-1 overflow-y-auto px-4 py-6 sm:px-8 lg:px-10 lg:py-8">
-          <main className="parallax-ui-none mx-auto flex w-full max-w-4xl flex-col gap-5">
+          <main
+            className={`parallax-ui-none mx-auto flex w-full flex-col gap-5 ${activeSectionId === "rounds" ? "max-w-6xl" : "max-w-4xl"}`}
+          >
             {/* Section header */}
             {activeSection && (
               <header className="settings-panel-enter mb-1" key={`header-${activeSection.id}`}>
-                <h2 className="text-gradient-safe text-2xl font-black tracking-tight sm:text-3xl">
-                  {abbreviateNsfwText(getWorkshopSectionTitle(activeSection.id), sfwMode)}
-                </h2>
-                <p className="mt-1.5 text-sm text-zinc-400">
-                  {abbreviateNsfwText(getWorkshopSectionDescription(activeSection.id), sfwMode)}
-                </p>
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <h2 className="text-gradient-safe text-2xl font-black tracking-tight sm:text-3xl">
+                    {abbreviateNsfwText(getWorkshopSectionTitle(activeSection.id), sfwMode)}
+                  </h2>
+                  {activeSectionId === "rounds" && isLinearEditable && (
+                    <RoundModeSwitch
+                      mode={setup.roundMode}
+                      disabled={installedRoundsStatus !== "ready" || savePending}
+                      onChange={(roundMode) => {
+                        if (roundMode === setup.roundMode) return;
+                        playSelectSound();
+                        setSetup((prev) => ensureLinearSetupCapacity({ ...prev, roundMode }));
+                      }}
+                    />
+                  )}
+                </div>
+                {activeSectionId === "rounds" ? (
+                  <p className="mt-1.5 truncate text-sm text-zinc-400">
+                    {abbreviateNsfwText(activePlaylist.name, sfwMode)}
+                    <span className="mx-2 text-zinc-600">/</span>
+                    {setup.roundMode === "sources"
+                      ? t`Draw from Fap Hero sources on each run`
+                      : t`Choose rounds and arrange their order`}
+                  </p>
+                ) : (
+                  <p className="mt-1.5 text-sm text-zinc-400">
+                    {abbreviateNsfwText(getWorkshopSectionDescription(activeSection.id), sfwMode)}
+                  </p>
+                )}
               </header>
             )}
 
@@ -2615,97 +2740,115 @@ function PlaylistWorkshopPage() {
                 </>
               )}
 
+              {sourceCatalog &&
+                (activeSectionId === "session" || activeSectionId === "rounds") &&
+                installedRoundsStatus === "ready" && (
+                  <SourceStageEditor
+                    plan={sourcePlan}
+                    hasSources={Boolean(setup.heroSources?.length)}
+                    onChange={updateSourceStages}
+                  />
+                )}
               {/* ── Session section ── */}
               {activeSectionId === "session" && (
                 <div className="rounded-[1.75rem] border border-white/5 bg-black/20 p-6 backdrop-blur-2xl shadow-2xl">
-                  <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-12">
-                    <div className="min-w-0 xl:col-span-4">
-                      <NumberInput
-                        label={t`Round Count`}
-                        description={t`Automatically grows to fit the selected queue.`}
-                        value={setup.roundCount}
-                        min={1}
-                        max={500}
-                        disabled={!isLinearEditable}
-                        onChange={(value) =>
-                          setSetup((prev) => {
-                            const nextSetup = clampLinearSetupToRoundCount(prev, value);
-                            setSafePointsInput(formatSafePointsInput(nextSetup.safePointIndices));
-                            return nextSetup;
-                          })
-                        }
-                      />
-                    </div>
+                  {!sourceCatalog && (
+                    <>
+                      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-12">
+                        <div className="min-w-0 xl:col-span-4">
+                          <NumberInput
+                            label={t`Round Count`}
+                            description={t`Automatically grows to fit the selected queue.`}
+                            value={setup.roundCount}
+                            min={1}
+                            max={500}
+                            disabled={!isLinearEditable}
+                            onChange={(value) =>
+                              setSetup((prev) => {
+                                const nextSetup = clampLinearSetupToRoundCount(prev, value);
+                                setSafePointsInput(
+                                  formatSafePointsInput(nextSetup.safePointIndices)
+                                );
+                                return nextSetup;
+                              })
+                            }
+                          />
+                        </div>
 
-                    <label className="block min-w-0 xl:col-span-4">
-                      <span className="mb-2 block text-xs uppercase tracking-[0.2em] text-zinc-300">
-                        <Trans>Safe Points</Trans>
-                      </span>
-                      <button
-                        type="button"
-                        disabled={!isLinearEditable}
-                        onMouseEnter={playHoverSound}
-                        onClick={() => {
-                          playSelectSound();
-                          setSetup((prev) =>
-                            ensureLinearSetupCapacity({
-                              ...prev,
-                              safePointsEnabled: !prev.safePointsEnabled,
-                            })
-                          );
-                        }}
-                        className={`w-full rounded-xl border px-4 py-3 text-sm font-semibold ${
-                          setup.safePointsEnabled
-                            ? "border-emerald-300/55 bg-emerald-500/20 text-emerald-100"
-                            : "border-zinc-600 bg-zinc-800 text-zinc-300"
-                        }`}
-                      >
-                        {setup.safePointsEnabled ? <Trans>Enabled</Trans> : <Trans>Disabled</Trans>}
-                      </button>
-                    </label>
+                        <label className="block min-w-0 xl:col-span-4">
+                          <span className="mb-2 block text-xs uppercase tracking-[0.2em] text-zinc-300">
+                            <Trans>Safe Points</Trans>
+                          </span>
+                          <button
+                            type="button"
+                            disabled={!isLinearEditable}
+                            onMouseEnter={playHoverSound}
+                            onClick={() => {
+                              playSelectSound();
+                              setSetup((prev) =>
+                                ensureLinearSetupCapacity({
+                                  ...prev,
+                                  safePointsEnabled: !prev.safePointsEnabled,
+                                })
+                              );
+                            }}
+                            className={`w-full rounded-xl border px-4 py-3 text-sm font-semibold ${
+                              setup.safePointsEnabled
+                                ? "border-emerald-300/55 bg-emerald-500/20 text-emerald-100"
+                                : "border-zinc-600 bg-zinc-800 text-zinc-300"
+                            }`}
+                          >
+                            {setup.safePointsEnabled ? (
+                              <Trans>Enabled</Trans>
+                            ) : (
+                              <Trans>Disabled</Trans>
+                            )}
+                          </button>
+                        </label>
 
-                    <div className="flex min-w-0 items-end md:col-span-2 xl:col-span-4">
-                      <button
-                        type="button"
-                        disabled={!isLinearEditable}
-                        onMouseEnter={playHoverSound}
-                        onClick={() => {
-                          playSelectSound();
-                          const nextSetup = ensureLinearSetupCapacity({
-                            ...setup,
-                            safePointsEnabled: true,
-                            safePointIndices: [...DEFAULT_SAFE_PRESET],
-                          });
-                          setSetup(nextSetup);
-                          setSafePointsInput(formatSafePointsInput(nextSetup.safePointIndices));
-                        }}
-                        className="w-full rounded-xl border border-violet-300/60 bg-violet-500/25 px-4 py-3 text-sm font-semibold text-violet-100 hover:bg-violet-500/35"
-                      >
-                        <Trans>Apply 25/50/75 Preset</Trans>
-                      </button>
-                    </div>
-                  </div>
+                        <div className="flex min-w-0 items-end md:col-span-2 xl:col-span-4">
+                          <button
+                            type="button"
+                            disabled={!isLinearEditable}
+                            onMouseEnter={playHoverSound}
+                            onClick={() => {
+                              playSelectSound();
+                              const nextSetup = ensureLinearSetupCapacity({
+                                ...setup,
+                                safePointsEnabled: true,
+                                safePointIndices: [...DEFAULT_SAFE_PRESET],
+                              });
+                              setSetup(nextSetup);
+                              setSafePointsInput(formatSafePointsInput(nextSetup.safePointIndices));
+                            }}
+                            className="w-full rounded-xl border border-violet-300/60 bg-violet-500/25 px-4 py-3 text-sm font-semibold text-violet-100 hover:bg-violet-500/35"
+                          >
+                            <Trans>Apply 25/50/75 Preset</Trans>
+                          </button>
+                        </div>
+                      </div>
 
-                  <div className="mt-4">
-                    <label
-                      htmlFor="playlist-workshop-safe-points"
-                      className="mb-2 block text-xs uppercase tracking-[0.2em] text-zinc-300"
-                    >
-                      <Trans>Safe Point Indices (comma-separated)</Trans>
-                    </label>
-                    <input
-                      id="playlist-workshop-safe-points"
-                      type="text"
-                      value={safePointsInput}
-                      disabled={!isLinearEditable || !setup.safePointsEnabled}
-                      onChange={(event) => setSafePointsInput(event.target.value)}
-                      onBlur={commitSafePointsInput}
-                      onMouseEnter={playHoverSound}
-                      className="w-full rounded-xl border border-purple-300/30 bg-black/45 px-4 py-3 text-sm text-zinc-100 outline-none disabled:opacity-50 focus:border-purple-300/75 focus:ring-2 focus:ring-purple-400/30"
-                      placeholder={t`25, 50, 75`}
-                    />
-                  </div>
-
+                      <div className="mt-4">
+                        <label
+                          htmlFor="playlist-workshop-safe-points"
+                          className="mb-2 block text-xs uppercase tracking-[0.2em] text-zinc-300"
+                        >
+                          <Trans>Safe Point Indices (comma-separated)</Trans>
+                        </label>
+                        <input
+                          id="playlist-workshop-safe-points"
+                          type="text"
+                          value={safePointsInput}
+                          disabled={!isLinearEditable || !setup.safePointsEnabled}
+                          onChange={(event) => setSafePointsInput(event.target.value)}
+                          onBlur={commitSafePointsInput}
+                          onMouseEnter={playHoverSound}
+                          className="w-full rounded-xl border border-purple-300/30 bg-black/45 px-4 py-3 text-sm text-zinc-100 outline-none disabled:opacity-50 focus:border-purple-300/75 focus:ring-2 focus:ring-purple-400/30"
+                          placeholder={t`25, 50, 75`}
+                        />
+                      </div>
+                    </>
+                  )}
                   <div className="mt-4">
                     <label
                       htmlFor="playlist-workshop-required-level"
@@ -2780,61 +2923,65 @@ function PlaylistWorkshopPage() {
                 </div>
               )}
 
+              {activeSectionId === "rounds" &&
+                isLinearEditable &&
+                activePlaylist.config.boardConfig.mode === "linear" &&
+                Boolean(activePlaylist.config.boardConfig.heroSources) !==
+                  (setup.roundMode === "sources") && (
+                  <p className="text-xs text-zinc-400" role="status">
+                    {setup.roundMode === "sources"
+                      ? t`Saving will replace the concrete queue with your sources. Switch back to keep editing the queue.`
+                      : t`Saving will replace the sources with your concrete queue. Switch back to keep editing the sources.`}
+                  </p>
+                )}
               {/* ── Rounds section ── */}
               {activeSectionId === "rounds" && (
-                <div className="rounded-[1.75rem] border border-white/5 bg-black/20 p-6 backdrop-blur-2xl shadow-2xl">
+                <div className="min-w-0">
                   {shouldShowRoundsSkeleton ? (
                     <PlaylistWorkshopRoundsSkeleton subTab={roundsSubTab} />
+                  ) : sourceCatalog ? (
+                    <HeroSourceBuilder
+                      catalog={sourceCatalog}
+                      plan={sourcePlan}
+                      sources={setup.heroSources ?? []}
+                      capacity={playableSpaces(
+                        setup.roundCount,
+                        setup.safePointsEnabled ? setup.safePointIndices : []
+                      )}
+                      onChange={(heroSources) => setSetup((prev) => ({ ...prev, heroSources }))}
+                    />
                   ) : (
-                    <div className="flex flex-col">
-                      {/* Tab Bar */}
-                      <div className="mb-4 flex gap-1.5 rounded-[1.25rem] bg-black/40 p-1.5 border border-white/5 backdrop-blur-md">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            playSelectSound();
-                            setRoundsSubTab("library");
-                          }}
-                          onMouseEnter={playHoverSound}
-                          className={`relative flex flex-1 items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition-all duration-300 ${
-                            roundsSubTab === "library"
-                              ? "bg-violet-500/15 text-violet-200 border border-white/10 shadow-lg shadow-violet-500/5"
-                              : "text-zinc-400 hover:text-white hover:bg-white/5 border border-transparent"
-                          }`}
-                        >
-                          <span className="relative z-10 flex items-center gap-2">
-                            <Trans>📚 Library</Trans>
-                            <span
-                              className={`flex h-5 items-center justify-center rounded-full px-2 text-[10px] tabular-nums transition-colors ${roundsSubTab === "library" ? "bg-violet-900/40 text-violet-300" : "bg-black/30 text-zinc-500"}`}
-                            >
-                              {availableNormalRounds.length}
+                    <div className="flex flex-col rounded-2xl border border-white/10 bg-zinc-950/60 p-4 sm:p-5">
+                      <div
+                        role="group"
+                        aria-label={t`Concrete round views`}
+                        className="mb-5 flex gap-5 border-b border-white/10"
+                      >
+                        {(["library", "queue"] as const).map((view) => (
+                          <button
+                            key={view}
+                            type="button"
+                            aria-pressed={roundsSubTab === view}
+                            onClick={() => {
+                              playSelectSound();
+                              setRoundsSubTab(view);
+                            }}
+                            onMouseEnter={playHoverSound}
+                            className={`-mb-px flex items-center gap-2 border-b-2 px-1 pb-3 text-sm font-semibold transition-colors ${
+                              roundsSubTab === view
+                                ? "border-violet-400 text-violet-200"
+                                : "border-transparent text-zinc-400 hover:text-white"
+                            }`}
+                          >
+                            {view === "library" ? t`Library` : t`Queue`}
+                            <span className="rounded-md bg-white/8 px-1.5 py-0.5 text-xs tabular-nums">
+                              {view === "library"
+                                ? availableNormalRounds.length
+                                : setup.normalRoundOrder.length}
                             </span>
-                          </span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            playSelectSound();
-                            setRoundsSubTab("queue");
-                          }}
-                          onMouseEnter={playHoverSound}
-                          className={`relative flex flex-1 items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition-all duration-300 ${
-                            roundsSubTab === "queue"
-                              ? "bg-emerald-500/15 text-emerald-200 border border-white/10 shadow-lg shadow-emerald-500/5"
-                              : "text-zinc-400 hover:text-white hover:bg-white/5 border border-transparent"
-                          }`}
-                        >
-                          <span className="relative z-10 flex items-center gap-2">
-                            <Trans>🎯 Queue</Trans>
-                            <span
-                              className={`flex h-5 items-center justify-center rounded-full px-2 text-[10px] tabular-nums transition-colors ${roundsSubTab === "queue" ? "bg-emerald-900/40 text-emerald-300" : "bg-black/30 text-zinc-500"}`}
-                            >
-                              {setup.normalRoundOrder.length}
-                            </span>
-                          </span>
-                        </button>
+                          </button>
+                        ))}
                       </div>
-
                       {/* Selected Rounds Tab Panel */}
                       <section
                         className={`flex max-h-[75vh] min-h-0 flex-col ${
@@ -4319,20 +4466,7 @@ function PlaylistWorkshopPage() {
       {newPlaylistDialogOpen && (
         <NewPlaylistDialog
           onClose={() => setNewPlaylistDialogOpen(false)}
-          onSubmit={async ({ name, mode }) => {
-            try {
-              const config = buildNewPlaylistConfig(mode);
-              const created = await playlists.create({ name, config });
-              await playlists.setActive(created.id);
-              await refreshPlaylists();
-              setNewPlaylistDialogOpen(false);
-              showImportNotice(t`Playlist created.`);
-            } catch (error) {
-              console.error("Failed to create playlist", error);
-              showImportNotice(t`Failed to create playlist.`, "error");
-              throw error;
-            }
-          }}
+          onSubmit={createPlaylist}
           onEmptyName={() => showImportNotice(t`Playlist name cannot be empty.`, "error")}
         />
       )}
@@ -5619,12 +5753,14 @@ function NewPlaylistDialog({
 }) {
   const { t } = useLingui();
   const [name, setName] = useState(t`New Playlist`);
-  const [mode, setMode] = useState<NewPlaylistMode>("fully-random");
+  const [roundMode, setRoundMode] = useState<RoundMode>("concrete");
+  const [preset, setPreset] = useState<ConcretePreset>("fully-random");
+  const [endless, setEndless] = useState(false);
   const [pending, setPending] = useState(false);
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 px-4">
-      <div className="w-full max-w-xl rounded-2xl border border-violet-300/35 bg-zinc-950/90 p-5 shadow-2xl backdrop-blur-xl">
+      <div className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-2xl border border-white/10 bg-zinc-950/95 p-6 shadow-2xl backdrop-blur-xl">
         <h2 className="text-lg font-bold text-violet-100">
           <Trans>Create Playlist</Trans>
         </h2>
@@ -5648,61 +5784,57 @@ function NewPlaylistDialog({
             className="w-full rounded-xl border border-purple-300/30 bg-black/45 px-4 py-3 text-sm text-zinc-100 outline-none focus:border-purple-300/75 focus:ring-2 focus:ring-purple-400/30"
           />
         </div>
-        <div className="mt-4 grid gap-2">
-          <button
-            type="button"
-            onClick={() => setMode("fully-random")}
-            className={`rounded-xl border px-4 py-3 text-left text-sm ${
-              mode === "fully-random"
-                ? "border-emerald-300/60 bg-emerald-500/20 text-emerald-100"
-                : "border-zinc-600 bg-black/35 text-zinc-200"
-            }`}
-          >
-            <div className="font-semibold">
-              <Trans>Fully Random</Trans>
-            </div>
-            <div className="mt-1 text-xs text-zinc-300">
-              <Trans>Shuffles normal rounds randomly without difficulty bias.</Trans>
-            </div>
-          </button>
-          <button
-            type="button"
-            onClick={() => setMode("progressive-random")}
-            className={`rounded-xl border px-4 py-3 text-left text-sm ${
-              mode === "progressive-random"
-                ? "border-violet-300/60 bg-violet-500/20 text-violet-100"
-                : "border-zinc-600 bg-black/35 text-zinc-200"
-            }`}
-          >
-            <div className="font-semibold">
-              <Trans>Progressive Random</Trans>
-            </div>
-            <div className="mt-1 text-xs text-zinc-300">
-              <Trans>
-                Keeps randomness, but later rounds increasingly favor longer and higher-difficulty
-                entries.
-              </Trans>
-            </div>
-          </button>
-          <button
-            type="button"
-            onClick={() => setMode("endless")}
-            className={`rounded-xl border px-4 py-3 text-left text-sm ${
-              mode === "endless"
-                ? "border-fuchsia-300/60 bg-fuchsia-500/20 text-fuchsia-100"
-                : "border-zinc-600 bg-black/35 text-zinc-200"
-            }`}
-          >
-            <div className="font-semibold">
-              <Trans>Endless</Trans>
-            </div>
-            <div className="mt-1 text-xs text-zinc-300">
+        <div className="mt-5 space-y-3">
+          {!endless && (
+            <>
+              <RoundModeSwitch mode={roundMode} onChange={setRoundMode} disabled={pending} />
+              {roundMode === "sources" ? (
+                <p className="text-sm leading-relaxed text-zinc-300">
+                  <Trans>
+                    Choose Fap Heroes or individual rounds and set the difficulty for each stage.
+                  </Trans>
+                </p>
+              ) : (
+                <div className="grid gap-2 sm:grid-cols-2">
+                  {(["fully-random", "progressive-random"] as const).map((value) => (
+                    <button
+                      type="button"
+                      key={value}
+                      aria-pressed={preset === value}
+                      onClick={() => setPreset(value)}
+                      className={`rounded-xl border p-3 text-left text-sm transition-colors ${preset === value ? "border-violet-300/40 bg-violet-400/10 text-violet-100" : "border-white/10 bg-white/3 text-zinc-300 hover:bg-white/5"}`}
+                    >
+                      <span className="block font-semibold">
+                        {value === "fully-random" ? t`Fully Random` : t`Progressive Random`}
+                      </span>
+                      <span className="mt-1 block text-xs leading-relaxed text-zinc-400">
+                        {value === "fully-random"
+                          ? t`Start with a shuffled queue of installed rounds.`
+                          : t`Start with easier rounds and build up the difficulty.`}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </>
+          )}
+          <label className="flex cursor-pointer items-center gap-2 border-t border-white/10 pt-3 text-sm text-zinc-300">
+            <input
+              type="checkbox"
+              className="accent-violet-400"
+              checked={endless}
+              onChange={(event) => setEndless(event.target.checked)}
+            />
+            <Trans>Endless</Trans>
+          </label>
+          {endless && (
+            <p className="text-xs text-zinc-400">
               <Trans>
                 Infinite run with random rounds. Dice locked to 1. No dice-related perks. Anti-perks
                 can be toggled in the playlist settings.
               </Trans>
-            </div>
-          </button>
+            </p>
+          )}
         </div>
         <div className="mt-5 grid grid-cols-2 gap-2">
           <button
@@ -5729,7 +5861,10 @@ function NewPlaylistDialog({
                 }
                 setPending(true);
                 try {
-                  await onSubmit({ name: nextName, mode });
+                  await onSubmit({
+                    name: nextName,
+                    mode: endless ? "endless" : roundMode === "sources" ? "sources" : preset,
+                  });
                 } finally {
                   setPending(false);
                 }

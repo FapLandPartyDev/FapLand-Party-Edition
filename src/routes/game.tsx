@@ -1,4 +1,7 @@
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { msg } from "@lingui/core/macro";
+import { i18n } from "../i18n";
+import { drawPlaylistSources } from "../game/heroSources";
+import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
 import { useLingui } from "@lingui/react/macro";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { z } from "zod";
@@ -412,7 +415,35 @@ export const Route = createFileRoute("/game")({
       }
     }
 
+    const historyKey = `playlist.sourceDraw.${effectivePlaylist.id}`;
+    const board = effectivePlaylist.config.boardConfig;
+    let sourceDraw;
+    if (!savedSnapshot && board.mode === "linear" && board.heroSources) {
+      let history;
+      try {
+        history = z
+          .object({
+            previous: z.array(z.string()),
+            remaining: z.record(z.string(), z.array(z.string())),
+          })
+          .parse(JSON.parse(localStorage.getItem(historyKey) ?? "null"));
+      } catch {
+        // First run, unavailable storage or invalidated history.
+      }
+      try {
+        sourceDraw = drawPlaylistSources(board, installedRounds, Math.random, history);
+      } catch {
+        throw redirect({
+          to: "/single-player-setup",
+          search: {
+            notice: i18n._(msg`A source has no matching rounds. Check Sources in Playlist Workshop.`),
+          },
+        });
+      }
+    }
     return {
+      historyKey,
+      sourceDraw,
       installedRounds,
       initialHighscore: initialHighscoreResult.highscore,
       initialHighscoreCheatMode: initialHighscoreResult.highscoreCheatMode,
@@ -447,6 +478,8 @@ export const Route = createFileRoute("/game")({
 function GameRoute() {
   const { t } = useLingui();
   const {
+    historyKey,
+    sourceDraw,
     installedRounds,
     initialHighscore,
     economyOverrides,
@@ -534,8 +567,16 @@ function GameRoute() {
   const [baseConfig] = useState<GameConfig>(
     () =>
       savedSnapshot?.gameState.config ??
-      toGameConfigFromPlaylist(activePlaylist.config, installedRounds)
+      toGameConfigFromPlaylist(activePlaylist.config, installedRounds, Math.random, sourceDraw)
   );
+  useEffect(() => {
+    if (!sourceDraw || isMapEditorTestRun) return;
+    try {
+      localStorage.setItem(historyKey, JSON.stringify(sourceDraw));
+    } catch {
+      // The current board still enforces exhaustion within this run.
+    }
+  }, [historyKey, sourceDraw, isMapEditorTestRun]);
   const config = useMemo(() => {
     const runtimeGraph =
       mapEditorTestStartNodeId &&
@@ -607,9 +648,23 @@ function GameRoute() {
     [activePlaylist.config]
   );
   const launchDurationLabel = useMemo(() => {
+    if (
+      activePlaylist.config.boardConfig.mode === "linear" &&
+      activePlaylist.config.boardConfig.heroSources?.length
+    ) {
+      const byId = new Map<string, InstalledRound>(
+        installedRounds.map((round: InstalledRound) => [round.id, round])
+      );
+      return formatDurationLabel(
+        baseConfig.board.reduce((sum, field) => {
+          const round = field.fixedRoundId && byId.get(field.fixedRoundId);
+          return round ? sum + getRoundDurationSec(round) : sum;
+        }, 0)
+      );
+    }
     const durationSec = estimatePlaylistDurationSec(activePlaylist.config, installedRounds);
     return durationSec === null ? "Endless" : formatDurationLabel(durationSec);
-  }, [activePlaylist.config, installedRounds]);
+  }, [activePlaylist.config, installedRounds, baseConfig]);
 
   useEffect(() => {
     if (!showLaunchTransition || !boardReady) return;

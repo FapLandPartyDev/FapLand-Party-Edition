@@ -258,7 +258,8 @@ vi.mock("../features/map-editor/testSession", async () => {
   return actual;
 });
 
-vi.mock("../game/playlistResolution", () => ({
+vi.mock("../game/playlistResolution", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../game/playlistResolution")>()),
   analyzePlaylistResolution: vi.fn(() => ({
     issues: [],
     counts: { missing: 0, suggested: 0, exact: 0 },
@@ -788,6 +789,192 @@ describe("PlaylistWorkshopRoute", () => {
     expect(mocks.playlists.update.mock.calls[0]?.[0]?.config.boardConfig.normalRoundOrder).toEqual([
       unresolved,
     ]);
+  });
+
+  it("keeps both drafts when switching modes and saves just the concrete queue", async () => {
+    const playlist = makeLinearPlaylist("linear-playlist", "Linear Playlist");
+    const round = {
+      ...makeRound("r", "Orbit", { difficulty: 3 }),
+      heroId: "h",
+      hero: { id: "h", name: "Nova" },
+      resources: [{ phash: null }],
+    };
+    playlist.config.boardConfig.normalRoundOrder = [buildRoundRef(round)];
+    mocks.loaderData = {
+      installedRounds: [round],
+      availablePlaylists: [playlist],
+      activePlaylist: playlist,
+    };
+    mocks.playlists.list.mockResolvedValue([playlist]);
+    mocks.playlists.getActive.mockResolvedValue(playlist);
+    await openLinearPlaylistAndSection("Linear Playlist", "Rounds");
+    const switchMode = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+    expect(screen.getByRole("button", { name: "Concrete rounds", pressed: true })).toBeDefined();
+    switchMode("Sources");
+    expect(screen.queryByText("Selected Rounds")).toBeNull();
+    switchMode("Add source Nova");
+    switchMode("Concrete rounds");
+    expect(screen.queryByText("Run order")).toBeNull();
+    expect(screen.getByText("Selected: 1")).toBeDefined();
+    switchMode("Sources");
+    expect(screen.getByRole("button", { name: "Remove source" })).toBeDefined();
+    switchMode("Remove source");
+    expect(screen.getByRole("button", { name: "Sources", pressed: true })).toBeDefined();
+    switchMode("💾 Save");
+    expect(mocks.playlists.update).not.toHaveBeenCalled();
+    await waitFor(() =>
+      expect((screen.getByRole("button", { name: "💾 Save" }) as HTMLButtonElement).disabled).toBe(
+        false
+      )
+    );
+    switchMode("Concrete rounds");
+    switchMode("💾 Save");
+    await waitFor(() => expect(mocks.playlists.update).toHaveBeenCalledTimes(1));
+    const board = mocks.playlists.update.mock.calls[0][0].config.boardConfig;
+    expect(board.heroSources).toBeUndefined();
+    expect(board.normalRoundOrder).toEqual([buildRoundRef(round)]);
+  });
+
+  it("opens a new Sources playlist directly in the source editor", async () => {
+    mocks.loaderData = { installedRounds: [], availablePlaylists: [], activePlaylist: null };
+    mocks.playlists.create.mockImplementationOnce(async ({ name, config }) => {
+      const created = { ...makeLinearPlaylist("new-sources", name), config };
+      mocks.playlists.list.mockResolvedValue([created]);
+      mocks.playlists.getActive.mockResolvedValue(created);
+      return created;
+    });
+    render(<Component />);
+    fireEvent.click(screen.getByRole("button", { name: "Create Playlist" }));
+    fireEvent.click(screen.getByRole("button", { name: "Sources" }));
+    fireEvent.click(screen.getByRole("button", { name: "Create" }));
+    expect(await screen.findByText("Drop sources here")).toBeDefined();
+    expect(screen.getByRole("button", { name: "Sources", pressed: true })).toBeDefined();
+    expect(mocks.playlists.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        config: expect.objectContaining({
+          boardConfig: expect.objectContaining({ heroSources: [], normalRoundOrder: [] }),
+        }),
+      })
+    );
+  });
+
+  it("edits board stages and checkpoint positions in Sources and Session", async () => {
+    const playlist = makeLinearPlaylist("stages", "Stage editor");
+    playlist.config.boardConfig.totalIndices = 100;
+    playlist.config.boardConfig.safePointIndices = [25, 50, 75];
+    const rounds = [1, 2, 3, 4, 5].map((difficulty) => ({
+      ...makeRound(String(difficulty), "Pick " + difficulty, { difficulty }),
+      heroId: "hero",
+      hero: { id: "hero", name: "Nova" },
+      resources: [{ phash: null }],
+    }));
+    mocks.loaderData = {
+      installedRounds: rounds,
+      availablePlaylists: [playlist],
+      activePlaylist: playlist,
+    };
+    mocks.playlists.list.mockResolvedValue([playlist]);
+    mocks.playlists.getActive.mockResolvedValue(playlist);
+    await openLinearPlaylistAndSection("Stage editor", "Rounds");
+    fireEvent.click(screen.getByRole("button", { name: "Sources" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add source Nova" }));
+    expect(screen.getByText("1–24")).toBeDefined();
+    expect(screen.getByText("26–49")).toBeDefined();
+    expect(screen.getAllByLabelText("Min")).toHaveLength(4);
+    fireEvent.click(screen.getByRole("button", { name: "Add stage" }));
+    expect(screen.getAllByLabelText("Min")).toHaveLength(5);
+    fireEvent.click(screen.getByRole("button", { name: "Remove stage 5" }));
+    expect(screen.getByText("76–100")).toBeDefined();
+    const checkpoint = screen.getByLabelText("Checkpoint after stage 1");
+    fireEvent.change(checkpoint, { target: { value: "20" } });
+    fireEvent.blur(checkpoint);
+    expect(screen.getByText("1–19")).toBeDefined();
+    expect(screen.getByText("21–49")).toBeDefined();
+    fireEvent.change(within(screen.getByRole("group", { name: "Stage 2" })).getByLabelText("Max"), {
+      target: { value: "4" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Preview draw" }));
+    expect(screen.getByText("Checkpoint 20")).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: "Split stage 2" }));
+    expect(screen.getByText("21–34")).toBeDefined();
+    expect(screen.getByText("36–49")).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: "Remove stage 3" }));
+    const cards = screen.getAllByRole("group", { name: /^Stage [1-4]$/ });
+    cards.forEach((card, i) => {
+      vi.spyOn(card, "getBoundingClientRect").mockReturnValue(new DOMRect(i * 150, 0, 140, 180));
+    });
+    const handle = within(cards[3]).getByRole("button", { name: /Drag to reorder/ });
+    handle.focus();
+    fireEvent.keyDown(handle, { code: "Space" });
+    await waitFor(() => expect(handle.getAttribute("aria-pressed")).toBe("true"));
+    fireEvent.keyDown(document, { code: "ArrowLeft" });
+    fireEvent.keyDown(document, { code: "Space" });
+    await waitFor(() => expect(screen.getByText("51–75")).toBeDefined());
+    clickSidebarSection("Session");
+    expect(screen.getByText("21–49")).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: "💾 Save" }));
+    await waitFor(() => expect(mocks.playlists.update).toHaveBeenCalledTimes(1));
+    const board = mocks.playlists.update.mock.calls[0][0].config.boardConfig;
+    expect(board.safePointIndices).toEqual([20, 50, 76]);
+    expect(board.difficultySections[2].minDifficulty).toBe(4);
+    expect(board.difficultySections[1]).toEqual({
+      startIndex: 21,
+      endIndex: 49,
+      minDifficulty: 2,
+      maxDifficulty: 4,
+    });
+    expect(board.heroSources[0]).not.toHaveProperty("minDifficulty");
+  });
+
+  it("drags a hero into Sources, pins a round and saves a per-run recipe", async () => {
+    const playlist = makeLinearPlaylist("linear-playlist", "Linear Playlist");
+    const rounds = [2, 3].map((difficulty) => ({
+      ...makeRound(String(difficulty), "Pick " + difficulty, { difficulty }),
+      heroId: "hero",
+      hero: { id: "hero", name: "Collection" },
+      resources: [{ phash: null }],
+    }));
+    mocks.loaderData = {
+      installedRounds: rounds,
+      availablePlaylists: [playlist],
+      activePlaylist: playlist,
+    };
+    mocks.playlists.list.mockResolvedValue([playlist]);
+    mocks.playlists.getActive.mockResolvedValue(playlist);
+    await openLinearPlaylistAndSection("Linear Playlist", "Rounds");
+    fireEvent.click(screen.getByRole("button", { name: "Sources" }));
+    const dataTransfer = { setData: vi.fn() };
+    fireEvent.dragStart(screen.getByRole("button", { name: "Add source Collection" }), {
+      dataTransfer,
+    });
+    const target = screen.getByText("Drop sources here");
+    fireEvent.dragOver(target, { dataTransfer });
+    fireEvent.drop(target, { dataTransfer });
+    fireEvent.click(screen.getByText("Choose specific rounds"));
+    fireEvent.click(screen.getByRole("checkbox", { name: /Pick 3/ }));
+    fireEvent.change(screen.getByLabelText("Min"), { target: { value: "4" } });
+    expect(screen.getByText("No matching rounds")).toBeDefined();
+    fireEvent.change(screen.getByLabelText("Min"), { target: { value: "2" } });
+    fireEvent.click(screen.getByText("Add individual rounds"));
+    const individual = screen.getByRole("button", { name: "Pin round Pick 2" });
+    fireEvent.click(individual);
+    fireEvent.click(screen.getAllByRole("button", { name: "Move source up" })[1]);
+    fireEvent.click(screen.getByRole("button", { name: "Preview draw" }));
+    expect(screen.getByText(/Sample only/)).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: "💾 Save" }));
+    await waitFor(() => expect(mocks.playlists.update).toHaveBeenCalledTimes(1));
+    expect(mocks.playlists.update.mock.calls[0]?.[0]?.config.boardConfig).toMatchObject({
+      normalRoundOrder: [],
+      difficultySections: [{ startIndex: 1, endIndex: 10, minDifficulty: 2, maxDifficulty: 5 }],
+      heroSources: [
+        { heroId: "hero", specific: true, roundRefs: [{ idHint: "2" }] },
+        {
+          heroId: "hero",
+          specific: true,
+          roundRefs: [{ idHint: "3" }],
+        },
+      ],
+    });
   });
 
   it("discards stale hero-round references when the normal queue is intentionally cleared", async () => {

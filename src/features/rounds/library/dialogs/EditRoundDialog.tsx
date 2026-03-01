@@ -1,3 +1,4 @@
+import { BeatSyncDialog } from "./BeatSyncDialog";
 import { useState } from "react";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { GameDropdown } from "@/components/ui/GameDropdown";
@@ -27,7 +28,37 @@ export function EditRoundDialog({
   const { t } = useLingui();
   const { showToast } = useToast();
   const [isAutoDifficultyLoading, setIsAutoDifficultyLoading] = useState(false);
+  const offset = draft.funscriptOffsetMs;
+  const discardSync = {
+    sync: undefined,
+    funscriptOffsetMs: draft.sync?.previousOffset ?? draft.funscriptOffsetMs,
+  };
   const set = (patch: Partial<RoundEditDraft>) => onChange((prev) => ({ ...prev, ...patch }));
+  const [syncing, setSyncing] = useState(false);
+  const localVideo = draft.videoUri?.match(/^(app:\/\/media\/|file:)/)?.input;
+  if (syncing && localVideo && draft.funscriptUri)
+    return (
+      <BeatSyncDialog
+        videoUri={localVideo}
+        uri={draft.funscriptUri}
+        inverted={draft.invertFunscript}
+        offset={draft.funscriptOffsetMs}
+        onClose={() => setSyncing(false)}
+        onApply={(anchors, clearOffset) => {
+          set({
+            funscriptOffsetMs: clearOffset ? "0" : draft.funscriptOffsetMs,
+            sync: {
+              inverted: draft.invertFunscript,
+              previousOffset:
+                draft.sync?.previousOffset ?? (clearOffset ? draft.funscriptOffsetMs : undefined),
+              uri: draft.funscriptUri!,
+              anchors,
+            },
+          });
+          setSyncing(false);
+        }}
+      />
+    );
 
   return (
     <Modal
@@ -39,6 +70,20 @@ export function EditRoundDialog({
       destructiveActionLabel={disabled ? t`Deleting...` : t`Delete Round`}
       onDestructiveAction={onDestructiveAction}
     >
+      {draft.sync && draft.sync.uri === draft.funscriptUri && (
+        <div
+          role="status"
+          className="mb-3 rounded-xl bg-emerald-500/10 p-3 text-sm text-emerald-100"
+        >
+          <Trans>
+            Beat sync ready. Save Round to attach a corrected copy. Your original stays unchanged.
+          </Trans>{" "}
+          {draft.sync.previousOffset !== undefined && t`Funscript Offset: ${offset} ms.`}{" "}
+          <button type="button" className="underline" onClick={() => set(discardSync)}>
+            <Trans>Undo sync</Trans>
+          </button>
+        </div>
+      )}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <ModalField label={t`Name`}>
           <input
@@ -158,15 +203,24 @@ export function EditRoundDialog({
               )}
             </div>
             <div>
-              <label className="mb-1 block text-xs uppercase tracking-[0.18em] text-zinc-500">
+              <label
+                htmlFor="round-offset"
+                className="mb-1 block text-xs uppercase tracking-[0.18em] text-zinc-500"
+              >
                 <Trans>Funscript Offset (ms)</Trans>
               </label>
               <input
+                id="round-offset"
                 value={draft.funscriptOffsetMs}
                 disabled={disabled || !draft.resourceId}
                 inputMode="numeric"
                 placeholder="0"
-                onChange={(e) => set({ funscriptOffsetMs: e.target.value })}
+                onChange={(e) =>
+                  set({
+                    funscriptOffsetMs: e.target.value,
+                    sync: draft.sync ? { ...draft.sync, previousOffset: undefined } : undefined,
+                  })
+                }
                 className={modalInputClass}
               />
             </div>
@@ -175,11 +229,11 @@ export function EditRoundDialog({
                 type="checkbox"
                 checked={draft.invertFunscript}
                 disabled={disabled || !draft.resourceId || !draft.funscriptUri}
-                onChange={(e) => set({ invertFunscript: e.target.checked })}
+                onChange={(e) => set({ ...discardSync, invertFunscript: e.target.checked })}
                 className="h-4 w-4 rounded border-violet-300/40 bg-black/45 text-violet-400 focus:ring-violet-400/60 disabled:cursor-not-allowed disabled:opacity-50"
               />
               <span className="text-sm text-zinc-300">
-                <Trans>Invert funscript (flip all positions)</Trans>
+                {t`Invert funscript (flip all positions)`}
               </span>
             </label>
             <div className="flex flex-wrap gap-2">
@@ -187,14 +241,13 @@ export function EditRoundDialog({
                 type="button"
                 disabled={disabled || !draft.resourceId}
                 onClick={() => {
-                  void window.electronAPI.dialog
-                    .selectConverterFunscriptFile()
-                    .then((filePath) => {
-                      if (!filePath) return;
-                      set({
-                        funscriptUri: window.electronAPI.file.convertFileSrc(filePath),
-                      });
+                  void window.electronAPI.dialog.selectConverterFunscriptFile().then((filePath) => {
+                    if (!filePath) return;
+                    set({
+                      ...discardSync,
+                      funscriptUri: window.electronAPI.file.convertFileSrc(filePath),
                     });
+                  });
                 }}
                 className="rounded-xl border border-cyan-300/35 bg-cyan-500/12 px-3 py-2 text-xs uppercase tracking-[0.18em] text-cyan-100 transition-all duration-200 hover:border-cyan-200/75 hover:bg-cyan-500/24 disabled:cursor-not-allowed disabled:opacity-50"
               >
@@ -203,7 +256,7 @@ export function EditRoundDialog({
               <button
                 type="button"
                 disabled={disabled || !draft.resourceId || !draft.funscriptUri}
-                onClick={() => set({ funscriptUri: null })}
+                onClick={() => set({ ...discardSync, funscriptUri: null })}
                 className="rounded-xl border border-orange-300/35 bg-orange-500/12 px-3 py-2 text-xs uppercase tracking-[0.18em] text-orange-100 transition-all duration-200 hover:border-orange-200/75 hover:bg-orange-500/24 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <Trans>Detach Funscript</Trans>
@@ -216,6 +269,22 @@ export function EditRoundDialog({
               >
                 <Trans>Search EroScripts</Trans>
               </button>
+              {draft.resourceId &&
+                draft.funscriptUri &&
+                (localVideo ? (
+                  <button
+                    type="button"
+                    disabled={disabled}
+                    className="rounded-lg border border-violet-300/40 bg-violet-400/15 px-3 py-2 text-sm text-violet-100 hover:bg-violet-400/30 disabled:opacity-50"
+                    onClick={() => setSyncing(true)}
+                  >
+                    <Trans>Sync to beat indicator</Trans>
+                  </button>
+                ) : (
+                  <span className="text-xs text-zinc-400">
+                    <Trans>Beat sync requires a local video.</Trans>
+                  </span>
+                ))}
             </div>
             {!draft.resourceId && (
               <p className="text-xs text-zinc-500">
@@ -235,9 +304,7 @@ export function EditRoundDialog({
               onChange={(e) => set({ excludeFromRandom: e.target.checked })}
               className="h-4 w-4 rounded border-violet-300/40 bg-black/45 text-violet-400 focus:ring-violet-400/60"
             />
-            <span className="text-sm text-zinc-300">
-              <Trans>Exclude from random round selection</Trans>
-            </span>
+            <span className="text-sm text-zinc-300">{t`Exclude from random round selection`}</span>
           </label>
           <p className="mt-1 text-xs text-zinc-500">
             <Trans>

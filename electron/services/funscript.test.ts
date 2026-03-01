@@ -14,6 +14,7 @@ vi.mock("./storagePaths", () => ({
 
 import {
   convertFunscriptUriToManagedHardMode,
+  saveSyncedScript,
   convertLegacyFunscriptToHardMode,
   convertLocalFunscriptToManagedHardMode,
   getHardModeAttachmentRevert,
@@ -234,6 +235,32 @@ describe("convertLocalFunscriptToManagedHardMode", () => {
   afterEach(async () => {
     vi.restoreAllMocks();
     await fs.rm(temporaryRoot, { recursive: true, force: true });
+  });
+
+  it("writes retimed actions to a separate file and preserves metadata", async () => {
+    const sourcePath = path.join(temporaryRoot, "source.funscript");
+    const source = JSON.stringify({
+      version: "1",
+      actions: [
+        { at: 100, pos: 0, tag: "start" },
+        { at: 500, pos: 100 },
+        { at: 900, pos: 0 },
+      ],
+    });
+    await fs.writeFile(sourcePath, source);
+    const uri = await saveSyncedScript(toLocalMediaUri(sourcePath), [
+      { at: 100, shift: -20 },
+      { at: 900, shift: 100 },
+    ]);
+    expect(await fs.readFile(sourcePath, "utf8")).toBe(source);
+    expect(JSON.parse(await fs.readFile(fromLocalMediaUri(uri)!, "utf8"))).toEqual({
+      version: "1",
+      actions: [
+        { at: 80, pos: 0, tag: "start" },
+        { at: 540, pos: 100 },
+        { at: 1000, pos: 0 },
+      ],
+    });
   });
 
   it("creates and reuses deterministic managed output without changing the source", async () => {

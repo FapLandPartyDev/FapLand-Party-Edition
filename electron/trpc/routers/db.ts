@@ -1,3 +1,7 @@
+import { scanBeatWindow } from "../../services/beatSync";
+import { resolvePhashBinaries } from "../../services/phash/binaries";
+import { fromLocalMediaUri } from "../../services/localMedia";
+import { saveSyncedScript } from "../../services/funscript";
 import { TRPCError } from "@trpc/server";
 import crypto from "node:crypto";
 import fs from "node:fs/promises";
@@ -547,6 +551,7 @@ function toInstalledRoundCatalogEntry(entry: {
   };
 }
 
+const beatScans = new Map<string, AbortController>();
 export const dbRouter = router({
   replaceRoundMedia: publicProcedure
     .input(ZReplaceRoundMedia)
@@ -2074,6 +2079,16 @@ export const dbRouter = router({
         startTime: z.number().int().min(0).optional().nullable(),
         endTime: z.number().int().min(0).optional().nullable(),
         funscriptUri: z.string().trim().min(1).optional().nullable(),
+        syncAnchors: z
+          .array(
+            z.object({
+              at: z.number().int().nonnegative(),
+              shift: z.number().int().min(-250).max(250),
+            })
+          )
+          .min(1)
+          .max(9)
+          .optional(),
         funscriptOffsetMs: z.number().int().optional().nullable(),
         invertFunscript: z.boolean().optional(),
         type: ZRoundType,
@@ -2118,13 +2133,23 @@ export const dbRouter = router({
           });
         }
 
-        await db
-          .update(resource)
-          .set({
-            funscriptUri: input.funscriptUri?.trim() || null,
-            updatedAt: new Date(),
-          })
-          .where(eq(resource.id, primaryResource.id));
+        const copy =
+          input.syncAnchors && input.funscriptUri
+            ? await saveSyncedScript(input.funscriptUri, input.syncAnchors)
+            : null;
+        try {
+          await db
+            .update(resource)
+            .set({
+              funscriptUri: copy ?? (input.funscriptUri?.trim() || null),
+              updatedAt: new Date(),
+            })
+            .where(eq(resource.id, primaryResource.id));
+        } catch (error) {
+          const file = copy && fromLocalMediaUri(copy);
+          if (file) await fs.rm(file, { force: true }).catch(() => undefined);
+          throw error;
+        }
       }
 
       if (input.funscriptOffsetMs !== undefined) {
@@ -2274,6 +2299,43 @@ export const dbRouter = router({
 
       return { updatedCount };
     }),
+
+  scanBeatWindow: publicProcedure
+    .input(
+      z.object({
+        scanId: z.string().uuid(),
+        videoUri: z.string(),
+        start: z.number().int().nonnegative(),
+        duration: z.number().int().min(1).max(12000),
+        box: z.object({
+          x: z.number().min(0).max(1),
+          y: z.number().min(0).max(1),
+          size: z.number().min(0.01).max(0.2),
+        }),
+      })
+    )
+    .query(async ({ input }) => {
+      const controller = new AbortController();
+      beatScans.set(input.scanId, controller);
+      try {
+        const file = fromLocalMediaUri(input.videoUri);
+        if (!file || !(await fs.stat(file)).isFile()) throw new Error("Local video required");
+        const { ffmpegPath } = await resolvePhashBinaries();
+        return await scanBeatWindow(
+          ffmpegPath,
+          file,
+          input.start,
+          input.duration,
+          input.box,
+          controller.signal
+        );
+      } finally {
+        beatScans.delete(input.scanId);
+      }
+    }),
+  cancelBeatScan: publicProcedure.input(z.string().uuid()).mutation(({ input }) => {
+    beatScans.get(input)?.abort();
+  }),
 
   calculateDifficultyFromFunscript: publicProcedure
     .input(z.object({ funscriptUri: z.string() }))

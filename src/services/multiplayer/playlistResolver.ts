@@ -1,3 +1,4 @@
+import { drawPlaylistSources } from "../../game/heroSources";
 import type { InstalledRound } from "../db";
 import {
   analyzePlaylistResolution,
@@ -8,7 +9,7 @@ import {
   type PlaylistResolutionSuggestion,
 } from "../../game/playlistResolution";
 import { type PlaylistConfig, ZPlaylistConfig } from "../../game/playlistSchema";
-import { resolvePortableRoundRef } from "../../game/playlistRuntime";
+import { resolvePortableRoundRef, toPortableRoundRef } from "../../game/playlistRuntime";
 
 export type PlaylistConflictSuggestion = PlaylistResolutionSuggestion;
 
@@ -64,6 +65,22 @@ export function buildMultiplayerPlaylistSnapshot(
   installedRounds: InstalledRound[],
   metadata?: { name?: string | null }
 ): MultiplayerPlaylistSnapshot {
+  // Resolve sources once on the host. All clients receive the same portable order.
+  const board = config.boardConfig;
+  if (board.mode === "linear" && board.heroSources) {
+    const draw = drawPlaylistSources(board, installedRounds)!;
+    const byId = new Map(installedRounds.map((round) => [round.id, round]));
+    config = {
+      ...config,
+      boardConfig: {
+        ...board,
+        heroSources: undefined,
+        normalRoundRefsByIndex: {},
+        shuffleDifficultyBandRoundsOnRun: false,
+        normalRoundOrder: draw.previous.map((id) => toPortableRoundRef(byId.get(id)!)),
+      },
+    };
+  }
   const difficultyHintsByRefKey = collectPlaylistRefs(config).reduce<Record<string, number | null>>(
     (acc, entry) => {
       const resolved = resolvePortableRoundRef(entry.ref, installedRounds);

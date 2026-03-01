@@ -32,6 +32,7 @@ const mocks = vi.hoisted(() => {
       },
     });
   return {
+    scanBeatWindow: vi.fn(),
     handyStore: {
       subscribe: (listener: () => void) => {
         handyListeners.add(listener);
@@ -170,6 +171,10 @@ vi.mock("../../services/db", () => ({
 
 vi.mock("../../services/trpc", () => ({
   trpc: {
+    db: {
+      scanBeatWindow: { query: mocks.scanBeatWindow },
+      cancelBeatScan: { mutate: vi.fn(async () => {}) },
+    },
     store: {
       get: {
         query: vi.fn(async () => undefined),
@@ -423,6 +428,8 @@ function renderOverlay({
   roadPalette,
   roundControl,
   allowPausingDuringFinalCumRound = false,
+  onRequestCum,
+  onOpenOptions,
   onOptionsActionsChange,
   onDifficultyControlChange,
   onPlaybackTelemetry,
@@ -442,6 +449,8 @@ function renderOverlay({
   roadPalette?: RoadPalette;
   roundControl?: RoundVideoOverlayProps["roundControl"];
   allowPausingDuringFinalCumRound?: boolean;
+  onRequestCum?: RoundVideoOverlayProps["onRequestCum"];
+  onOpenOptions?: RoundVideoOverlayProps["onOpenOptions"];
   onOptionsActionsChange?: RoundVideoOverlayProps["onOptionsActionsChange"];
   onDifficultyControlChange?: RoundVideoOverlayProps["onDifficultyControlChange"];
   onPlaybackTelemetry?: RoundVideoOverlayProps["onPlaybackTelemetry"];
@@ -465,6 +474,8 @@ function renderOverlay({
       roadPalette={roadPalette}
       roundControl={roundControl}
       allowPausingDuringFinalCumRound={allowPausingDuringFinalCumRound}
+      onRequestCum={onRequestCum}
+      onOpenOptions={onOpenOptions}
       onOptionsActionsChange={onOptionsActionsChange}
       onDifficultyControlChange={onDifficultyControlChange}
       onPlaybackTelemetry={onPlaybackTelemetry}
@@ -1160,9 +1171,39 @@ describe("RoundVideoOverlay", () => {
     );
   });
 
+  function openMore() {
+    const more = screen.getByRole("button", { name: "More" });
+    if (more.getAttribute("aria-expanded") !== "true") fireEvent.click(more);
+    return more;
+  }
+
+  it("keeps primary controls visible and collapses More with Escape or a click outside", () => {
+    const { container } = renderOverlay({
+      onOpenOptions: vi.fn(),
+      onRequestCum: vi.fn(),
+      roundControl: { pauseCharges: 2, skipCharges: 1, onUsePause: vi.fn(), onUseSkip: vi.fn() },
+    });
+    for (const name of ["Pause 2", "Skip 1", "Cum (C)", "Haptics Menu", "More"]) {
+      expect(screen.getByRole("button", { name })).toBeTruthy();
+    }
+    expect(screen.queryByRole("button", { name: "Options" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Resync (R)" })).toBeNull();
+    const more = openMore();
+    const panel = document.getElementById(more.getAttribute("aria-controls")!)!;
+    expect(panel.hasAttribute("inert")).toBe(false);
+    screen.getByRole("button", { name: "Options" }).focus();
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(document.activeElement).toBe(more);
+    expect(panel.hasAttribute("inert")).toBe(true);
+    openMore();
+    fireEvent.pointerDown(container.querySelector("video")!);
+    expect(more.getAttribute("aria-expanded")).toBe("false");
+  });
+
   it("does not let Resync bypass a paid pause", async () => {
     const dock = await renderSyncedNormalRoundWithPause();
     dock.pause();
+    openMore();
     const resync = screen.getByRole("button", { name: "Resync (R)" }) as HTMLButtonElement;
     expect(resync.disabled).toBe(true);
 
@@ -1260,6 +1301,16 @@ describe("RoundVideoOverlay", () => {
       </ControllerProvider>
     );
   }
+
+  it("handles controller Back inside More and returns focus to the main row", () => {
+    renderPausableRound();
+    const more = openMore();
+    screen.getByRole("button", { name: "Bar Auto" }).focus();
+    // Backspace maps to the controller's secondary action.
+    fireEvent.keyDown(window, { key: "Backspace" });
+    expect(more.getAttribute("aria-expanded")).toBe("false");
+    expect(document.activeElement).toBe(more);
+  });
 
   it("wakes the hidden toolbar on controller Y without spending a pause", async () => {
     vi.useFakeTimers();
@@ -1398,6 +1449,7 @@ describe("RoundVideoOverlay", () => {
       />
     );
 
+    openMore();
     expect(screen.getByRole("button", { name: "Close" })).not.toBeNull();
     expect(screen.queryByRole("button", { name: /Pause/i })).toBeNull();
     expect(screen.queryByRole("button", { name: /Skip/i })).toBeNull();
@@ -2023,6 +2075,7 @@ describe("RoundVideoOverlay", () => {
     expect(mainVideo).not.toBeNull();
     primeVideoElement(mainVideo as HTMLVideoElement, { duration: 30, currentTime: 5 });
 
+    openMore();
     fireEvent.click(screen.getByRole("button", { name: "Test Intermediary (I)" }));
 
     await act(async () => {
@@ -2031,7 +2084,9 @@ describe("RoundVideoOverlay", () => {
     const intermediaryVideo = container.querySelector('video[src="/intermediary.mp4"]');
     expect(intermediaryVideo).not.toBeNull();
 
-    fireEvent.error(intermediaryVideo as HTMLVideoElement);
+    await act(async () => {
+      fireEvent.error(intermediaryVideo as HTMLVideoElement);
+    });
     fireEvent.click(screen.getByRole("button", { name: /Close/ }));
 
     await act(async () => {
@@ -2059,6 +2114,7 @@ describe("RoundVideoOverlay", () => {
     expect(mainVideo).not.toBeNull();
     primeVideoElement(mainVideo as HTMLVideoElement, { duration: 30, currentTime: 5 });
 
+    openMore();
     fireEvent.click(screen.getByRole("button", { name: "Test Intermediary (I)" }));
 
     await act(async () => {
@@ -2477,7 +2533,10 @@ describe("RoundVideoOverlay", () => {
       video.playbackRate = 1.25;
       vi.mocked(handyRuntime.sendHapticsSync).mockClear();
 
-      if (trigger === "button") fireEvent.click(screen.getByRole("button", { name: "Resync (R)" }));
+      if (trigger === "button") {
+        openMore();
+        fireEvent.click(screen.getByRole("button", { name: "Resync (R)" }));
+      }
       if (trigger === "keyboard") fireEvent.keyDown(window, { key: "r" });
 
       await waitFor(() => {
@@ -2488,7 +2547,7 @@ describe("RoundVideoOverlay", () => {
           1.25,
           "/video.mp4:main",
           actions,
-          { forceClockSync: true, forceTimeSync: true, timeFilter: null }
+          { forceClockSync: true, forceTimeSync: true, timeFilter: null, isCurrent: expect.any(Function) }
         );
       });
     }
@@ -3172,18 +3231,15 @@ describe("RoundVideoOverlay", () => {
       installedRounds: [createInstalledRound("round-1", "/script.funscript")],
     });
 
-    const video = await waitFor(() => {
-      const candidate = container.querySelector("video");
-      expect(candidate).not.toBeNull();
-      return candidate as HTMLVideoElement;
-    });
+    const video = container.querySelector("video")!;
     primeVideoElement(video, { duration: 30, currentTime: 0 });
 
     fireEvent.loadedMetadata(video);
 
-    await waitFor(() => {
-      expect(vi.mocked(handyRuntime.sendHapticsSync)).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(100);
     });
+    expect(vi.mocked(handyRuntime.sendHapticsSync)).toHaveBeenCalledTimes(1);
 
     fireEvent.click(screen.getByRole("button", { name: "Force Stop" }));
 
@@ -3192,7 +3248,7 @@ describe("RoundVideoOverlay", () => {
     });
 
     expect(mocks.handy.toggleManualStop).toHaveBeenCalledTimes(1);
-    expect(screen.getByText("TheHandy stopped manually.")).not.toBeNull();
+    expect(screen.getByText("Haptics stopped manually.")).not.toBeNull();
 
     act(() => {
       vi.advanceTimersByTime(500);
@@ -3591,6 +3647,7 @@ describe("RoundVideoOverlay", () => {
     fireEvent.loadedMetadata(mainVideo);
 
     mainTime.value = 12;
+    openMore();
     fireEvent.click(await screen.findByRole("button", { name: "Test Intermediary (I)" }));
 
     const intermediaryVideo = await waitFor(() => {
@@ -3646,6 +3703,7 @@ describe("RoundVideoOverlay", () => {
     });
 
     mainTime.value = 12;
+    openMore();
     fireEvent.click(await screen.findByRole("button", { name: "Test Intermediary (I)" }));
 
     const intermediaryVideo = await waitFor(() => {
@@ -3688,6 +3746,7 @@ describe("RoundVideoOverlay", () => {
     renderOverlay({ allowDebugRoundControls: true });
 
     expect(await screen.findByText("Segment: Main")).not.toBeNull();
+    openMore();
     expect(screen.queryByRole("button", { name: "Next Video" })).toBeNull();
   });
 
@@ -3711,6 +3770,7 @@ describe("RoundVideoOverlay", () => {
       onPlaybackTelemetry: vi.fn(),
     });
 
+    openMore();
     const nextButton = await screen.findByRole("button", { name: "Next Video" });
     expect(await screen.findByText("Losses 3")).not.toBeNull();
     expect((nextButton as HTMLButtonElement).disabled).toBe(false);
@@ -3726,6 +3786,7 @@ describe("RoundVideoOverlay", () => {
       expect(container.querySelector("video")?.getAttribute("src")).toBe("/main.mp4");
       expect(screen.getByText("Video queue: 2/2")).not.toBeNull();
     });
+    openMore();
     expect((screen.getByRole("button", { name: "Next Video" }) as HTMLButtonElement).disabled).toBe(
       true
     );
@@ -3746,6 +3807,7 @@ describe("RoundVideoOverlay", () => {
       onFinishRound,
     });
 
+    openMore();
     fireEvent.click(await screen.findByRole("button", { name: "Dev Skip (K)" }));
 
     await waitFor(() => {
@@ -4214,6 +4276,87 @@ describe("RoundVideoOverlay", () => {
     expect(secondComplete).not.toHaveBeenCalled();
   }, 10_000);
 
+  it.each([
+    { base: 75, saved: null, first: 10015, second: 17975 },
+    { base: -20, saved: -20, first: 9940, second: 17900 },
+    // A +25 ms manual nudge on a round saved at -20 ms stays in effect.
+    { base: 5, saved: -20, first: 9965, second: 17925 },
+    { base: -1920, saved: null, first: 8020, second: 16000 },
+  ])("tracks live beat drift with base $base and saved offset $saved", async ({base,saved,first,second}) => {
+    mocks.handy.connected = true;
+    mocks.handy.connectionKey = "conn-key";
+    mocks.handy.appApiKey = "app-key";
+    mocks.handy.offsetMs = base;
+    const actions = Array.from({ length: 200 }, (_, i) => ({
+      at: i * 250 + (i % 2 ? 0 : [0, 40, -60, 90, -20, 70, -80][(i / 2) % 7]),
+      pos: i % 2 ? 100 : 0,
+    }));
+    mocks.playback.loadFunscriptTimeline.mockResolvedValue({ actions });
+    mocks.playback.getFunscriptPositionAtMs.mockReturnValue(10);
+    const session = createAnyHapticsSession();
+    vi.mocked(handyRuntime.createHapticsSession).mockResolvedValue(session);
+    let shift = 60;
+    mocks.scanBeatWindow.mockImplementation(async ({ start, duration }) => ({
+      start,
+      end: start + duration,
+      hits: actions
+        .filter((a) => a.pos === 0 && a.at > start && a.at < start + duration)
+        .map((a) => a.at + shift),
+    }));
+    const videoUri = "app://media/%2Ftest.mp4";
+    const { container } = renderOverlay({
+      installedRounds: [createInstalledRound("round-1", "/test.funscript", { videoUri, funscriptOffsetMs: saved })],
+    });
+    const video = container.querySelector("video")!;
+    const time = primeVideoElement(video, { duration: 40 });
+    fireEvent.loadedMetadata(video);
+    await waitFor(() =>
+      expect(mocks.handy.setSyncStatus).toHaveBeenCalledWith({ synced: true, error: null })
+    );
+    Object.defineProperty(video, "readyState", { configurable: true, value: 4 });
+    Object.defineProperty(video, "paused", { configurable: true, value: false });
+    time.value = 10;
+    const syncedAt = async (ms: number) =>
+      waitFor(() =>
+        expect(handyRuntime.sendHapticsSync).toHaveBeenCalledWith(
+          expect.anything(),
+          session,
+          ms,
+          1,
+          videoUri + ":main",
+          actions,
+          expect.objectContaining({ forceTimeSync: true })
+        )
+      );
+    const more = openMore();
+    const syncButton = await screen.findByText("Sync to beat indicator");
+    const resync = container.querySelector('[data-controller-focus-id="round-overlay-resync"]');
+    expect(resync?.nextElementSibling?.contains(syncButton)).toBe(true);
+    expect(syncButton.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(syncButton);
+    expect(syncButton.getAttribute("aria-expanded")).toBe("true");
+    expect(more.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(screen.getByText("Start live sync"));
+    await syncedAt(first);
+    expect(time.value).toBe(10);
+    expect(mocks.scanBeatWindow).toHaveBeenCalledWith(
+      expect.objectContaining({ start: 4000, duration: 12000 })
+    );
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.queryByText("Stop and undo live sync")).toBeNull();
+    shift = 100;
+    time.value = 18;
+    fireEvent.timeUpdate(video);
+    await syncedAt(second);
+    expect(document.activeElement).toBe(more);
+    openMore();
+    fireEvent.click(await screen.findByTitle("Live sync · 100 ms later"));
+    fireEvent.click(screen.getByText("Stop and undo live sync"));
+    await syncedAt(18000 + base);
+    expect(time.value).toBe(18);
+    expect(mocks.db.updateResourceFunscriptOffset).not.toHaveBeenCalled();
+  });
+
   it("sets resource offset override when the active round has a saved funscript offset", async () => {
     const installedRound = createInstalledRound("round-1", "/test.funscript", {
       funscriptOffsetMs: 150,
@@ -4243,6 +4386,7 @@ describe("RoundVideoOverlay", () => {
   });
 
   it("saves offset to round via the save button and shows a success toast", async () => {
+    mocks.handy.connected = true;
     mocks.handy.offsetMs = 75;
     const installedRound = createInstalledRound("round-1", "/test.funscript", {
       funscriptOffsetMs: null,
