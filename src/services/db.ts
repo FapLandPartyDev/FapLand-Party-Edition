@@ -134,7 +134,9 @@ export const db = {
   },
   hero: {
     findMany: () => trpc.db.getHeroes.query(),
+    availability: (heroId: string) => trpc.db.getHeroAvailability.query({ heroId }),
     update: (input: {
+      availability?: { id: string; enabled: boolean }[];
       id: string;
       name: string;
       author?: string | null;

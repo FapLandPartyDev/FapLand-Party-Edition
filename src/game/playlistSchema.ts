@@ -1,6 +1,10 @@
 import * as z from "zod";
 import { ZAutomationLibrary } from "./automation/schema";
 
+export const ZPauseOverflow = z.object({
+  pauses: z.number().int().min(1).max(99),
+  skips: z.number().int().min(1).max(99),
+});
 export const CURRENT_PLAYLIST_VERSION = 4;
 export const PLAYLIST_FILE_FORMAT = "f-land.playlist";
 export const PLAYLIST_FILE_VERSION = 2;
@@ -733,6 +737,8 @@ const ZPlaylistConfigCurrent = z
     roundStartDelayMs: z.number().int().min(0).max(300000).default(20000),
     disableDiceAnimation: z.boolean().default(false),
     disableInterjectionsDuringCumRounds: z.boolean().default(true),
+    pauseOverflow: ZPauseOverflow.optional(),
+    excludeCumRounds: z.boolean().optional(),
     allowPausingDuringFinalCumRound: z.boolean().default(false),
     dice: z
       .object({

@@ -1,5 +1,16 @@
 # What's New
 
+## v0.6.40
+
+### Added
+
+- Turn on Pause overflow in the Playlist Workshop or Map Editor to earn skips from extra pauses. Set both limits and track your charges during playback. Direct skip rewards and skip perks are disabled in this mode.
+- Choose which cum rounds to exclude. Newly installed rounds join the pool automatically in exclusion mode.
+- Tag voices in batches and mute individual tags in Audio settings. You can still preview muted voices.
+- Disable individual cuts in Edit Hero without losing your edits. The editor lists affected playlists before you save.
+
+---
+
 ## v0.6.39
 
 ### Fixed

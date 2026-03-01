@@ -65,6 +65,8 @@ import {
   DEFAULT_MOANING_ENABLED,
   MOANING_ENABLED_KEY,
   MOANING_QUEUE_KEY,
+  MOANING_MUTED_TAGS_KEY,
+  playableVoices,
   normalizeMoaningQueue,
 } from "../constants/moaningSettings";
 import { Trans, useLingui } from "@lingui/react/macro";
@@ -85,12 +87,13 @@ const EMPTY_PROGRESS_BY_PLAYER_ID: MultiplayerLobbySnapshot["progressByPlayerId"
 
 async function getMoaningAvailability(): Promise<boolean> {
   try {
-    const [rawEnabled, rawQueue] = await Promise.all([
+    const [rawEnabled, rawQueue, muted] = await Promise.all([
       trpc.store.get.query({ key: MOANING_ENABLED_KEY }),
       trpc.store.get.query({ key: MOANING_QUEUE_KEY }),
+      trpc.store.get.query({ key: MOANING_MUTED_TAGS_KEY }),
     ]);
     const enabled = typeof rawEnabled === "boolean" ? rawEnabled : DEFAULT_MOANING_ENABLED;
-    return enabled && normalizeMoaningQueue(rawQueue).length > 0;
+    return enabled && playableVoices(normalizeMoaningQueue(rawQueue), muted).length > 0;
   } catch (error) {
     console.warn("Failed to read moaning availability from store", error);
     return false;

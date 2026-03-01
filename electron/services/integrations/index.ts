@@ -958,8 +958,28 @@ export function getExternalSyncStatus(): IntegrationSyncStatus {
   return getIntegrationSyncStatus();
 }
 
-export function getDisabledRoundIdSet(): Set<string> {
+const MANUAL_DISABLED_KEY = "library.disabledRoundIds";
+
+export function getManuallyDisabledRounds(): Set<string> {
+  const ids = getStore().get(MANUAL_DISABLED_KEY);
+  return new Set(Array.isArray(ids) ? ids.filter((id) => typeof id === "string") : []);
+}
+
+export function updateManualRoundAvailability(changes: { id: string; enabled: boolean }[]) {
+  const disabled = getManuallyDisabledRounds();
+  for (const { id, enabled } of changes) {
+    if (enabled) disabled.delete(id);
+    else disabled.add(id);
+  }
+  getStore().set(MANUAL_DISABLED_KEY, [...disabled]);
+}
+
+export function getSourceDisabledRoundIds() {
   return new Set(getDisabledRoundIds());
+}
+
+export function getDisabledRoundIdSet(): Set<string> {
+  return new Set([...getDisabledRoundIds(), ...getManuallyDisabledRounds()]);
 }
 
 export function createMediaUriResolver(

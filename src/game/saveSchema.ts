@@ -1,6 +1,6 @@
 import * as z from "zod";
 import { ZAutomationLibrary } from "./automation/schema";
-import { ZPlaylistConfig, ZPlaylistSaveMode } from "./playlistSchema";
+import { ZPauseOverflow, ZPlaylistConfig, ZPlaylistSaveMode } from "./playlistSchema";
 
 const ZGameEffect = z.discriminatedUnion("kind", [
   z.object({
@@ -222,6 +222,8 @@ export const ZGameConfig = z.object({
   roundStartDelayMs: z.number().int(),
   disableDiceAnimation: z.boolean().optional(),
   disableInterjectionsDuringCumRounds: z.boolean().optional().default(true),
+  pauseOverflow: ZPauseOverflow.optional(),
+  excludeCumRounds: z.boolean().optional(),
   allowPausingDuringFinalCumRound: z.boolean().optional().default(false),
   automations: ZAutomationLibrary.optional().default([]),
 });

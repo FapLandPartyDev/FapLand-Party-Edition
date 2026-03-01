@@ -1,3 +1,4 @@
+import { grantControl } from "../roundControls";
 import { getPerkById } from "../data/perks";
 import { adjustPlayerMoney, applyPerkByIdToPlayer, consumeAntiPerkById } from "../engine";
 import { showGlobalToast } from "../../components/ui/ToastHost";
@@ -78,27 +79,19 @@ function applyImmediateAction(
         },
       };
     case "player.grantPauseCharge":
+    case "player.grantSkipCharge": {
+      const player = currentPlayer(state);
       return {
-        state: withCurrentPlayer(state, (player) => ({
-          ...player,
-          roundControl: {
-            ...player.roundControl,
-            pauseCharges: Math.max(0, (player.roundControl?.pauseCharges ?? 0) + action.amount),
-            skipCharges: Math.max(0, player.roundControl?.skipCharges ?? 0),
-          },
-        })),
+        state: player
+          ? grantControl(
+              state,
+              player.id,
+              action.kind === "player.grantPauseCharge" ? "pause" : "skip",
+              action.amount
+            )
+          : state,
       };
-    case "player.grantSkipCharge":
-      return {
-        state: withCurrentPlayer(state, (player) => ({
-          ...player,
-          roundControl: {
-            ...player.roundControl,
-            pauseCharges: Math.max(0, player.roundControl?.pauseCharges ?? 0),
-            skipCharges: Math.max(0, (player.roundControl?.skipCharges ?? 0) + action.amount),
-          },
-        })),
-      };
+    }
     case "player.adjustMoney": {
       const player = currentPlayer(state);
       if (!player) return { state };

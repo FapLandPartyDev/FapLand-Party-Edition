@@ -245,6 +245,24 @@ describe("engine cum flow", () => {
     expect(state.queuedRound?.roundId).toBe("fallback-cum");
   });
 
+  it("never falls back to excluded rounds at an end node or Cum Point", () => {
+    const config = makeConfig();
+    config.board[1] = { id: "round-1", name: "End", kind: "end" };
+    config.excludeCumRounds = true;
+    config.singlePlayer.cumRoundIds = ["blocked"];
+    const blocked = makeInstalledRound("blocked", "Blocked");
+    const allowed = makeInstalledRound("allowed", "Allowed");
+    const initial = createInitialGameState(config);
+    expect(rollTurn(initial, [blocked], 1).sessionPhase).toBe("completed");
+    expect(rollTurn(initial, [blocked, allowed], 1).queuedRound?.roundId).toBe("allowed");
+    const point = {
+      ...initial,
+      pendingCumPointChoice: { playerId: "player-1", nodeId: "round-1" },
+    };
+    expect(acceptCumPoint(point, [blocked]).queuedRound).toBeNull();
+    expect(acceptCumPoint(point, [blocked, allowed]).queuedRound?.roundId).toBe("allowed");
+  });
+
   it("offers a configured Cum Point on a single-player safe-point landing", () => {
     const config = makeConfig();
     config.board[1] = {

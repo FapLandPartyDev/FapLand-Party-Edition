@@ -1,3 +1,4 @@
+import { grantControl, grantsSkip } from "./roundControls";
 import type { InstalledRound } from "../services/db";
 import { getPerkById, getSinglePlayerAntiPerkPool, getSinglePlayerPerkPool } from "./data/perks";
 import { resolvePerkRarity } from "./data/perkRarity";
@@ -435,25 +436,7 @@ function applyEffect(state: GameState, effect: GameEffect, sourcePlayerId: strin
   }
 
   if (effect.kind === "grantRoundControl") {
-    return {
-      ...state,
-      players: updatePlayer(state.players, sourcePlayerId, (player) => {
-        const controls = getRoundControl(player);
-        return {
-          ...player,
-          roundControl:
-            effect.control === "pause"
-              ? {
-                  ...controls,
-                  pauseCharges: controls.pauseCharges + Math.max(0, Math.floor(effect.amount)),
-                }
-              : {
-                  ...controls,
-                  skipCharges: controls.skipCharges + Math.max(0, Math.floor(effect.amount)),
-                },
-        };
-      }),
-    };
+    return grantControl(state, sourcePlayerId, effect.control, effect.amount);
   }
 
   if (effect.kind === "roundControlDelta") {
@@ -622,12 +605,20 @@ function applyPerkToPlayer(
   return finalState;
 }
 
-function queueCumRound(state: GameState, installedRounds: InstalledRound[]): GameState {
-  const selectedCumRounds = state.config.singlePlayer.cumRoundIds
-    .map((roundId) => getRoundById(installedRounds, roundId))
+export function eligibleCumRounds(state: GameState, rounds: InstalledRound[]) {
+  const ids = state.config.singlePlayer.cumRoundIds;
+  if (state.config.excludeCumRounds) {
+    const excluded = new Set(ids);
+    return getInstalledCumRounds(rounds).filter((round) => !excluded.has(round.id));
+  }
+  const selected = ids
+    .map((id) => getRoundById(rounds, id))
     .filter((round): round is InstalledRound => Boolean(round));
-  const fallbackCumRounds = getInstalledCumRounds(installedRounds);
-  const selectedRound = pickRandomEntry(selectedCumRounds) ?? pickRandomEntry(fallbackCumRounds);
+  return selected.length ? selected : getInstalledCumRounds(rounds);
+}
+
+function queueCumRound(state: GameState, installedRounds: InstalledRound[]): GameState {
+  const selectedRound = pickRandomEntry(eligibleCumRounds(state, installedRounds));
   if (!selectedRound) {
     return {
       ...state,
@@ -671,15 +662,12 @@ export function acceptCumPoint(
 ): GameState {
   const pending = state.pendingCumPointChoice;
   if (!pending || state.sessionPhase !== "normal") return state;
-  const selectedCumRounds = state.config.singlePlayer.cumRoundIds
-    .map((roundId) => getRoundById(installedRounds, roundId))
-    .filter((round): round is InstalledRound => Boolean(round));
-  const availableCumRounds =
-    selectedCumRounds.length > 0 ? selectedCumRounds : getInstalledCumRounds(installedRounds);
+  const availableCumRounds = eligibleCumRounds(state, installedRounds);
   const selectedRound = availableCumRounds[Math.floor(randomValue() * availableCumRounds.length)];
   if (!selectedRound) {
     return {
       ...state,
+      pendingCumPointChoice: null,
       log: ["Cum Point could not start because no Cum Round is available.", ...state.log].slice(
         0,
         40
@@ -785,12 +773,9 @@ export function triggerAutomaticAntiPerk(
   const triggerRoll = randoms?.antiPerkTriggerRoll ?? Math.random();
   if (triggerRoll >= state.antiPerkProbability) return { state, triggered: false };
 
-  const selectedAntiPerk = pickUniqueWeighted(
-    antiPool,
-    1,
-    getAutomaticAntiPerkRarityWeight,
-    [randoms?.antiPerkSelectionRoll ?? Math.random()]
-  )[0];
+  const selectedAntiPerk = pickUniqueWeighted(antiPool, 1, getAutomaticAntiPerkRarityWeight, [
+    randoms?.antiPerkSelectionRoll ?? Math.random(),
+  ])[0];
   if (!selectedAntiPerk) return { state, triggered: false };
 
   const target = state.players.find((player) => player.id === playerId);
@@ -1205,6 +1190,8 @@ function resolveFinalNodeLanding(
         };
       }
 
+      if (state.config.pauseOverflow && grantsSkip(configuredPerk))
+        return { ...state, controlNotice: { kind: "disabled" } };
       const isAntiPerk = configuredPerk.kind === "antiPerk";
       const applied = field.giftGuaranteedPerk
         ? grantPerkToInventory(state, player.id, configuredPerk)
@@ -1590,6 +1577,19 @@ export function createInitialGameState(
     progressionModifiers?: ProgressionModifiers;
   }
 ): GameState {
+  if (config.pauseOverflow) {
+    const allowed = (id: string) => {
+      const perk = getPerkById(id);
+      return !perk || !grantsSkip(perk);
+    };
+    config = {
+      ...config,
+      perkPool: {
+        enabledPerkIds: config.perkPool.enabledPerkIds.filter(allowed),
+        enabledAntiPerkIds: config.perkPool.enabledAntiPerkIds.filter(allowed),
+      },
+    };
+  }
   const initialHighscore = Math.max(0, options?.initialHighscore ?? 0);
   const progression = options?.progressionModifiers;
   const diceMin = clamp(config.dice.min + (progression?.diceMin ?? 0), 1, 20);
@@ -1622,7 +1622,7 @@ export function createInitialGameState(
           : perkId;
       if (!resolvedPerkId) return null;
       const perk = getPerkById(resolvedPerkId);
-      if (!perk) return null;
+      if (!perk || (config.pauseOverflow && grantsSkip(perk))) return null;
       return {
         itemId: `progression-${perkId}-${index}`,
         perkId: resolvedPerkId,
@@ -1710,8 +1710,13 @@ export function createInitialGameState(
         inventory: starterInventory,
         activePerkEffects: [],
         roundControl: {
-          pauseCharges: Math.max(0, Math.floor(progression?.startingPauseCharges ?? 0)),
-          skipCharges: Math.max(0, Math.floor(progression?.startingSkipCharges ?? 0)),
+          pauseCharges: Math.min(
+            config.pauseOverflow?.pauses ?? Infinity,
+            Math.max(0, Math.floor(progression?.startingPauseCharges ?? 0))
+          ),
+          skipCharges: config.pauseOverflow
+            ? 0
+            : Math.max(0, Math.floor(progression?.startingSkipCharges ?? 0)),
           pauseDurationMs: Math.max(1000, 15_000 + Math.floor(progression?.pauseDurationMs ?? 0)),
         },
         shieldRoundsRemaining: Math.max(0, Math.floor(progression?.shieldRounds ?? 0)),
@@ -2131,7 +2136,7 @@ export function completeRound(
   if (
     !hasExplicitEndNodes &&
     validOutgoingEdges.length === 0 &&
-    next.config.singlePlayer.cumRoundIds.length > 0 &&
+    (next.config.excludeCumRounds || next.config.singlePlayer.cumRoundIds.length > 0) &&
     !isEndlessMode(next)
   ) {
     next = startCumPhase(next, installedRounds);
@@ -2192,7 +2197,7 @@ export function selectPerk(
   const pending = state.pendingPerkSelection;
   if (!pending) return state;
   const selected = pending.options.find((option) => option.id === perkId);
-  if (!selected) return state;
+  if (!selected || (state.config.pauseOverflow && grantsSkip(selected))) return state;
   const buyer = state.players.find((player) => player.id === pending.playerId);
   if (!buyer) return state;
 
@@ -2267,6 +2272,8 @@ export function applyInventoryItemToSelf(
   if (!item || item.kind !== "perk") return state;
 
   const perk = getPerkById(item.perkId);
+  if (perk && state.config.pauseOverflow && grantsSkip(perk))
+    return { ...state, controlNotice: { kind: "disabled" } };
   if (!perk) {
     return {
       ...state,
@@ -2423,6 +2430,8 @@ export function applyPerkByIdToPlayer(
   if (!targetPlayer) return state;
 
   const perk = getPerkById(input.perkId);
+  if (perk && state.config.pauseOverflow && grantsSkip(perk))
+    return { ...state, controlNotice: { kind: "disabled" } };
   if (!perk) {
     return {
       ...state,

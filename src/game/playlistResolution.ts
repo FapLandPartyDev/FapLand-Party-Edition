@@ -263,7 +263,10 @@ function buildRefLabel(input: {
   return `Random pool "${input.poolName ?? "Unknown"}" option #${(input.index ?? 0) + 1}`;
 }
 
-export function collectPlaylistRefs(config: PlaylistConfig): PlaylistRefEntry[] {
+export function collectPlaylistRefs(
+  config: PlaylistConfig,
+  includeExclusions = false
+): PlaylistRefEntry[] {
   if (config.boardConfig.mode === "linear") {
     const normalOrder = config.boardConfig.normalRoundOrder.map((ref, index) => ({
       key: `linear.normalRoundOrder.${index}`,
@@ -285,7 +288,11 @@ export function collectPlaylistRefs(config: PlaylistConfig): PlaylistRefEntry[] 
       ref,
     }));
 
-    return [...normalOrder, ...normalByIndex, ...cumRefs];
+    return [
+      ...normalOrder,
+      ...normalByIndex,
+      ...(config.excludeCumRounds && !includeExclusions ? [] : cumRefs),
+    ];
   }
 
   if (config.boardConfig.mode === "endless") {
@@ -319,7 +326,11 @@ export function collectPlaylistRefs(config: PlaylistConfig): PlaylistRefEntry[] 
     ref,
   }));
 
-  return [...nodeRefs, ...poolRefs, ...cumRefs];
+  return [
+    ...nodeRefs,
+    ...poolRefs,
+    ...(config.excludeCumRounds && !includeExclusions ? [] : cumRefs),
+  ];
 }
 
 export function rankPlaylistResolutionSuggestions<T extends PlaylistResolutionRoundLike>(
@@ -368,7 +379,7 @@ export function analyzePlaylistResolution<T extends PlaylistResolutionRoundLike>
   installedRounds: ReadonlyArray<T>,
   options: AnalyzePlaylistResolutionOptions = {}
 ): PlaylistResolutionAnalysis {
-  const refs = collectPlaylistRefs(config);
+  const refs = collectPlaylistRefs(config, true);
   const exactMapping: Record<string, string> = {};
   const suggestedMapping: Record<string, string> = {};
   const issues: PlaylistResolutionIssue[] = [];
@@ -380,6 +391,8 @@ export function analyzePlaylistResolution<T extends PlaylistResolutionRoundLike>
       continue;
     }
 
+    // A missing exclusion is already satisfied. Never substitute an unrelated round.
+    if (config.excludeCumRounds && entry.key.includes(".cumRoundRefs.")) continue;
     const suggestions = rankPlaylistResolutionSuggestions(
       entry.ref,
       installedRounds,

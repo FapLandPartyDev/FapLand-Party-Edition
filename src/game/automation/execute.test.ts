@@ -100,6 +100,26 @@ function makeConfig(): GameConfig {
 }
 
 describe("automation.execute", () => {
+  it("converts only excess pauses and blocks direct skip automation", () => {
+    const config = makeConfig();
+    config.pauseOverflow = { pauses: 3, skips: 2 };
+    config.automations![0]!.actions = [
+      { id: "direct", action: { kind: "player.grantSkipCharge", amount: 2 } },
+      { id: "pauses", action: { kind: "player.grantPauseCharge", amount: 4 } },
+    ];
+    const queued = enqueueAutomationTestEvent(createInitialGameState(config), {
+      kind: "node.enter",
+      nodeId: "event-1",
+      playerId: "p1",
+    });
+    const result = runAutomationPass(queued);
+    expect(result.controlNotice).toEqual({ kind: "converted", count: 1, lost: 0 });
+    expect(result.players[0]?.roundControl).toMatchObject({
+      pauseCharges: 3,
+      skipCharges: 1,
+    });
+  });
+
   it("runs matching node enter rules", () => {
     const initial = createInitialGameState(makeConfig());
     const queued = enqueueAutomationTestEvent(initial, {

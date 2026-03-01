@@ -440,13 +440,7 @@ function renderOverlay({
   intermediaryReturnPauseSec?: number;
   onFinishRound?: (summary?: CompletedRoundSummary) => void;
   roadPalette?: RoadPalette;
-  roundControl?: {
-    pauseCharges: number;
-    skipCharges: number;
-    pauseDurationMs?: number;
-    onUsePause: () => void;
-    onUseSkip: () => void;
-  };
+  roundControl?: RoundVideoOverlayProps["roundControl"];
   allowPausingDuringFinalCumRound?: boolean;
   onOptionsActionsChange?: RoundVideoOverlayProps["onOptionsActionsChange"];
   onDifficultyControlChange?: RoundVideoOverlayProps["onDifficultyControlChange"];
@@ -1181,6 +1175,20 @@ describe("RoundVideoOverlay", () => {
     expect(screen.getAllByText("Resync is available when the pause ends.").length).toBeGreaterThan(
       0
     );
+  });
+
+  it("shows overflow caps alongside remaining charges", () => {
+    renderOverlay({
+      roundControl: {
+        pauseCharges: 3,
+        skipCharges: 0,
+        limits: { pauses: 4, skips: 1 },
+        onUsePause: vi.fn(),
+        onUseSkip: vi.fn(),
+      },
+    });
+    expect(screen.getByRole("button", { name: "Pause 3/4" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Skip 0/1" })).toBeTruthy();
   });
 
   it("only reveals the faded toolbar on the first click instead of spending a skip", async () => {

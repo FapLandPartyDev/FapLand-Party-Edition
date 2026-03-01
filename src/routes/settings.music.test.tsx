@@ -39,6 +39,8 @@ const mocks = vi.hoisted(() => {
       setLoopMode: vi.fn(async () => {}),
     },
     gameplayMoaning: {
+      setMutedTags: vi.fn(async () => {}),
+      setVoiceTags: vi.fn(async () => {}),
       enabled: true,
       queue: [
         { id: "moan-1", filePath: "/moans/one.mp3", name: "one.mp3" },
@@ -489,6 +491,29 @@ describe("Settings music section", () => {
     await waitFor(() => {
       expect(mocks.globalMusic.clearQueue).toHaveBeenCalled();
     });
+  });
+
+  it("tags multiple voices and mutes untagged voices", async () => {
+    render(<SettingsPage />);
+    fireEvent.click(screen.getAllByRole("button", { name: /Audio/ })[0]!);
+    fireEvent.click(screen.getByRole("button", { name: /Untagged/ }));
+    expect(mocks.gameplayMoaning.setMutedTags).toHaveBeenCalledWith([""]);
+    fireEvent.click(screen.getByLabelText("Select all"));
+    fireEvent.change(screen.getByLabelText("Tags for selected voices"), {
+      target: { value: ", , " },
+    });
+    expect(screen.getByRole("button", { name: "Add tags" }).hasAttribute("disabled")).toBe(true);
+    fireEvent.change(screen.getByLabelText("Tags for selected voices"), {
+      target: { value: "soft, laughing" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Add tags" }));
+    await waitFor(() =>
+      expect(mocks.gameplayMoaning.setVoiceTags).toHaveBeenCalledWith(
+        ["moan-1", "moan-2"],
+        ["soft", " laughing"],
+        false
+      )
+    );
   });
 
   it("confirms before clearing the moaning playlist", async () => {

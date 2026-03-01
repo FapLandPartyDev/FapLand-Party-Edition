@@ -200,6 +200,8 @@ export interface EditorGraphConfig {
   dice: PlaylistConfig["dice"];
   disableDiceAnimation: boolean;
   disableInterjectionsDuringCumRounds?: boolean;
+  pauseOverflow?: PlaylistConfig["pauseOverflow"];
+  excludeCumRounds?: boolean;
   allowPausingDuringFinalCumRound: boolean;
   saveMode: PlaylistConfig["saveMode"];
   requiredLevel?: number;

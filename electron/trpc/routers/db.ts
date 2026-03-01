@@ -22,6 +22,9 @@ import {
 import {
   createResourceUriResolver,
   getDisabledRoundIdSet,
+  getManuallyDisabledRounds,
+  getSourceDisabledRoundIds,
+  updateManualRoundAvailability,
   resolveResourceUris,
 } from "../../services/integrations";
 import { getStore, initStore } from "../../services/store";
@@ -1324,9 +1327,29 @@ export const dbRouter = router({
     return requestInstallScanAbort();
   }),
 
+  getHeroAvailability: publicProcedure
+    .input(z.object({ heroId: z.string() }))
+    .query(async ({ input }) => {
+      const rows = await getDb().query.round.findMany({
+        where: eq(round.heroId, input.heroId),
+        columns: { id: true, name: true, startTime: true, endTime: true },
+        with: { resources: { columns: { disabled: true } } },
+        orderBy: (round, { asc }) => [asc(round.startTime), asc(round.name)],
+      });
+      const disabled = getManuallyDisabledRounds();
+      const sourceDisabled = getSourceDisabledRoundIds();
+      return rows.map(({ resources, ...row }) => {
+        const locked =
+          sourceDisabled.has(row.id) ||
+          (resources.length > 0 && resources.every((resource) => resource.disabled));
+        return { ...row, locked, enabled: !locked && !disabled.has(row.id) };
+      });
+    }),
+
   updateHero: publicProcedure
     .input(
       z.object({
+        availability: z.array(z.object({ id: z.string(), enabled: z.boolean() })).optional(),
         id: z.string().min(1),
         name: z.string().trim().min(1),
         author: ZNullableText,
@@ -1368,6 +1391,14 @@ export const dbRouter = router({
         })
         .where(eq(hero.id, input.id))
         .returning();
+      if (input.availability?.length) {
+        const rows = await db.query.round.findMany({
+          where: eq(round.heroId, input.id),
+          columns: { id: true },
+        });
+        const ids = new Set(rows.map((row) => row.id));
+        updateManualRoundAvailability(input.availability.filter((change) => ids.has(change.id)));
+      }
       return { ...updated, tags: parseTagsJson(updated.tagsJson) };
     }),
 
@@ -3282,9 +3313,10 @@ export const dbRouter = router({
         endTimeMs: entry.endTime,
       });
       if (image) {
-        await db.update(round).set({ previewImage: image }).where(
-          and(eq(round.id, entry.id), isNull(round.previewImage))
-        );
+        await db
+          .update(round)
+          .set({ previewImage: image })
+          .where(and(eq(round.id, entry.id), isNull(round.previewImage)));
       }
       return image;
     }),

@@ -425,6 +425,8 @@ export type GameConfig = {
   roundStartDelayMs: number;
   disableDiceAnimation?: boolean;
   disableInterjectionsDuringCumRounds?: boolean;
+  pauseOverflow?: import("./playlistSchema").PlaylistConfig["pauseOverflow"];
+  excludeCumRounds?: boolean;
   allowPausingDuringFinalCumRound?: boolean;
   playlistMusic?: PlaylistMusicConfig;
   automations?: AutomationRuleRuntime[];
@@ -558,6 +560,8 @@ export type GameState = {
   automationRuleOverrides: Record<string, { enabled?: boolean; cooldownMs?: number }>;
   restTimerPaused: boolean;
   restTimerRemainingMsOverride: number | null;
+  controlNotice?:
+    { kind: "disabled" | "full" } | { kind: "converted"; count: number; lost: number };
   log: string[];
   lastRoll: number | null;
   completionReason: GameCompletionReason | null;

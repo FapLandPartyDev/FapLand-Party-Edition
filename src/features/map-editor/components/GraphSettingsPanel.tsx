@@ -1,3 +1,7 @@
+import {
+  PauseOverflowSettings,
+  RoundPoolSettings,
+} from "../../../components/PlaylistControlSettings";
 import React from "react";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { playHoverSound } from "../../../utils/audio";
@@ -13,6 +17,11 @@ import type { GraphRoadPalette } from "../../../game/playlistSchema";
 import { CustomPaletteManager } from "./CustomPaletteManager";
 
 interface GraphSettingsPanelProps {
+  pauseOverflow?: EditorGraphConfig["pauseOverflow"];
+  excludeCumRounds?: boolean;
+  onChangeRules: (
+    patch: Partial<Pick<EditorGraphConfig, "pauseOverflow" | "excludeCumRounds" | "cumRoundRefs">>
+  ) => void;
   perkSelection: EditorGraphConfig["perkSelection"];
   perkPool: EditorGraphConfig["perkPool"];
   probabilityScaling: EditorGraphConfig["probabilityScaling"];
@@ -215,6 +224,9 @@ export const GraphSettingsPanel: React.FC<GraphSettingsPanelProps> = React.memo(
     probabilityScaling,
     intermediarySelection,
     disableInterjectionsDuringCumRounds,
+    pauseOverflow,
+    excludeCumRounds,
+    onChangeRules,
     allowPausingDuringFinalCumRound,
     resetIntermediaryProbabilityAfterTrigger,
     resetAntiPerkProbabilityAfterTrigger,
@@ -1301,6 +1313,10 @@ export const GraphSettingsPanel: React.FC<GraphSettingsPanelProps> = React.memo(
           </div>
         </div>
 
+        <PauseOverflowSettings
+          value={pauseOverflow}
+          onChange={(pauseOverflow) => onChangeRules({ pauseOverflow })}
+        />
         <div className="space-y-2 rounded-xl border border-zinc-700/40 bg-zinc-950/40 p-3">
           <div className="flex items-center justify-between gap-2">
             <div>
@@ -1308,7 +1324,7 @@ export const GraphSettingsPanel: React.FC<GraphSettingsPanelProps> = React.memo(
                 <Trans>Perks</Trans>
               </p>
               <p className="mt-1 text-[11px] text-zinc-600">
-                {t`${perkPool.enabledPerkIds.length}/${perkOptions.length} active`}
+                {t`${perkOptions.filter((perk) => perkPool.enabledPerkIds.includes(perk.id)).length}/${perkOptions.length} active`}
               </p>
             </div>
             <div className="flex gap-1.5">
@@ -1380,10 +1396,17 @@ export const GraphSettingsPanel: React.FC<GraphSettingsPanelProps> = React.memo(
             {abbreviateNsfwText(t`Cum Rounds`, sfwMode)}
           </p>
           <p className="mt-1 text-[11px] text-zinc-600">
-            <Trans>Landing on any end node queues these rounds in order.</Trans>
+            <Trans>One eligible round is chosen at random.</Trans>
           </p>
         </div>
 
+        <RoundPoolSettings
+          exclude={excludeCumRounds}
+          onChange={(excludeCumRounds) => onChangeRules({ excludeCumRounds })}
+          rounds={cumRounds}
+          selected={selectedCumRoundIdSet}
+          clear={() => onChangeRules({ cumRoundRefs: [] })}
+        />
         {/* ── Selected cum rounds ─────────────────── */}
         <div className="space-y-1.5">
           {cumRoundRefs.length === 0 && (
@@ -1408,22 +1431,26 @@ export const GraphSettingsPanel: React.FC<GraphSettingsPanelProps> = React.memo(
                   )}
                 </div>
                 <div className="flex flex-shrink-0 items-center gap-1">
-                  <button
-                    type="button"
-                    className="rounded border border-zinc-700/40 px-1.5 py-0.5 text-[10px] text-zinc-400 transition-colors hover:text-zinc-200 disabled:opacity-30"
-                    onClick={() => onMoveCumRound(roundId, -1)}
-                    disabled={index === 0}
-                  >
-                    ↑
-                  </button>
-                  <button
-                    type="button"
-                    className="rounded border border-zinc-700/40 px-1.5 py-0.5 text-[10px] text-zinc-400 transition-colors hover:text-zinc-200 disabled:opacity-30"
-                    onClick={() => onMoveCumRound(roundId, 1)}
-                    disabled={index === cumRoundRefs.length - 1}
-                  >
-                    ↓
-                  </button>
+                  {!excludeCumRounds && (
+                    <>
+                      <button
+                        type="button"
+                        className="rounded border border-zinc-700/40 px-1.5 py-0.5 text-[10px] text-zinc-400 transition-colors hover:text-zinc-200 disabled:opacity-30"
+                        onClick={() => onMoveCumRound(roundId, -1)}
+                        disabled={index === 0}
+                      >
+                        ↑
+                      </button>
+                      <button
+                        type="button"
+                        className="rounded border border-zinc-700/40 px-1.5 py-0.5 text-[10px] text-zinc-400 transition-colors hover:text-zinc-200 disabled:opacity-30"
+                        onClick={() => onMoveCumRound(roundId, 1)}
+                        disabled={index === cumRoundRefs.length - 1}
+                      >
+                        ↓
+                      </button>
+                    </>
+                  )}
                   <button
                     type="button"
                     className="rounded border border-rose-500/30 px-1.5 py-0.5 text-[10px] text-rose-300 transition-colors hover:bg-rose-500/10"
@@ -1461,12 +1488,19 @@ export const GraphSettingsPanel: React.FC<GraphSettingsPanelProps> = React.memo(
                     : "border-zinc-700/40 text-zinc-400 hover:border-zinc-600/50 hover:text-zinc-300"
                 }`}
                 onMouseEnter={playHoverSound}
+                aria-pressed={selected}
                 onClick={() => onToggleCumRound(round)}
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="truncate">{round.name}</span>
-                  <span className="flex-shrink-0 text-[10px] uppercase tracking-wide text-zinc-600">
-                    {selected ? "✓" : "+"}
+                  <span className="flex-shrink-0 text-[10px] uppercase tracking-wide text-zinc-300">
+                    {selected
+                      ? excludeCumRounds
+                        ? t`Excluded`
+                        : t`Included`
+                      : excludeCumRounds
+                        ? t`Allowed`
+                        : t`Include`}
                   </span>
                 </div>
               </button>

@@ -1,3 +1,5 @@
+import { PauseOverflowSettings, RoundPoolSettings } from "../components/PlaylistControlSettings";
+import { grantsSkip, type Overflow } from "../game/roundControls";
 // @i18n-enforced
 import { Trans, useLingui } from "@lingui/react/macro";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
@@ -101,6 +103,8 @@ type EditableLinearSetup = {
   shuffleDifficultyBandRoundsOnRun: boolean;
   saveMode: "none" | "checkpoint" | "everywhere";
   normalRoundOrder: string[];
+  pauseOverflow?: Overflow;
+  excludeCumRounds?: boolean;
   enabledCumRoundIds: string[];
   enabledPerkIds: string[];
   enabledAntiPerkIds: string[];
@@ -555,6 +559,8 @@ function toEditableSetup(
       diceMax: config.dice?.max ?? 6,
       disableDiceAnimation: config.disableDiceAnimation ?? false,
       disableInterjectionsDuringCumRounds: config.disableInterjectionsDuringCumRounds ?? true,
+      pauseOverflow: config.pauseOverflow,
+      excludeCumRounds: config.excludeCumRounds,
       allowPausingDuringFinalCumRound: config.allowPausingDuringFinalCumRound ?? false,
     };
   }
@@ -612,6 +618,8 @@ function toEditableSetup(
     diceMax: config.dice?.max ?? 6,
     disableDiceAnimation: config.disableDiceAnimation ?? false,
     disableInterjectionsDuringCumRounds: config.disableInterjectionsDuringCumRounds ?? true,
+    pauseOverflow: config.pauseOverflow,
+    excludeCumRounds: config.excludeCumRounds,
     allowPausingDuringFinalCumRound: config.allowPausingDuringFinalCumRound ?? false,
   });
 }
@@ -1039,7 +1047,13 @@ function PlaylistWorkshopPage() {
     () => installedRounds.filter((round: WorkshopInstalledRound) => round.type === "Cum"),
     [installedRounds]
   );
-  const perks = useMemo(() => sortPerksByRarityAndName(getSinglePlayerPerkPool()), []);
+  const perks = useMemo(
+    () =>
+      sortPerksByRarityAndName(
+        getSinglePlayerPerkPool().filter((perk) => !setup.pauseOverflow || !grantsSkip(perk))
+      ),
+    [setup.pauseOverflow]
+  );
   const antiPerks = useMemo(() => sortPerksByRarityAndName(getSinglePlayerAntiPerkPool()), []);
 
   const selectedNormalSet = useMemo(
@@ -1679,6 +1693,8 @@ function PlaylistWorkshopPage() {
       ),
       disableDiceAnimation: normalizedSetup.disableDiceAnimation,
       disableInterjectionsDuringCumRounds: normalizedSetup.disableInterjectionsDuringCumRounds,
+      pauseOverflow: normalizedSetup.pauseOverflow,
+      excludeCumRounds: normalizedSetup.excludeCumRounds,
       allowPausingDuringFinalCumRound: normalizedSetup.allowPausingDuringFinalCumRound,
       dice: {
         min: Math.max(1, Math.min(20, Math.floor(normalizedSetup.diceMin))),
@@ -3459,28 +3475,34 @@ function PlaylistWorkshopPage() {
                         </p>
                         <p className="mt-2 text-purple-50/90">
                           {abbreviateNsfwText(
-                            t`Cum rounds play after the main playlist reaches the end. The rounds you enable here become a random selection pool, and one of them will be chosen when the run finishes.`,
+                            t`One eligible cum round is chosen at random when the playlist ends.`,
                             sfwMode
                           )}
                         </p>
-                        <p className="mt-2 text-purple-50/90">
-                          {abbreviateNsfwText(
-                            t`If you leave this list empty, the game falls back to a random installed cum round instead of ending without one.`,
-                            sfwMode
-                          )}
-                        </p>
+                        <RoundPoolSettings
+                          exclude={setup.excludeCumRounds}
+                          onChange={(excludeCumRounds) =>
+                            setSetup((prev) => ({ ...prev, excludeCumRounds }))
+                          }
+                          rounds={cumRounds}
+                          selected={selectedCumSet}
+                          clear={() => setSetup((prev) => ({ ...prev, enabledCumRoundIds: [] }))}
+                        />
                       </div>
                       <div className="grid gap-2">
                         {cumRounds.map((round: WorkshopInstalledRound) => {
                           const selected = selectedCumSet.has(round.id);
+                          const excluded = setup.excludeCumRounds && selected;
                           const durationSec = getRoundDurationSec(round);
                           return (
                             <div
                               key={round.id}
                               className={`rounded-2xl border px-3 py-3 ${
-                                selected
-                                  ? "border-emerald-300/60 bg-emerald-500/12 text-emerald-100"
-                                  : "border-zinc-600 bg-black/35 text-zinc-200"
+                                excluded
+                                  ? "border-rose-400/50 bg-rose-500/10 text-rose-200"
+                                  : selected
+                                    ? "border-emerald-300/60 bg-emerald-500/12 text-emerald-100"
+                                    : "border-zinc-600 bg-black/35 text-zinc-200"
                               }`}
                             >
                               <div className="flex flex-col gap-3 xl:flex-row xl:items-center">
@@ -3510,6 +3532,7 @@ function PlaylistWorkshopPage() {
                                 </div>
                                 <button
                                   type="button"
+                                  aria-pressed={selected}
                                   disabled={!isLinearEditable}
                                   onMouseEnter={playHoverSound}
                                   onClick={() => {
@@ -3517,12 +3540,20 @@ function PlaylistWorkshopPage() {
                                     toggleCumRound(round.id);
                                   }}
                                   className={`rounded-md border px-3 py-1 text-xs font-semibold uppercase tracking-[0.15em] ${
-                                    selected
-                                      ? "border-emerald-300/60 bg-emerald-500/20 text-emerald-100"
-                                      : "border-zinc-600 bg-zinc-800 text-zinc-300"
+                                    excluded
+                                      ? "border-rose-400/50 bg-rose-500/10 text-rose-200"
+                                      : selected
+                                        ? "border-emerald-300/60 bg-emerald-500/20 text-emerald-100"
+                                        : "border-zinc-600 bg-zinc-800 text-zinc-300"
                                   }`}
                                 >
-                                  {selected ? <Trans>Enabled</Trans> : <Trans>Disabled</Trans>}
+                                  {excluded
+                                    ? t`Excluded`
+                                    : setup.excludeCumRounds
+                                      ? t`Allowed`
+                                      : selected
+                                        ? t`Included`
+                                        : t`Include`}
                                 </button>
                               </div>
                             </div>
@@ -3542,6 +3573,10 @@ function PlaylistWorkshopPage() {
               {/* ── Perks & Anti-Perks section ── */}
               {activeSectionId === "perks" && (
                 <>
+                  <PauseOverflowSettings
+                    value={setup.pauseOverflow}
+                    onChange={(pauseOverflow) => setSetup((prev) => ({ ...prev, pauseOverflow }))}
+                  />
                   <div className="rounded-2xl border border-cyan-300/25 bg-cyan-500/10 p-4 text-sm text-cyan-50">
                     <p className="font-semibold uppercase tracking-[0.16em] text-cyan-200">
                       <Trans>How the system works</Trans>
@@ -3569,7 +3604,8 @@ function PlaylistWorkshopPage() {
                           <Trans>Perks</Trans>
                           <span className="ml-2 text-[11px] tracking-[0.12em] text-emerald-300/90">
                             <Trans>
-                              {setup.enabledPerkIds.length}/{perks.length} active
+                              {perks.filter((perk) => selectedPerkSet.has(perk.id)).length}/
+                              {perks.length} active
                             </Trans>
                           </span>
                         </h3>

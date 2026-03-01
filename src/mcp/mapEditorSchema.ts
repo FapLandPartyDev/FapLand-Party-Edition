@@ -18,6 +18,8 @@ export const ZLiveMapConfig = z
     dice: settings.dice,
     disableDiceAnimation: settings.disableDiceAnimation,
     disableInterjectionsDuringCumRounds: settings.disableInterjectionsDuringCumRounds,
+    pauseOverflow: settings.pauseOverflow,
+    excludeCumRounds: settings.excludeCumRounds,
     allowPausingDuringFinalCumRound: settings.allowPausingDuringFinalCumRound,
     saveMode: settings.saveMode,
     requiredLevel: settings.requiredLevel,

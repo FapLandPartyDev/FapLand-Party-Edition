@@ -45,7 +45,8 @@ import type { InstalledRound } from "../../services/db";
 import type { RoundPlaybackTelemetryEvent } from "../../game/gameplayTelemetry";
 import { trpc } from "../../services/trpc";
 import { getInstalledRoundPlaybackEntriesCached } from "../../services/installedRoundsCache";
-import { describePerkEffects, endEndlessRun } from "../../game/engine";
+import { grantsSkip } from "../../game/roundControls";
+import { eligibleCumRounds, describePerkEffects, endEndlessRun } from "../../game/engine";
 import { useSfwMode } from "../../hooks/useSfwMode";
 import { i18n } from "../../i18n";
 import { THEHANDY_OFFSET_FINE_STEP_MS, THEHANDY_OFFSET_STEP_MS } from "../../constants/theHandy";
@@ -2077,7 +2078,11 @@ export const GameScene = memo(function GameScene({
   onRoundPlayedRef.current = onRoundPlayed;
   const shouldShowControllerPromptsRef = useRef(false);
   const canShowDevPerkMenu = showDevPerkMenu;
-  const devPerkPool = useMemo(() => getSinglePlayerPerkPool(), []);
+  const devPerkPool = useMemo(
+    () =>
+      getSinglePlayerPerkPool().filter((perk) => !state.config.pauseOverflow || !grantsSkip(perk)),
+    [state.config.pauseOverflow]
+  );
   const devAntiPerkPool = useMemo(() => getSinglePlayerAntiPerkPool(), []);
 
   const showHandyNotification = useCallback((message: string) => {
@@ -2117,7 +2122,7 @@ export const GameScene = memo(function GameScene({
   useEffect(() => {
     if (activeRoundHydrationIds.length === 0) return;
     let cancelled = false;
-    void getInstalledRoundPlaybackEntriesCached(activeRoundHydrationIds, true)
+    void getInstalledRoundPlaybackEntriesCached(activeRoundHydrationIds, false)
       .then((entries) => {
         if (cancelled || entries.length === 0) return;
         setHydratedRoundsById((previous) => {
@@ -2150,7 +2155,7 @@ export const GameScene = memo(function GameScene({
     let idleCallbackId: number | null = null;
     let timeoutId: number | null = null;
     const hydrate = () => {
-      void getInstalledRoundPlaybackEntriesCached(ids, true)
+      void getInstalledRoundPlaybackEntriesCached(ids, false)
         .then((entries) => {
           if (cancelled || entries.length === 0) return;
           setHydratedRoundsById((previous) => {
@@ -2226,15 +2231,8 @@ export const GameScene = memo(function GameScene({
   const confirmCumPoint = useCallback(async () => {
     const current = stateRef.current;
     if (!current.pendingCumPointChoice || cumPointSavePending) return;
-    const installedRoundIds = new Set(installedRounds.map((round) => round.id));
-    const hasConfiguredCumRound = current.config.singlePlayer.cumRoundIds.some((id) =>
-      installedRoundIds.has(id)
-    );
-    const hasFallbackCumRound = installedRounds.some(
-      (round) => (round.type ?? "Normal") === "Cum" && !round.excludeFromRandom
-    );
-    if (!hasConfiguredCumRound && !hasFallbackCumRound) {
-      setCumPointSaveError(t`No cum rounds installed.`);
+    if (!eligibleCumRounds(current, installedRounds).length) {
+      setCumPointSaveError(t`No eligible cum rounds available.`);
       return;
     }
     setCumPointSavePending(true);
@@ -2368,6 +2366,26 @@ export const GameScene = memo(function GameScene({
     if (!externalNotification) return;
     showHandyNotification(externalNotification.message);
   }, [externalNotification, showHandyNotification]);
+
+  const previousControlNotice = useRef(state.controlNotice);
+  useEffect(() => {
+    const notice = state.controlNotice;
+    if (!notice || previousControlNotice.current === notice) return;
+    previousControlNotice.current = notice;
+    if (notice.kind === "converted") {
+      showHandyNotification(
+        notice.lost
+          ? t`Skips earned: ${notice.count}. Extra pauses lost: ${notice.lost}.`
+          : t`Pause overflow · Skips earned: ${notice.count}`
+      );
+    } else {
+      showHandyNotification(
+        notice.kind === "full"
+          ? t`Pauses and skips are full. No charge added.`
+          : t`Direct skip rewards are disabled by this playlist.`
+      );
+    }
+  }, [state.controlNotice, showHandyNotification, t]);
 
   const updateHasConnectedGamepad = useEffectEvent(() => {
     const gamepads = navigator.getGamepads?.();
@@ -5877,6 +5895,7 @@ export const GameScene = memo(function GameScene({
             });
           },
           roundControl: {
+            limits: state.config.pauseOverflow,
             pauseCharges: Math.max(0, currentPlayer?.roundControl?.pauseCharges ?? 0),
             skipCharges: Math.max(0, currentPlayer?.roundControl?.skipCharges ?? 0),
             pauseDurationMs: Math.max(1000, currentPlayer?.roundControl?.pauseDurationMs ?? 15_000),
@@ -5896,7 +5915,10 @@ export const GameScene = memo(function GameScene({
         resumeAfterReportSignal={resumeAfterReportSignal}
       />
       {handyNotification && (
-        <div className="pointer-events-none fixed left-1/2 top-6 z-[142] -translate-x-1/2">
+        <div
+          role="status"
+          className="pointer-events-none fixed left-1/2 top-6 z-[142] -translate-x-1/2"
+        >
           <div className="rounded-xl border border-cyan-300/45 bg-zinc-950/92 px-4 py-2 text-sm font-semibold text-cyan-100 shadow-2xl backdrop-blur">
             {handyNotification}
           </div>

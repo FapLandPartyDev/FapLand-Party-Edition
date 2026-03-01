@@ -31,6 +31,17 @@ export type RoundEditDraft = {
 };
 
 export type HeroEditDraft = {
+  availability?:
+    | {
+        id: string;
+        name: string;
+        startTime: number | null;
+        endTime: number | null;
+        enabled: boolean;
+        dirty?: boolean;
+        locked?: boolean;
+      }[]
+    | null;
   id: string;
   name: string;
   author: string;

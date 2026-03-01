@@ -100,6 +100,8 @@ describe("playlistSchema", () => {
       shuffleDifficultyBandRoundsOnRun: true,
       normalRoundRefsByIndex: { "9": playlist.boardConfig.normalRoundOrder[7] },
     });
+    playlist.pauseOverflow = { pauses: 5, skips: 1 };
+    playlist.excludeCumRounds = true;
     const original = structuredClone(playlist);
     const runtime = toGameConfigFromPlaylist(playlist, rounds, () => 0);
     expect(runtime.singlePlayer.normalRoundIdsByIndex).toEqual({
@@ -135,6 +137,10 @@ describe("playlistSchema", () => {
       savedAtMs: 2,
     };
     const resumed = ZSinglePlayerRunSaveSnapshot.parse(JSON.parse(JSON.stringify(snapshot)));
+    expect(resumed.gameState.config).toMatchObject({
+      pauseOverflow: { pauses: 5, skips: 1 },
+      excludeCumRounds: true,
+    });
     expect(resumed.gameState.config.board).toEqual(runtime.board);
     expect(resumed.gameState.config.singlePlayer.normalRoundIdsByIndex).toEqual(
       runtime.singlePlayer.normalRoundIdsByIndex

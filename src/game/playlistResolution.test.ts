@@ -210,6 +210,25 @@ describe("playlistResolution", () => {
     expect(result.suggestedMapping["linear.normalRoundOrder.1"]).toBe("hard");
   });
 
+  it("remaps exclusions on another install without requiring absent exclusions", () => {
+    for (const config of [makeLinearConfig(), makeGraphConfig()]) {
+      config.excludeCumRounds = true;
+      if (config.boardConfig.mode === "endless") throw new Error();
+      const ref = config.boardConfig.cumRoundRefs[0]!;
+      const local = makeRound({ id: "local", name: ref.name, author: ref.author, type: "Cum" });
+      const key = config.boardConfig.mode + ".cumRoundRefs.0";
+      const analysis = analyzePlaylistResolution(config, [local]);
+      expect(analysis.exactMapping[key]).toBe("local");
+      const mapped = applyPlaylistResolutionMapping(config, analysis.exactMapping, [local]);
+      expect(collectPlaylistRefs(mapped, true).find((entry) => entry.key === key)?.ref.idHint).toBe(
+        "local"
+      );
+      expect(analyzePlaylistResolution(config, []).issues.some((issue) => issue.key === key)).toBe(
+        false
+      );
+    }
+  });
+
   it("applies resolution mappings across linear and graph refs", () => {
     const installedRounds = [
       makeRound({ id: "linear-1", name: "Resolved Linear 1", author: "A" }),

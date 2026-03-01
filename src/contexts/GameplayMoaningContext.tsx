@@ -13,8 +13,11 @@ import {
   DEFAULT_MOANING_VOLUME,
   MOANING_ENABLED_KEY,
   MOANING_QUEUE_KEY,
+  MOANING_MUTED_TAGS_KEY,
+  playableVoices,
   MOANING_VOLUME_KEY,
   normalizeMoaningQueue,
+  normalizeVoiceTags,
   type MoaningQueueEntry,
 } from "../constants/moaningSettings";
 import {
@@ -28,6 +31,9 @@ import { useMcpSettingsRevision } from "../mcp/useMcpSettingsRevision";
 type GameplayMoaningState = {
   enabled: boolean;
   queue: MoaningQueueEntry[];
+  mutedTags: string[];
+  setMutedTags: (tags: string[]) => Promise<void>;
+  setVoiceTags: (ids: string[], tags: string[], remove: boolean) => Promise<void>;
   volume: number;
   isAvailableForGameplay: boolean;
 };
@@ -80,6 +86,8 @@ export function GameplayMoaningProvider({ children }: { children: React.ReactNod
   const mcpSettingsRevision = useMcpSettingsRevision("moaning.");
   const [enabled, setEnabledState] = useState(DEFAULT_MOANING_ENABLED);
   const [queue, setQueue] = useState<MoaningQueueEntry[]>([]);
+  const [mutedTags, setMuted] = useState<string[]>([]);
+  const playable = useMemo(() => playableVoices(queue, mutedTags), [queue, mutedTags]);
   const [volume, setVolumeState] = useState(DEFAULT_MOANING_VOLUME);
   const [hasLoaded, setHasLoaded] = useState(false);
   const [sfwModeEnabled, setSfwModeEnabled] = useState(resolveSfwModeFromStorage);
@@ -90,7 +98,7 @@ export function GameplayMoaningProvider({ children }: { children: React.ReactNod
   const lastOneShotTrackPathRef = useRef<string | null>(null);
   const lastLoopTrackPathRef = useRef<string | null>(null);
 
-  const isAvailableForGameplay = enabled && queue.length > 0 && !sfwModeEnabled;
+  const isAvailableForGameplay = enabled && playable.length > 0 && !sfwModeEnabled;
 
   const persist = useCallback(async (key: string, value: unknown) => {
     await trpc.store.set.mutate({ key, value });
@@ -98,15 +106,15 @@ export function GameplayMoaningProvider({ children }: { children: React.ReactNod
 
   const pickRandomTrack = useCallback(
     (lastTrackPath: string | null): MoaningQueueEntry | null => {
-      if (queue.length === 0) return null;
+      if (playable.length === 0) return null;
       const candidates =
-        queue.length > 1 && lastTrackPath
-          ? queue.filter((entry) => entry.filePath !== lastTrackPath)
-          : queue;
-      const source = candidates.length > 0 ? candidates : queue;
+        playable.length > 1 && lastTrackPath
+          ? playable.filter((entry) => entry.filePath !== lastTrackPath)
+          : playable;
+      const source = candidates.length > 0 ? candidates : playable;
       return source[Math.floor(Math.random() * source.length)] ?? null;
     },
-    [queue]
+    [playable]
   );
 
   const startContinuousLoop = useCallback(async () => {
@@ -139,12 +147,14 @@ export function GameplayMoaningProvider({ children }: { children: React.ReactNod
     void Promise.all([
       trpc.store.get.query({ key: MOANING_ENABLED_KEY }),
       trpc.store.get.query({ key: MOANING_QUEUE_KEY }),
+      trpc.store.get.query({ key: MOANING_MUTED_TAGS_KEY }),
       trpc.store.get.query({ key: MOANING_VOLUME_KEY }),
     ])
-      .then(([rawEnabled, rawQueue, rawVolume]) => {
+      .then(([rawEnabled, rawQueue, muted, rawVolume]) => {
         if (cancelled) return;
         setEnabledState(typeof rawEnabled === "boolean" ? rawEnabled : DEFAULT_MOANING_ENABLED);
         setQueue(normalizeMoaningQueue(rawQueue));
+        setMuted(normalizeVoiceTags(muted, true));
         setVolumeState(clampMoaningVolume(rawVolume));
         setHasLoaded(true);
       })
@@ -208,7 +218,7 @@ export function GameplayMoaningProvider({ children }: { children: React.ReactNod
   useEffect(() => {
     if (oneShotAudioRef.current) oneShotAudioRef.current.volume = volume;
     if (loopAudioRef.current) loopAudioRef.current.volume = volume;
-  }, [volume]);
+  }, [volume, startContinuousLoop]);
 
   useEffect(() => {
     if (queue.some((entry) => entry.filePath === activeLoopTrackPathRef.current)) return;
@@ -242,6 +252,33 @@ export function GameplayMoaningProvider({ children }: { children: React.ReactNod
       await persist(MOANING_QUEUE_KEY, nextQueue);
     },
     [persist]
+  );
+
+  const setMutedTags = useCallback(
+    async (tags: string[]) => {
+      await persist(MOANING_MUTED_TAGS_KEY, tags);
+      setMuted(tags);
+    },
+    [persist]
+  );
+  const setVoiceTags = useCallback(
+    async (ids: string[], tags: string[], remove: boolean) => {
+      const targets = new Set(ids);
+      const normalized = normalizeVoiceTags(tags);
+      await setAndPersistQueue(
+        queue.map((entry) => {
+          if (!targets.has(entry.id)) return entry;
+          const previous = entry.tags ?? [];
+          return {
+            ...entry,
+            tags: remove
+              ? previous.filter((tag) => !normalized.includes(tag))
+              : normalizeVoiceTags([...previous, ...normalized]),
+          };
+        })
+      );
+    },
+    [queue, setAndPersistQueue]
   );
 
   const addTracks = useCallback(
@@ -373,6 +410,9 @@ export function GameplayMoaningProvider({ children }: { children: React.ReactNod
     () => ({
       enabled,
       queue,
+      mutedTags,
+      setMutedTags,
+      setVoiceTags,
       volume,
       isAvailableForGameplay,
       setEnabled,
@@ -400,6 +440,9 @@ export function GameplayMoaningProvider({ children }: { children: React.ReactNod
       playRandomOneShot,
       previewTrack,
       queue,
+      mutedTags,
+      setMutedTags,
+      setVoiceTags,
       removeTrack,
       setEnabled,
       setVolume,

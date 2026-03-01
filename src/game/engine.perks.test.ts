@@ -117,6 +117,30 @@ function withPendingSelection(state: GameState, perkId: string): GameState {
 }
 
 describe("engine new perks", () => {
+  it("only grants skips after filling pauses when overflow is active", () => {
+    const config = makeConfig();
+    config.pauseOverflow = { pauses: 2, skips: 1 };
+    config.perkPool.enabledPerkIds = ["pause", "skip"];
+    let state = createInitialGameState(config);
+    const targetPlayerId = state.players[0]!.id;
+    expect(state.config.perkPool.enabledPerkIds).toEqual(["pause"]);
+    expect(applyPerkByIdToPlayer(state, { targetPlayerId, perkId: "skip" })).toMatchObject({
+      players: state.players,
+      controlNotice: { kind: "disabled" },
+    });
+    const pending = withPendingSelection(state, "skip");
+    expect(selectPerk(pending, "skip")).toBe(pending);
+    for (const [pauseCharges, skipCharges] of [
+      [1, 0],
+      [2, 0],
+      [2, 1],
+      [2, 1],
+    ]) {
+      state = applyPerkByIdToPlayer(state, { targetPlayerId, perkId: "pause" });
+      expect(state.players[0]?.roundControl).toMatchObject({ pauseCharges, skipCharges });
+    }
+    expect(state.controlNotice?.kind).toBe("full");
+  });
   it("grants pause and skip round controls", () => {
     const withPause = selectPerk(
       withPendingSelection(createInitialGameState(makeConfig()), "pause"),

@@ -670,6 +670,8 @@ export function toGameConfigFromPlaylist(
     roundStartDelayMs: playlistConfig.roundStartDelayMs,
     disableDiceAnimation: playlistConfig.disableDiceAnimation,
     disableInterjectionsDuringCumRounds: playlistConfig.disableInterjectionsDuringCumRounds,
+    pauseOverflow: playlistConfig.pauseOverflow,
+    excludeCumRounds: playlistConfig.excludeCumRounds,
     allowPausingDuringFinalCumRound: playlistConfig.allowPausingDuringFinalCumRound,
     dice: playlistConfig.dice,
     perkSelection: playlistConfig.perkSelection,

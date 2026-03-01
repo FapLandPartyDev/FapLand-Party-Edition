@@ -350,6 +350,23 @@ describe("integration phash linking", () => {
     vi.clearAllMocks();
   });
 
+  it("keeps manual Hero choices independent of import sync", async () => {
+    const store = new Map<string, unknown>();
+    getStoreMock.mockReturnValue(store);
+    const { getDisabledRoundIdSet, updateManualRoundAvailability } = await import("./index");
+    updateManualRoundAvailability([
+      { id: "cut", enabled: false },
+      { id: "other", enabled: false },
+    ]);
+    getDisabledRoundIdsMock.mockReturnValue(["imported"]);
+    expect(getDisabledRoundIdSet()).toEqual(new Set(["cut", "other", "imported"]));
+    updateManualRoundAvailability([
+      { id: "cut", enabled: true },
+      { id: "imported", enabled: true },
+    ]);
+    expect(getDisabledRoundIdSet()).toEqual(new Set(["other", "imported"]));
+  });
+
   it("promotes a converted Stash hero segment instead of recreating the source round", async () => {
     const db = createDbMock([
       {

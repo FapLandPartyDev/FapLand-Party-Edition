@@ -154,6 +154,7 @@ export type RoundVideoOverlayProps = {
   installedRounds: InstalledRound[];
   currentPlayer: PlayerState | undefined;
   roundControl?: {
+    limits?: import("../../game/roundControls").Overflow;
     pauseCharges: number;
     skipCharges: number;
     pauseDurationMs?: number;
@@ -6077,6 +6078,8 @@ function RoundVideoOverlayBody({
                   <ManualPauseCountdownLabel endsAtMs={manualPauseEndsAtMs} />
                 ) : hasUnlimitedFinalCumPauses ? (
                   t`Pause ∞`
+                ) : roundControl?.limits ? (
+                  t`Pause ${roundControl.pauseCharges}/${roundControl.limits.pauses}`
                 ) : (
                   t`Pause ${roundControl?.pauseCharges ?? 0}`
                 )}
@@ -6098,7 +6101,9 @@ function RoundVideoOverlayBody({
                 type="button"
                 data-controller-focus-id="round-overlay-skip"
               >
-                {t`Skip ${roundControl?.skipCharges ?? 0}`}
+                {roundControl?.limits
+                  ? t`Skip ${roundControl.skipCharges}/${roundControl.limits.skips}`
+                  : t`Skip ${roundControl?.skipCharges ?? 0}`}
               </button>
             )}
             {onOpenOptions && (

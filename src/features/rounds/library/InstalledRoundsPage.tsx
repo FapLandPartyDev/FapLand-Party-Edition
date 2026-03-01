@@ -292,7 +292,9 @@ export function InstalledRoundsPage({
   // ─── Data queries ───────────────────────────────────────────────────────────
   const roundsQuery = useInstalledRoundsCatalog(showDisabledRounds, true);
   const disabledIdsQuery = useDisabledRoundIds();
-  const playlistsQuery = useAvailablePlaylists(groupMode === "playlist");
+  const [editingHero, setEditingHero] = useState<HeroEditDraft | null>(null);
+  const checkingHero = editingHero !== null;
+  const playlistsQuery = useAvailablePlaylists(groupMode === "playlist" || checkingHero);
   const previewSettingsQuery = usePreviewSettings();
   const webInstallSettingsQuery = useWebInstallSettings();
   const controllerQuery = useControllerSupportEnabled();
@@ -358,10 +360,10 @@ export function InstalledRoundsPage({
 
   const playlistGroupingData = useMemo(
     () =>
-      groupMode === "playlist" && availablePlaylists.length > 0
+      (groupMode === "playlist" || checkingHero) && availablePlaylists.length > 0
         ? buildPlaylistGroupingData(availablePlaylists, rounds)
         : null,
-    [availablePlaylists, groupMode, rounds]
+    [availablePlaylists, groupMode, rounds, checkingHero]
   );
   const playlistsByRoundId = playlistGroupingData?.playlistsByRoundId ?? null;
 
@@ -591,7 +593,6 @@ export function InstalledRoundsPage({
 
   // ─── Dialog state ───────────────────────────────────────────────────────────
   const [editingRound, setEditingRound] = useState<RoundEditDraft | null>(null);
-  const [editingHero, setEditingHero] = useState<HeroEditDraft | null>(null);
   const [deleteRoundDialog, setDeleteRoundDialog] = useState<DeleteRoundDialogState | null>(null);
   const [deleteSelectedRoundsDialog, setDeleteSelectedRoundsDialog] =
     useState<DeleteSelectedRoundsDialogState | null>(null);
@@ -885,6 +886,9 @@ export function InstalledRoundsPage({
     try {
       const heroDraft = editingHero;
       await db.hero.update({
+        availability: heroDraft.availability
+          ?.filter((row) => row.dirty)
+          .map(({ id, enabled }) => ({ id, enabled })),
         id: heroDraft.id,
         name: heroDraft.name,
         author: heroDraft.author,
@@ -941,6 +945,18 @@ export function InstalledRoundsPage({
       if (!draft) return;
       handleSelectSfx();
       setEditingHero(draft);
+      void db.hero
+        .availability(draft.id)
+        .then((availability) => {
+          setEditingHero((current) =>
+            current?.id === draft.id ? { ...current, availability } : current
+          );
+        })
+        .catch(() => {
+          setEditingHero((current) =>
+            current?.id === draft.id ? { ...current, availability: null } : current
+          );
+        });
       try {
         const mediaResources = await db.round.getMediaResources(round.id, true);
         const updatedDraft = toHeroEditDraft(round, mediaResources);
@@ -2531,6 +2547,9 @@ export function InstalledRoundsPage({
       {editingHero && (
         <EditHeroDialog
           draft={editingHero}
+          memberships={playlistsByRoundId}
+          checkingPlaylists={playlistsQuery.isFetching}
+          playlistError={playlistsQuery.isError}
           disabled={isSavingEdit}
           onClose={() => !isSavingEdit && setEditingHero(null)}
           onChange={(updater) => setEditingHero((prev) => (prev ? updater(prev) : prev))}
@@ -3681,7 +3700,7 @@ function LibrarySectionContent(props: LibrarySectionProps) {
                   checked={showDisabledRounds}
                   onChange={(event) => updateSearch({ showDisabled: event.target.checked })}
                 />
-                <Trans>Show Disabled Imports</Trans>
+                <Trans>Show Disabled Rounds</Trans>
               </label>
               <button
                 type="button"

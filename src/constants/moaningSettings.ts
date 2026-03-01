@@ -1,4 +1,5 @@
 export const MOANING_ENABLED_KEY = "moaning.enabled";
+export const MOANING_MUTED_TAGS_KEY = "moaning.mutedTags";
 export const MOANING_QUEUE_KEY = "moaning.queue";
 export const MOANING_VOLUME_KEY = "moaning.volume";
 export const MOANING_CACHE_ROOT_PATH_KEY = "moaning.cacheRootPath";
@@ -11,6 +12,7 @@ export type MoaningQueueEntry = {
   filePath: string;
   name: string;
   sourceUrl?: string;
+  tags?: string[];
 };
 
 export function clampMoaningVolume(value: unknown): number {
@@ -30,6 +32,29 @@ export function normalizeMoaningQueue(value: unknown): MoaningQueueEntry[] {
     const sourceUrl =
       typeof candidate.sourceUrl === "string" ? candidate.sourceUrl.trim() : undefined;
     if (id.length === 0 || filePath.length === 0 || name.length === 0) return [];
-    return [{ id, filePath, name, ...(sourceUrl ? { sourceUrl } : {}) }];
+    const tags = normalizeVoiceTags(candidate.tags);
+    return [
+      { id, filePath, name, ...(tags.length ? { tags } : {}), ...(sourceUrl ? { sourceUrl } : {}) },
+    ];
   });
+}
+
+export function normalizeVoiceTags(value: unknown, allowUntagged = false): string[] {
+  if (!Array.isArray(value)) return [];
+  return Array.from(
+    new Set(
+      value
+        .filter((tag): tag is string => typeof tag === "string")
+        .map((tag) => tag.trim().toLowerCase())
+        .filter((tag) => allowUntagged || !!tag)
+    )
+  );
+}
+
+// The empty key represents tracks without a tag.
+export function playableVoices(queue: MoaningQueueEntry[], muted: unknown) {
+  const blocked = new Set(normalizeVoiceTags(muted, true));
+  return queue.filter(
+    (entry) => !(entry.tags?.length ? entry.tags : [""]).some((tag) => blocked.has(tag))
+  );
 }

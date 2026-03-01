@@ -839,11 +839,22 @@ describe("PlaylistWorkshopRoute", () => {
     if (!cumSectionButton) throw new Error("Cum Rounds section button was not found");
     fireEvent.click(cumSectionButton);
     await waitFor(() => expect(screen.getByText("How cum rounds work")).toBeDefined());
-    fireEvent.click(screen.getByRole("button", { name: "Enabled" }));
+    fireEvent.click(screen.getByRole("button", { name: "Exclude selected" }));
+    expect(screen.getByText(/No eligible rounds/)).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: "Excluded" }));
+    fireEvent.click(screen.getByRole("button", { name: /Perks & Anti-Perks/ }));
+    fireEvent.click(screen.getByLabelText("Pause overflow"));
+    fireEvent.change(screen.getByLabelText("Max pauses"), { target: { value: "" } });
+    expect((screen.getByLabelText("Max pauses") as HTMLInputElement).value).toBe("");
+    fireEvent.change(screen.getByLabelText("Max pauses"), { target: { value: "5" } });
     fireEvent.click(screen.getByRole("button", { name: "💾 Save" }));
 
     await waitFor(() => expect(mocks.playlists.update).toHaveBeenCalledTimes(1));
-    expect(mocks.playlists.update.mock.calls[0]?.[0]?.config.boardConfig.cumRoundRefs).toEqual([]);
+    expect(mocks.playlists.update.mock.calls[0]?.[0]?.config).toMatchObject({
+      pauseOverflow: { pauses: 5, skips: 1 },
+      excludeCumRounds: true,
+      boardConfig: { cumRoundRefs: [] },
+    });
   });
 
   it("cannot overwrite a playlist when catalog loading fails", async () => {

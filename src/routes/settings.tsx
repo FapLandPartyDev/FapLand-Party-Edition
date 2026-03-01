@@ -73,7 +73,11 @@ import {
   DEFAULT_MUSIC_VOLUME,
   type MusicLoopMode,
 } from "../constants/musicSettings";
-import { DEFAULT_MOANING_VOLUME } from "../constants/moaningSettings";
+import {
+  DEFAULT_MOANING_VOLUME,
+  normalizeVoiceTags,
+  playableVoices,
+} from "../constants/moaningSettings";
 import { useHandy } from "../contexts/HandyContext";
 import {
   HAPTICS_TEST_ACTIONS,
@@ -6319,9 +6323,30 @@ function MoaningSettingsCard() {
     removeTrack,
     moveTrack,
     clearQueue,
+    mutedTags = [],
+    setMutedTags,
+    setVoiceTags,
     previewTrack: previewMoaningTrack,
     stopPreview: stopMoaningPreview,
   } = useGameplayMoaning();
+  const [selectedVoices, setSelectedVoices] = useState<string[]>([]);
+  const [voiceTags, setVoiceTagsDraft] = useState("");
+  const normalizedTags = normalizeVoiceTags(voiceTags.split(","));
+  const tagCounts = useMemo(() => {
+    const counts = new Map<string, number>(mutedTags.map((tag) => [tag, 0]));
+    for (const entry of queue)
+      for (const tag of entry.tags?.length ? entry.tags : [""])
+        counts.set(tag, (counts.get(tag) ?? 0) + 1);
+    return [...counts].sort(([a], [b]) => a.localeCompare(b));
+  }, [queue, mutedTags]);
+  const selectedIds = queue
+    .filter((entry) => selectedVoices.includes(entry.id))
+    .map((entry) => entry.id);
+  const applyTags = async (remove: boolean) => {
+    await setVoiceTags(selectedIds, voiceTags.split(","), remove);
+    setVoiceTagsDraft("");
+    setSelectedVoices([]);
+  };
   // The moaning context does not expose playback state, so track whether a preview
   // was started from this card to keep "Stop" disabled when nothing is playing.
   const [isPreviewing, setIsPreviewing] = useState(false);
@@ -6653,6 +6678,87 @@ function MoaningSettingsCard() {
               </div>
             )}
 
+            {(queue.length > 0 || mutedTags.length > 0) && (
+              <div className="space-y-2 rounded-xl border border-rose-300/20 bg-black/20 p-3 text-xs">
+                <h4 className="font-semibold text-rose-100">
+                  <Trans>Voice tags</Trans>
+                </h4>
+                <p className="text-zinc-400">
+                  <Trans>
+                    Turn off a tag to mute every matching voice during gameplay. Previews still
+                    work.
+                  </Trans>
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  {queue.length > 0 && !playableVoices(queue, mutedTags).length && (
+                    <p role="status" className="w-full text-amber-300">
+                      <Trans>All voices are muted. No voices will play during gameplay.</Trans>
+                    </p>
+                  )}
+                  {tagCounts.map(([tag, count]) => (
+                    <button
+                      key={tag}
+                      type="button"
+                      aria-label={
+                        mutedTags.includes(tag)
+                          ? t`Unmute ${tag || t`Untagged`} (${count})`
+                          : t`Mute ${tag || t`Untagged`} (${count})`
+                      }
+                      data-enabled={!mutedTags.includes(tag)}
+                      className="rounded-full border border-zinc-600 px-3 py-1 text-zinc-400 data-[enabled=true]:border-rose-300/50 data-[enabled=true]:bg-rose-400/15 data-[enabled=true]:text-rose-100"
+                      onClick={() =>
+                        void setMutedTags(
+                          mutedTags.includes(tag)
+                            ? mutedTags.filter((value) => value !== tag)
+                            : [...mutedTags, tag]
+                        )
+                      }
+                    >
+                      {mutedTags.includes(tag) ? "–" : "✓"} {tag || t`Untagged`} · {count}
+                    </button>
+                  ))}
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <label className="flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      className="accent-rose-400"
+                      ref={(node) => {
+                        if (node)
+                          node.indeterminate =
+                            selectedIds.length > 0 && selectedIds.length < queue.length;
+                      }}
+                      disabled={!queue.length}
+                      checked={queue.length > 0 && selectedIds.length === queue.length}
+                      onChange={(event) =>
+                        setSelectedVoices(
+                          event.target.checked ? queue.map((entry) => entry.id) : []
+                        )
+                      }
+                    />
+                    {selectedIds.length ? t`${selectedIds.length} selected` : t`Select all`}
+                  </label>
+                  <input
+                    className="min-w-32 flex-1 rounded-lg border border-zinc-700 bg-black/30 px-2 py-1.5"
+                    aria-label={t`Tags for selected voices`}
+                    placeholder={t`Tags, separated by commas`}
+                    value={voiceTags}
+                    onChange={(event) => setVoiceTagsDraft(event.target.value)}
+                  />
+                  {[false, true].map((remove) => (
+                    <button
+                      type="button"
+                      key={String(remove)}
+                      className="rounded-md bg-rose-300/10 px-2 py-1.5 text-rose-200 disabled:opacity-40"
+                      disabled={!selectedIds.length || !normalizedTags.length}
+                      onClick={() => void applyTags(remove)}
+                    >
+                      {remove ? t`Remove tags` : t`Add tags`}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
             <div className="divide-y divide-rose-300/10">
               {queue.length === 0 ? (
                 <div className="py-3 text-sm text-zinc-400">
@@ -6664,9 +6770,28 @@ function MoaningSettingsCard() {
                     key={entry.id}
                     className="flex flex-wrap items-center justify-between gap-2 py-2"
                   >
-                    <span className="min-w-0 flex-1 truncate text-sm text-zinc-200">
-                      {entry.name}
-                    </span>
+                    <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-sm text-zinc-200">
+                      <input
+                        type="checkbox"
+                        className="accent-rose-400"
+                        checked={selectedVoices.includes(entry.id)}
+                        onChange={() =>
+                          setSelectedVoices((prev) =>
+                            prev.includes(entry.id)
+                              ? prev.filter((id) => id !== entry.id)
+                              : [...prev, entry.id]
+                          )
+                        }
+                      />
+                      <span className="truncate">
+                        {entry.name}
+                        {!!entry.tags?.length && (
+                          <span className="block truncate text-xs text-rose-200/75">
+                            {entry.tags.join(" · ")}
+                          </span>
+                        )}
+                      </span>
+                    </label>
                     <div className="flex gap-1">
                       <button
                         type="button"

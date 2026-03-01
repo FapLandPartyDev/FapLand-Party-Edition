@@ -1,3 +1,4 @@
+import { grantsSkip } from "../game/roundControls";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -235,10 +236,6 @@ const toEditorConfigFromPlaylist = (playlist: StoredPlaylist): EditorGraphConfig
       antiPerkIncreasePerRound: playlist.config.probabilityScaling.antiPerkIncreasePerRound,
       maxIntermediaryProbability: playlist.config.probabilityScaling.maxIntermediaryProbability,
       maxAntiPerkProbability: playlist.config.probabilityScaling.maxAntiPerkProbability,
-      resetIntermediaryProbabilityAfterTrigger:
-        playlist.config.probabilityScaling.resetIntermediaryProbabilityAfterTrigger ?? false,
-      resetAntiPerkProbabilityAfterTrigger:
-        playlist.config.probabilityScaling.resetAntiPerkProbabilityAfterTrigger ?? false,
     },
     resetIntermediaryProbabilityAfterTrigger:
       playlist.config.probabilityScaling.resetIntermediaryProbabilityAfterTrigger ?? false,
@@ -252,6 +249,8 @@ const toEditorConfigFromPlaylist = (playlist: StoredPlaylist): EditorGraphConfig
     disableDiceAnimation: playlist.config.disableDiceAnimation ?? false,
     disableInterjectionsDuringCumRounds:
       playlist.config.disableInterjectionsDuringCumRounds ?? true,
+    pauseOverflow: playlist.config.pauseOverflow,
+    excludeCumRounds: playlist.config.excludeCumRounds,
     allowPausingDuringFinalCumRound: playlist.config.allowPausingDuringFinalCumRound ?? false,
     saveMode: playlist.config.saveMode ?? "none",
     requiredLevel: playlist.config.requiredLevel ?? 1,
@@ -341,8 +340,6 @@ const makeStartingConfig = (): EditorGraphConfig => ({
     antiPerkIncreasePerRound: 0.015,
     maxIntermediaryProbability: 1,
     maxAntiPerkProbability: 0.75,
-    resetIntermediaryProbabilityAfterTrigger: false,
-    resetAntiPerkProbabilityAfterTrigger: false,
   },
   resetIntermediaryProbabilityAfterTrigger: false,
   resetAntiPerkProbabilityAfterTrigger: false,
@@ -376,6 +373,8 @@ const createPlaylistConfigFromEditorConfig = (editorConfig: EditorGraphConfig): 
     roundStartDelayMs: 20000,
     disableDiceAnimation: editorConfig.disableDiceAnimation,
     disableInterjectionsDuringCumRounds: editorConfig.disableInterjectionsDuringCumRounds ?? true,
+    pauseOverflow: editorConfig.pauseOverflow,
+    excludeCumRounds: editorConfig.excludeCumRounds,
     allowPausingDuringFinalCumRound: editorConfig.allowPausingDuringFinalCumRound,
     perkSelection: {
       ...editorConfig.perkSelection,
@@ -1107,7 +1106,10 @@ function MapEditorPage() {
     void refreshPlaylistPickerData();
   }, [refreshPlaylistPickerData, selectedPlaylistId]);
 
-  const perkOptions = useMemo(() => getSinglePlayerPerkPool(), []);
+  const perkOptions = useMemo(
+    () => getSinglePlayerPerkPool().filter((perk) => !config.pauseOverflow || !grantsSkip(perk)),
+    [config.pauseOverflow]
+  );
   const antiPerkOptions = useMemo(() => getSinglePlayerAntiPerkPool(), []);
   const normalRounds = useMemo(
     () =>
@@ -3011,6 +3013,8 @@ function MapEditorPage() {
       disableDiceAnimation: configRef.current.disableDiceAnimation,
       disableInterjectionsDuringCumRounds:
         configRef.current.disableInterjectionsDuringCumRounds ?? true,
+      pauseOverflow: configRef.current.pauseOverflow,
+      excludeCumRounds: configRef.current.excludeCumRounds,
       allowPausingDuringFinalCumRound: configRef.current.allowPausingDuringFinalCumRound,
       saveMode: configRef.current.saveMode,
       requiredLevel: Math.max(1, Math.floor(configRef.current.requiredLevel ?? 1)),
@@ -4358,6 +4362,11 @@ function MapEditorPage() {
                         style={config.style}
                         perkOptions={perkOptions}
                         antiPerkOptions={antiPerkOptions}
+                        pauseOverflow={config.pauseOverflow}
+                        excludeCumRounds={config.excludeCumRounds}
+                        onChangeRules={(patch) =>
+                          updateGraphConfig((prev) => ({ ...prev, ...patch }))
+                        }
                         cumRoundRefs={config.cumRoundRefs}
                         cumRounds={cumRounds}
                         installedRounds={installedRounds}
