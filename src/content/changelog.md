@@ -1,5 +1,13 @@
 # What's New
 
+## v0.6.32-beta.5
+
+### Fixed
+
+- **Rounds after a lost round** — pressing Cum in a normal round no longer leaves every later round on the board waiting for haptics sync forever. Previously the video only played after disconnecting the device or leaving and resuming the board; this affected MultiFunPlayer, RustyFunPlayer and the other devices alike.
+
+---
+
 ## v0.6.32-beta.4
 
 ### Fixed

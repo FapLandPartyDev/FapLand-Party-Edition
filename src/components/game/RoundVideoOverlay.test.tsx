@@ -1927,6 +1927,63 @@ describe("RoundVideoOverlay", () => {
     expect(handyRuntime.createHapticsSession).toHaveBeenCalledTimes(1);
   });
 
+  it("syncs the next round after a cum request ended the previous one", async () => {
+    mocks.handy.provider = "multifunplayer";
+    mocks.handy.connected = true;
+    mocks.playback.loadFunscriptTimeline.mockResolvedValue({
+      actions: [
+        { at: 0, pos: 10 },
+        { at: 30_000, pos: 90 },
+      ],
+    });
+    mocks.playback.getFunscriptPositionAtMs.mockReturnValue(10);
+    vi.mocked(handyRuntime.createHapticsSession).mockResolvedValue(createAnyHapticsSession());
+    vi.mocked(handyRuntime.sendHapticsSync).mockResolvedValue(undefined);
+    const props: RoundVideoOverlayProps = {
+      activeRound: createActiveRound("round-1"),
+      installedRounds: [
+        createInstalledRound("round-1", "/script-1.funscript"),
+        createInstalledRound("round-2", "/script-2.funscript"),
+      ],
+      currentPlayer: undefined,
+      intermediaryProbability: 0,
+      booruSearchPrompt: "animated gif webm",
+      intermediaryLoadingDurationSec: 10,
+      intermediaryReturnPauseSec: 4,
+      onFinishRound: vi.fn(),
+      onRequestCum: vi.fn(),
+      cumRequestSignal: 0,
+    };
+    const view = render(<RoundVideoOverlay {...props} />);
+    const startRound = async () => {
+      const video = await waitFor(() => {
+        const candidate = view.container.querySelector("video");
+        expect(candidate).not.toBeNull();
+        return candidate as HTMLVideoElement;
+      });
+      primeVideoElement(video);
+      fireEvent.loadedMetadata(video);
+      await waitFor(() =>
+        expect(mocks.handy.setSyncStatus).toHaveBeenLastCalledWith({ synced: true, error: null })
+      );
+    };
+    await startRound();
+
+    view.rerender(<RoundVideoOverlay {...props} cumRequestSignal={1} />);
+    expect(props.onRequestCum).toHaveBeenCalledOnce();
+    vi.mocked(handyRuntime.sendHapticsSync).mockClear();
+    view.rerender(
+      <RoundVideoOverlay
+        {...props}
+        activeRound={{ ...createActiveRound("round-2"), fieldId: "field-2" }}
+        cumRequestSignal={1}
+      />
+    );
+
+    await startRound();
+    expect(handyRuntime.sendHapticsSync).toHaveBeenCalled();
+  });
+
   it("does not mark TheHandy synced if manual stop is enabled while bootstrap sync is in flight", async () => {
     mocks.handy.connectionKey = "conn-key";
     mocks.handy.appApiKey = "app-key";

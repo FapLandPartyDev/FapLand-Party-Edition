@@ -701,9 +701,13 @@ export function RoundVideoOverlay({
     updateHandyPreview(adjusted, original);
   }, [handyConnected, setFunscriptPosition, timeline, updateHandyPreview]);
 
+  // A cum request stops haptics only for the round it ends. Without the round
+  // in the dependencies, every later round on the board waits for a sync that
+  // never starts until the overlay remounts.
+  const manualStopRoundKey = activeRound ? `${activeRound.roundId}:${activeRound.fieldId}` : null;
   useEffect(() => {
     handyManuallyStoppedRef.current = handyManuallyStopped;
-  }, [handyManuallyStopped]);
+  }, [handyManuallyStopped, manualStopRoundKey]);
   const [timelineUri, setTimelineUri] = useState<string | null>(null);
 
   const [handySyncState, setHandySyncState] = useState<HandySyncState>("disconnected");
